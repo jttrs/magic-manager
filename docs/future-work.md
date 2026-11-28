@@ -100,6 +100,18 @@ Small PRs, one per item.
   same drop under different name spellings, the other spelling keeps pre-refresh totals for ≤30 min
   (unconfirmed — check the two callers' names).
 
+- **Card-function catalog, steps 2–4** (`docs/card-functions.md`; step 1 = engine + the
+  `sacrifice` family + mine/coverage scripts). Step 2: author the `dies`, `graveyard` (cards leave /
+  enter from a graveyard, return-to-battlefield enablers) and `land` (landfall incl. subtypes and
+  this-turn conditions, land to graveyard, fetch) families by the method, coverage clean + Scryfall
+  parity, and restore their `pairs_with` edges (edicts → dies, self-sacrifice → graveyard). Step 3:
+  `scripts/function_{search,tag,similar,commander}.py`, the `mm functions …` CLI group and one
+  thin skill per use case. Step 4: `scripts/function_drift.py` + a committed baseline
+  (`reference/card-functions/`) to flag new wording and errata when Scryfall's corpus changes, and
+  `card-functions-drift` / `card-functions-author` skills. Later: store tags in a catalog table and
+  filter Collection / the deck editor by them; similar-cards and commander views in the web app;
+  decide whether the catalog replaces or feeds the Tagger function roots.
+
 ## 4. Deferred by decision
 
 Agreed not to do now; revisit only when the reason changes.
