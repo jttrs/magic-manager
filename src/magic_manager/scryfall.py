@@ -8,6 +8,7 @@ api.scryfall.com``. Don't reimplement HTTP here; just shell out.
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import time
@@ -71,6 +72,26 @@ def bulk_file(bulk_type: str, *, refresh: bool = False) -> Path:
     if path is None or not path.exists():
         raise ScryfallError(f"scryfall.sh bulk {bulk_type} returned no file")
     return path
+
+def iter_bulk(path: Path) -> Iterator[dict]:
+    """Stream the rows of a Scryfall bulk file — gzip'd or plain JSONL (the
+    current format, one object per line) or a JSON array (the legacy
+    ``download_uri`` shape, read whole). The ONE bulk reader:
+    ``scryfall_tags.load_bulk`` and ``card_functions.corpus`` use it."""
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        first = f.read(1)
+        while first and first.isspace():
+            first = f.read(1)
+        if first == "[":
+            yield from json.loads(first + f.read())
+            return
+        head = first + f.readline()
+        for line in (head, *f):
+            line = line.strip().rstrip(",")
+            if line and line not in "[]":
+                yield json.loads(line)
+
 
 # ---------- search (paginated) ----------
 

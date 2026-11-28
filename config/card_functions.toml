@@ -1,0 +1,325 @@
+# Card-function catalog — what a card's text DOES, by function.
+#
+# Read by magic_manager.card_functions; method and rules in docs/card-functions.md.
+#
+# [[family]]   a probe regex (broad recall) + ignore shapes with reasons. Every
+#              sentence the probe hits must be explained by a function rule, an
+#              exclude, or an ignore — `scripts/function_coverage.py` lists the
+#              rest as UNEXPLAINED, which is how new wording gets noticed.
+# [[function]] id = "<family>.<group>.<leaf>" (a sub-function tags its declared
+#              parents too), label, role (payoff = triggers on it · enabler =
+#              causes it · outlet = lets you do it on demand · group = parent
+#              only), match/exclude rules, scryfall terms (the search side —
+#              OR'd; must return every card `match` tags), tagger slugs to
+#              cross-check, golden examples, pairs_with (synergy edges).
+#
+# Rule scopes (all patterns are case-insensitive Python regex over normalized
+# text: reminder text removed, the card's own name → CARDNAME, "enters the
+# battlefield" → "enters", quoted granted abilities split into their own
+# sentences):
+#   clause   — a trigger condition: "Whenever ..." up to the first comma that
+#              isn't inside a list or an ", or" chain
+#   sentence — a whole sentence (costs before ":", effects after a trigger)
+#   keyword  — one of Scryfall's keywords, lowercased ("annihilator")
+# An exclude applies to units of its own scope that it matches, so a card with a self-only
+# trigger AND a real one still gets the tag.
+
+version = 1
+
+# ===================================================================== sacrifice
+
+[[family]]
+id = "sacrifice"
+label = "Sacrifice"
+about = "Sacrificing permanents: payoffs that trigger on it, outlets that let you do it, effects that force it, and permanents that sacrifice themselves."
+probe = 'sacrific'
+ignore = [
+  { scope = "sentence", pattern = '\bsacrific(?:e|es|ed)\b[^.]*\bthis way\b|\bwho didn.t sacrifice\b|^If (?:the|that|it)\b[^,]* was sacrificed\b|\bsacrificed this way\b|\bthe sacrificed\b|\bsacrificed (?:creature|permanent|artifact|land|enchantment)s?\b(?! this turn)|\bfor each (?:creature|permanent|artifact|land|card)s? sacrificed\b', reason = "refers back to a sacrifice the card already made" },
+  { scope = "sentence", pattern = "\\bcan't be sacrificed\\b|\\bcan't (?:pay life or )?sacrifice\\b|\\bcan't cause you to (?:[a-z ]+ or )?sacrifice\\b|\\bwould sacrifice\\b[^.]*\\binstead\\b", reason = "prevents or replaces a sacrifice (a hate/protection effect, not a sacrifice)" },
+  { scope = "sentence", pattern = '\bsacrifice creatures and artifacts interchangeably\b', reason = "rules modifier (Slobad)" },
+  { scope = "sentence", pattern = '\bsacrifices it at the beginning of the next cleanup step\b', reason = "Un-set sticker/costume cleanup" },
+  { scope = "sentence", pattern = '\bthe Horde sacrifices\b', reason = "Horde-mode challenge deck (Theros), not a player" },
+  { scope = "sentence", pattern = '\bsacrifice [a-z ]+ the same way\b', reason = "Balance-style repeat of an earlier edict in the same card" },
+  { scope = "sentence", pattern = '\{1\}, \{T\}: Sacrifice Rock:', reason = "Scryfall text with nested double quotes (Mijo, the Bull's Rock token)" },
+]
+
+[[function]]
+id = "sacrifice.trigger"
+label = "Triggers on a sacrifice"
+role = "group"
+about = "Payoffs: a triggered ability or condition that cares that something was sacrificed."
+
+[[function]]
+id = "sacrifice.trigger.you"
+label = "Triggers when you sacrifice"
+about = "Whenever you sacrifice a permanent (of a type, a token, another, ...)."
+match = [
+  { scope = "clause", pattern = '\byou (?:create or )?sacrifice\b' },
+  { scope = "sentence", pattern = '\bif one or more [^.]*\bwere sacrificed to activate\b' },
+]
+exclude = [
+  { scope = "clause", pattern = '\byou sacrifice (?:this|CARDNAME|it)\b(?! [a-z]+ or| or)', reason = "triggers only when the card itself is sacrificed" },
+  { scope = "clause", pattern = '\bthis way\b', reason = "follow-up of the card's own sacrifice" },
+]
+scryfall = ['o:/when(ever)? you (create or )?sacrifice/', 'o:/were sacrificed to activate/']
+tagger = ["your-sacrifice-matters"]
+tagger_known_misses = { "Slobad, Actually Just Fine" = "rules modifier, not a trigger" }
+pairs_with = ["sacrifice.outlet", "sacrifice.forces.each_player", "sacrifice.self"]
+[function.examples]
+must = ["Mortician Beetle", "Fleshtaker", "Mirkwood Bats", "Esoteric Duplicator", "Kingpin, Wilson Fisk", "Smothering Abomination", "Ashnod the Uncaring"]
+must_not = ["Ordeal of Thassa", "Daemogoth Woe-Eater", "Diabolic Edict"]
+
+[[function]]
+id = "sacrifice.trigger.self"
+label = "Triggers when it is sacrificed"
+about = "When you sacrifice this card — a payoff that wants a sacrifice outlet (Ordeals, Daemogoth Woe-Eater, Foul Emissary)."
+match = [{ scope = "clause", pattern = '\byou sacrifice (?:this|CARDNAME|it)\b' }]
+scryfall = ['o:/when(ever)? you sacrifice (this|it)/', 'o:"when you sacrifice ~"', 'o:"whenever you sacrifice ~"']
+pairs_with = ["sacrifice.outlet"]
+[function.examples]
+must = ["Ordeal of Thassa", "Daemogoth Woe-Eater", "Foul Emissary", "Kingpin, Wilson Fisk"]
+must_not = ["Fleshtaker", "Justice"]
+
+[[function]]
+id = "sacrifice.trigger.opponent"
+label = "Triggers when an opponent sacrifices"
+about = "Whenever an opponent sacrifices a permanent — the payoff for edicts and annihilator."
+match = [{ scope = "clause", pattern = '\b(?:an|each) opponents? sacrifices\b|\bopponents sacrifice\b' }]
+scryfall = ['o:/opponents? sacrifices?/']
+tagger = ["opponent-sacrifice-matters"]
+pairs_with = ["sacrifice.forces"]
+[function.examples]
+must = ["Tergrid, God of Fright // Tergrid's Lantern", "It That Betrays", "Nazgûl Battle-Mace", "Bloodroot Apothecary", "Malik, Grim Manipulator"]
+must_not = ["Cruel Edict", "Fleshtaker"]
+
+[[function]]
+id = "sacrifice.trigger.any_player"
+label = "Triggers when any player sacrifices"
+about = "Whenever a player sacrifices, or a permanent is sacrificed (anyone's)."
+match = [{ scope = "clause", pattern = '\b(?:a|any|each) players? sacrifices\b|\bplayers sacrifice\b|\b(?:is|are) sacrificed\b' }]
+implies = ["sacrifice.trigger.you", "sacrifice.trigger.opponent"]
+scryfall = ['o:/players? sacrifices?/', 'o:/(is|are) sacrificed/']
+tagger = ["your-sacrifice-matters", "opponent-sacrifice-matters"]
+pairs_with = ["sacrifice.forces", "sacrifice.outlet", "sacrifice.self"]
+[function.examples]
+must = ["Mortician Beetle", "Carmen, Cruel Skymarcher", "Fumulus, the Infestation", "Jaws, Relentless Predator", "Evin, Waterdeep Opportunist"]
+must_not = ["Diabolic Edict"]
+
+[[function]]
+id = "sacrifice.trigger.this_turn"
+label = "Cares what was sacrificed this turn"
+about = "A condition, count or cost reduction based on permanents sacrificed this turn."
+match = [{ scope = "sentence", pattern = '\bsacrificed\b[^.]*\bthis turn\b' }]
+scryfall = ['o:/sacrificed[^.]*this turn/']
+tagger = ["your-sacrifice-matters", "opponent-sacrifice-matters"]
+pairs_with = ["sacrifice.outlet", "sacrifice.self"]
+[function.examples]
+must = ["Korvold, Gleeful Glutton", "Goblin Blast-Runner", "Dargo, the Shipwrecker", "Count Nefaria", "Elanor Gardner", "Phoenix Fleet Airship", "The Balrog, Durin's Bane"]
+must_not = ["Fleshtaker"]
+
+# ---- outlets: ways for YOU to sacrifice on demand
+
+[[function]]
+id = "sacrifice.outlet"
+label = "Sacrifice outlet"
+role = "group"
+about = "Lets you sacrifice your own permanents: an activated cost, a spell's cost, or an optional or required sacrifice."
+
+[[function]]
+id = "sacrifice.outlet.activated"
+label = "Activated sacrifice outlet"
+role = "outlet"
+about = "An activated ability that costs sacrificing another permanent (repeatable)."
+match = [
+  { scope = "sentence", pattern = '^[^:"]*\bsacrifice (?!(?:this|CARDNAME|it)\b)[^:"]*:' },
+  { scope = "sentence", pattern = '^(?:Equip|Fortify|Reconfigure)\b[^—.]*—\s*sacrifice (?!(?:this|CARDNAME|it)\b)' },
+]
+scryfall = ['o:/sacrifice [^:".]*:/', 'o:/(equip|fortify|reconfigure)[^—.]*—sacrifice/']
+tagger = ["repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Phyrexian Tower", "Baba Lysaga, Night Witch", "Bloodfire Infusion", "Sekki, Seasons' Guide", "Sepulcher Ghoul", "Bushmeat Poacher", "Goblin Trashmaster", "Zuran Orb", "Ruthless Knave", "Bolas's Citadel"]
+must_not = ["Sunbeam Spellbomb", "Misty Rainforest", "Diabolic Edict"]
+
+[[function]]
+id = "sacrifice.outlet.activated.free"
+label = "Free sacrifice outlet"
+role = "outlet"
+about = "An activated sacrifice outlet that costs no mana."
+match = [
+  { scope = "sentence", pattern = '^[^:"]*\bsacrifice (?!(?:this|CARDNAME|it)\b)[^:"]*:' },
+  { scope = "sentence", pattern = '^(?:Equip|Fortify|Reconfigure)\b[^—.]*—\s*sacrifice (?!(?:this|CARDNAME|it)\b)' },
+]
+exclude = [{ scope = "sentence", pattern = '^[^:"]*\{(?:[0-9XYZWUBRGCSP]+|[WUBRGC2]/[WUBRGP])\}[^:"]*:', reason = "the cost includes mana" }]
+scryfall = ['o:/sacrifice [^:".]*:/', 'o:/(equip|fortify|reconfigure)[^—.]*—sacrifice/']
+tagger = ["free-sacrifice-outlet"]
+tagger_known_misses = { "Basal Sliver" = "grants 'Sacrifice this permanent' to every Sliver — sacrifice.self.activated", "Darkheart Sliver" = "grants 'Sacrifice this permanent' to every Sliver — sacrifice.self.activated", "Grafted Wargear" = "sacrifices the creature it leaves — sacrifice.self.drawback", "Raccoon" = "forage (Un-card) — sacrifice.outlet.optional" }
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Phyrexian Tower", "Sepulcher Ghoul", "Zuran Orb", "Goblin Trashmaster", "Piston Sledge", "Dissection Tools"]
+must_not = ["Bushmeat Poacher", "Greta, Sweettooth Scourge"]
+
+[[function]]
+id = "sacrifice.outlet.spell_cost"
+label = "Sacrifice as a spell's cost"
+role = "outlet"
+about = "Additional or alternative costs that sacrifice (incl. kicker/flashback/entwine costs, emerge, casualty, bargain)."
+match = [
+  { scope = "sentence", pattern = '\badditional cost to cast [^.]*\bsacrifice\b' },
+  { scope = "sentence", pattern = '^(?!(?:Ward|Equip|Fortify|Reconfigure)\b)[A-Z][A-Za-z ]*[a-z]—sacrifice\b' },
+  { scope = "sentence", pattern = '\bsacrifice [^.]*\brather than pay\b' },
+  { scope = "sentence", pattern = '\bcast [^.]*\bby (?:paying [^.]* and )?sacrificing\b' },
+  { scope = "keyword", pattern = '^(?:emerge|casualty|bargain)$' },
+  { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:emerge|casualty|bargain)\b' },
+]
+exclude = [{ scope = "sentence", pattern = '\bwhile casting a spell with emerge\b', reason = "a trigger on the card itself being sacrificed for emerge, not a cost" }]
+scryfall = ['o:/additional cost to cast[^.]*sacrifice/', 'o:/[a-z]—sacrifice/', 'o:/(have|has|gains?|with)[^.—]*(emerge|casualty|bargain)/', 'o:/sacrifice[^.]*rather than pay/', 'o:/cast [^.]*by [^.]*sacrificing/', 'kw:emerge', 'kw:casualty', 'kw:bargain']
+tagger = ["repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Anhelo, the Painter", '"Zekes, Acid Rock Fan"', "Mind Extraction", "Cabal Therapy", "Stomped by the Foot", "Thunderclap", "Elder Deep-Fiend", "Spark Harvest", "Scourge of Nel Toth"]
+must_not = ["Diabolic Edict", "Foul Emissary", "Evin, Waterdeep Opportunist", "Piston Sledge", "Case of the Burning Masks", "Chittering Skitterling"]
+
+[[function]]
+id = "sacrifice.outlet.optional"
+label = "May sacrifice (an effect or trigger)"
+role = "outlet"
+about = "An effect or trigger that lets you sacrifice something (exploit, devour, 'you may sacrifice another creature', 'unless you sacrifice')."
+match = [
+  { scope = "sentence", pattern = '\b(?:you|your team) may (?:[a-z ]+ or )?sacrifice (?!(?:this|CARDNAME|it|them)\b)' },
+  { scope = "sentence", pattern = '\bunless you sacrifice\b' },
+  { scope = "keyword", pattern = '^(?:exploit|devour|forage)$' },
+  { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:exploit|devour (?:\d+|x)|forage)\b' },
+]
+scryfall = ['o:/(you|your team) may [^.]*sacrifice/', 'o:/unless you sacrifice/', 'kw:exploit', 'kw:devour', 'kw:forage', 'o:/(have|has|gains?|with)[^.—]*(exploit|devour ([0-9]+|x)|forage)/']
+tagger = ["repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Dragon Broodmother", "Henry Wu, InGen Geneticist", "Unscrupulous Contractor", "Rhovanion Rampager", "Glorifier of Suffering", "Sidisi, Undead Vizier", "Kethek, Crucible Goliath"]
+must_not = ["Whispering Specter", "Diabolic Edict", "Intellect Devourer"]
+
+[[function]]
+id = "sacrifice.outlet.required"
+label = "Must sacrifice (your own)"
+role = "outlet"
+about = "An effect or upkeep cost that makes you sacrifice one of your other permanents."
+match = [{ scope = "sentence", pattern = '(?:^|[,—•:]\s*|\b(?:then|and|instead|you)\s)sacrifice (?:a|an|another|any number of|one or more|two|three|four|five|x|all|half|each|enchanted|(?:one|two|three|n) of them)\b' }]
+exclude = [
+  { scope = "sentence", pattern = '^[^:"]*\bsacrifice\b[^:"]*:', reason = "an activated ability's cost — sacrifice.outlet.activated" },
+  { scope = "sentence", pattern = '\badditional cost to cast\b|^[A-Z][A-Za-z ]*[a-z]—sacrifice\b', reason = "a keyword cost (Kicker—, Flashback—, Ward—: no space before the dash) or a spell's additional cost — sacrifice.outlet.spell_cost / forces.punisher; Saga chapters ('III — Sacrifice …') stay required" },
+]
+tagger = ["repeatable-sacrifice-outlet"]
+scryfall = ['o:/(^|[,—•:] *|(then|and|instead|you) )sacrifice (a|an|another|any number of|one or more|two|three|four|five|x|all|half|each|enchanted|(one|two|three) of them) /']
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Abhorrent Overlord", "Demonic Taskmaster", "Spined Fluke", "Stitcher's Apprentice", "Plunge into Darkness", "The Hunger Tide Rises", "The First Eruption"]
+must_not = ["Diabolic Edict", "Phyrexian Tower"]
+
+# ---- forced sacrifice (edicts): make OTHER players sacrifice
+
+[[function]]
+id = "sacrifice.forces"
+label = "Forces a sacrifice (edict)"
+role = "group"
+about = "Makes players sacrifice permanents: the enabler for sacrifice and dies payoffs."
+
+[[function]]
+id = "sacrifice.forces.each_player"
+label = "Each player sacrifices"
+role = "enabler"
+about = "Symmetric edicts — you sacrifice too (Plaguecrafter, Accursed Marauder)."
+match = [{ scope = "sentence", pattern = '\beach player\b[^.]*\bsacrifices\b|\byou and (?:that|defending|target|each) (?:player|opponent)s? each\b[^.]*\bsacrifice\b' }]
+implies = ["sacrifice.forces.opponent"]
+scryfall = ['o:/each player[^.]*sacrifices/', 'o:/you and (that|defending|target|each) (player|opponent)s? each[^.]*sacrifice/']
+tagger = ["repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger"]
+[function.examples]
+must = ["Plaguecrafter", "Accursed Marauder", "Slum Reaper", "Merchant of Venom", "Balance", "Living End", "Doomsday Confluence"]
+must_not = ["Diabolic Edict", "Mortician Beetle"]
+
+[[function]]
+id = "sacrifice.forces.opponent"
+label = "Opponents sacrifice"
+role = "enabler"
+about = "Each opponent / target opponent sacrifices, defending player sacrifices (annihilator)."
+match = [
+  { scope = "sentence", pattern = '\b(?:each|target|an) opponents?\b[^.]*\bsacrifices\b|\bopponents sacrifice\b|\bdefending player sacrifices\b|\beach (?:other player|foe)\b[^.]*\bsacrifices\b|\bopponents each sacrifice\b' },
+  { scope = "keyword", pattern = '^annihilator$' },
+  { scope = "sentence", pattern = '\bannihilator\b' },
+]
+exclude = [{ scope = "sentence", pattern = '^(?:whenever|when) (?:an|each) opponent sacrifices\b[^,]*,(?![^.]*\bsacrifices\b)', reason = "a trigger on an opponent's sacrifice, not an edict" }]
+scryfall = ['o:/opponents?[^.]*sacrifices/', 'o:/defending player sacrifices/', 'o:/each (other player|foe)[^.]*sacrifices/', 'o:/opponents each sacrifice/', 'kw:annihilator', 'o:annihilator']
+pairs_with = ["sacrifice.trigger.opponent", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Cruel Edict", "Extract the Truth", "Oath of Liliana", "Momentum Breaker", "It That Betrays", "Barrensteppe Siege"]
+must_not = ["Diabolic Edict", "Tergrid, God of Fright // Tergrid's Lantern"]
+
+[[function]]
+id = "sacrifice.forces.target_player"
+label = "Target player sacrifices"
+role = "enabler"
+about = "A chosen player sacrifices — usually aimed at an opponent (Diabolic Edict), or the player dealt damage."
+match = [{ scope = "sentence", pattern = '\b(?:target|that|chosen) player\b[^.]*\bsacrifices\b|\bcontroller (?:chooses and )?sacrifices\b|\bsacrificed by (?:its|their) controllers?\b|\bcontroller of [^.]*\bsacrifices\b|\bthe player sacrifices\b|\bowner sacrifices\b' }]
+scryfall = ['o:/(target|that|chosen) player[^.]*sacrifices/', 'o:/controller (chooses and )?sacrifices/', 'o:/sacrificed by (its|their) controller/', 'o:/controller of [^.]*sacrifices/', 'o:/the player sacrifices/', 'o:/owner sacrifices/']
+tagger = ["repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger.any_player", "sacrifice.trigger.opponent"]
+[function.examples]
+must = ["Diabolic Edict", "Dead Drop", "Entrapment Maneuver", "Demon of Loathing", "Woebringer Demon", "Reweave", "Golgothian Sylex", "Barrin's Spite"]
+must_not = ["Cruel Edict"]
+
+[[function]]
+id = "sacrifice.forces.punisher"
+label = "Sacrifice or else (punisher)"
+role = "enabler"
+about = "Another player chooses: sacrifice something or suffer (lose life, take damage, let you act) — 'unless they sacrifice', 'any opponent may sacrifice'."
+match = [
+  { scope = "sentence", pattern = '\bunless (?:they|that player|its controller) (?:[a-z ]+ or )?sacrifices?\b' },
+  { scope = "sentence", pattern = '\b(?:player|players|opponents?|controller)\b(?:(?! you\b)[^.])* may (?:[a-z ]+ or )?sacrifice\b' },
+  { scope = "sentence", pattern = '(?:^|—\s*)They sacrifice\b' },
+  { scope = "sentence", pattern = '^Ward—\s*Sacrifice\b' },
+]
+scryfall = ['o:/ward—sacrifice/', 'o:/unless (they|that player|its controller) [^.]*sacrifices?/', 'o:/(player|players|opponents?|controller)[^.]* may [^.]*sacrifice/', 'o:/they sacrifice/']
+tagger = ["repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger.opponent", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Evin, Waterdeep Opportunist", "Desecration Demon", "Tergrid, God of Fright // Tergrid's Lantern", "Mogis, God of Slaughter", "Torment of Scarabs", "Pillar Tombs of Aku", "Distract the Hydra", "Braids, Arisen Nightmare"]
+must_not = ["Diabolic Edict", "Unscrupulous Contractor"]
+
+# ---- self-sacrifice: permanents that sacrifice themselves (feed payoffs, fill the graveyard)
+
+[[function]]
+id = "sacrifice.self"
+label = "Sacrifices itself"
+role = "group"
+about = "Permanents that sacrifice themselves — they trigger 'whenever you sacrifice' and land in your graveyard for recursion."
+
+[[function]]
+id = "sacrifice.self.activated"
+label = "Sacrifice this: (activated)"
+role = "enabler"
+about = "An activated ability whose cost sacrifices the card itself (Treasure-style, fetch lands, Spellbombs)."
+match = [{ scope = "sentence", pattern = '^[^:"]*\bsacrifice (?:this|CARDNAME|it)\b[^:"]*:' }]
+scryfall = ['o:/sacrifice (this|it)[^:"]*:/', 'o:"sacrifice ~:"', 'o:/sacrifice ~[^:"]*:/']
+tagger = ["sacrifice-self", "repeatable-sacrifice-outlet"]
+tagger_known_misses = { "Dust Bowl" = "'Sacrifice a land' can sacrifice itself — tagged sacrifice.outlet.activated", "Kavaron, Memorial World" = "'Sacrifice a land' can sacrifice itself — tagged sacrifice.outlet.activated", "Teferi's Care" = "'Sacrifice an enchantment' can sacrifice itself — tagged sacrifice.outlet.activated", "Arenson's Aura" = "'Sacrifice an enchantment' can sacrifice itself — tagged sacrifice.outlet.activated", "Hashep Oasis" = "'Sacrifice a Desert' can sacrifice itself — tagged sacrifice.outlet.activated", "Ifnir Deadlands" = "'Sacrifice a Desert' can sacrifice itself — tagged sacrifice.outlet.activated", "Ipnu Rivulet" = "'Sacrifice a Desert' can sacrifice itself — tagged sacrifice.outlet.activated", "Lazotep Quarry" = "'Sacrifice a Desert' can sacrifice itself — tagged sacrifice.outlet.activated", "Shefet Dunes" = "'Sacrifice a Desert' can sacrifice itself — tagged sacrifice.outlet.activated", "Scavenger Grounds" = "'Sacrifice a Desert' can sacrifice itself — tagged sacrifice.outlet.activated", "Cheer" = "Un-card evoke cost (celebrate an opponent)" }
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Misty Rainforest", "Sunbeam Spellbomb", "Escape Tunnel", "Qasali Pridemage", "Deep Dish Pizza", "Quest for the Holy Relic"]
+must_not = ["Phyrexian Tower", "Justice"]
+
+[[function]]
+id = "sacrifice.self.drawback"
+label = "Sacrifices itself (drawback or delayed)"
+role = "enabler"
+about = "Must sacrifice itself — at end step, on upkeep unless you pay, when targeted, when a condition fails; or sacrifices tokens it made."
+match = [
+  { scope = "sentence", pattern = '\bsacrifice (?:this|CARDNAME|it|them|her|him|that|those|the|each (?:token|creature)s? created)\b(?![^:."]*:)' },
+  { scope = "keyword", pattern = '^(?:evoke|echo|fading|vanishing|cumulative upkeep|blitz|decayed)$' },
+]
+exclude = [{ scope = "sentence", pattern = '\b(?:When|Whenever) you sacrifice (?:this|CARDNAME|it)\b', reason = "a trigger on being sacrificed — sacrifice.trigger.self — not an instruction to sacrifice" }]
+scryfall = ['o:/sacrifice (this|it|them|her|him|that|those|the|each (token|creature)s? created)/', 'o:"sacrifice ~"', 'kw:evoke', 'kw:echo', 'kw:fading', 'kw:vanishing', 'kw:"cumulative upkeep"', 'kw:blitz', 'kw:decayed']
+tagger = ["sacrifice-self", "repeatable-sacrifice-outlet"]
+pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
+[function.examples]
+must = ["Catharsis", "Rot-Curse Rakshasa", "Justice", "Tar Pit Warrior", "Planebound Accomplice", "Sandstorm Crasher", "Diabolical Salvation", "Giant Shark", "Riveteers Overlook", "Minion Reflector", "Whispering Specter"]
+must_not = ["Misty Rainforest", "Phyrexian Tower", "Foul Emissary"]
