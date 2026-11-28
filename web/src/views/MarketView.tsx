@@ -3,6 +3,8 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { decksQuery, deckCostQuery, familiesQuery, marketCardsQuery, marketProductsQuery } from '../app/queries';
 import { ViewLayout } from '../components/AppShell';
+import { Button } from '../components/Button';
+import { Pressable } from '../components/controls/Pressable';
 import { SortMenu } from '../components/ArrangeControls';
 import { useFeature } from '../app/features';
 import { DealsPanel } from './market/DealsPanel';
@@ -14,16 +16,16 @@ import { ProductContents } from './market/ProductContents';
 import { FoilGapCell, FoilPremiumFilter } from './market/FoilGap';
 import { FloorBasis } from './market/FloorBasis';
 import { useFamilyValues } from './market/useFamilyValues';
-import { Chevron } from '../components/Chevron';
-import { CopyTargets } from '../components/CopyButton';
+import { Chevron } from '../components/icons/Chevron';
 import { InfoTip } from '../components/InfoTip';
 import { ProgressRule } from '../components/ProgressRule';
 import { SearchSelect } from '../components/SearchSelect';
 import { Segmented, SideSection, TextField } from '../components/Sidebar';
 import { MultiSelect } from '../components/MultiSelect';
 import { EmptyNote, ErrorNote, GuideSheet } from '../components/States';
-import { buyListTargets } from '../components/buyTargets';
-import { ReadTabsMark, RefreshMark, TcgplayerMark } from '../components/StoreMarks';
+import { buyListTargets, type BuyStore } from '../components/buyTargets';
+import { CopyListMenu } from '../components/CopyListMenu';
+import { ReadTabsMark, RefreshMark, TcgplayerMark } from '../components/icons/marks';
 import { IconAction } from '../components/IconAction';
 import { MarketTabs } from './market/MarketTabs';
 import { collectionBuyList, type CardPriceOut, type DeckCostOut } from '../core/api';
@@ -57,7 +59,7 @@ export function MarketView() {
   const famName = fams.data?.find((f) => f.code === search.code)?.name ?? search.code;
   const deckName = decks.data?.find((d) => d.slug === search.deck)?.name ?? search.deck;
 
-  const buyText = (target: 'manapool' | 'tcgplayer' | 'cardkingdom') => async () => {
+  const buyText = (target: BuyStore) => async () => {
     const items = cost.data ? deckBuyItems(cost.data.lines, search.buyAt) : [];
     if (!items.length) return '';
     const r = await collectionBuyList({ body: { target, items } });
@@ -183,29 +185,22 @@ export function MarketView() {
           </SideSection>
         </>
       )}
-      {subject === 'deck' && search.deck && (
-        <SideSection title="Buy">
-          <Segmented<MarketSearch['buyAt']>
-            label="Printing"
-            showLabel
-            labelExtra={<InfoTip label="Which printing goes on the list?"><b>Cheapest</b> picks the cheapest nonfoil printing of each card from any set. <b>Deck’s</b> keeps the exact printing and finish in the deck list.</InfoTip>}
-            value={search.buyAt}
-            onChange={(buyAt) => set({ buyAt })}
-            options={[{ value: 'floor', label: 'Cheapest' }, { value: 'exact', label: 'Deck’s' }]}
-          />
-          <CopyTargets
-            lead={`Copy bulk lists · ${fmtCount(toBuy, 'card')} to buy · ≈ ${fmtUsd(toBuyUsd)} at market`}
-            targets={buyListTargets(buyText, { cardKingdomNote: 'Card Kingdom takes names only; pick each printing after Find Cards' })}
-          />
-        </SideSection>
-      )}
     </>
   );
+
+  // A deck's buy list: which printings (Cheapest | Deck's), then a store format.
+  const deckBuy = subject === 'deck' && search.deck ? (
+    <CopyListMenu<MarketSearch['buyAt']>
+      describe={() => `${fmtCount(toBuy, 'card')} · ≈ ${fmtUsd(toBuyUsd)} at market`}
+      targets={buyListTargets(buyText, { exports: true, cardKingdomNote: 'Card Kingdom takes names only; pick each printing after Find Cards' })}
+      disabledReason={cost.data && toBuy === 0 ? 'Nothing to buy: you have every card in this deck' : undefined}
+      option={{ label: 'Printing', value: search.buyAt, onChange: (buyAt) => set({ buyAt }), options: [{ value: 'floor', label: 'Cheapest (any set)' }, { value: 'exact', label: 'Deck’s exact printing' }] }}
+    />
+  ) : undefined;
 
   // The title is the sheet's accessible h1 only (never printed): the strip and
   // the summary already say where you are.
   let title = 'Market';
-  let summary: ReactNode;
   let actions: ReactNode;
   let body: ReactNode;
   if (subject === 'sld') {
@@ -231,7 +226,6 @@ export function MarketView() {
     } else {
       title = famName ?? 'Market';
       body = singles ? <CardsPanel code={search.code} search={search} /> : <ProductsPanel code={search.code} q={search.q} />;
-      summary = `${famName} · ${singles ? 'each printing’s value beside the cheapest printing of the same card' : 'sealed value beside what the cards inside are worth'}`;
     }
   } else if (!search.deck) {
     body = <EmptyNote title="Choose a deck">See what it costs sealed, bought card by card, or built from your unused cards first.</EmptyNote>;
@@ -241,7 +235,6 @@ export function MarketView() {
     else if (cost.isError) body = <ErrorNote error={cost.error} onRetry={() => cost.refetch()} />;
     else {
       body = <DeckPanel d={cost.data} buyAt={search.buyAt} checkedAt={search.live ? cost.dataUpdatedAt : undefined} />;
-      summary = `${deckName} · ${fmtCount(cost.data.total_need, 'card')} · ${fmtInt(cost.data.total_need - toBuy)} from your unused cards · ${fmtInt(toBuy)} to buy`;
     }
     // A12: one recheck across every printing; afterwards the note says so with the time.
     if (!search.live) actions = <IconAction label="Recheck for cheapest" Icon={RefreshMark} disabled={cost.isPending} disabledReason="Working out the cost…" onClick={() => set({ live: true })} />;
@@ -271,7 +264,7 @@ export function MarketView() {
   const sideSummary = subject === 'family' ? famName : subject === 'sld' ? 'Secret Lair' : subject === 'deals' ? 'Deals' : deckName;
   return (
     <ViewLayout label="Market controls" summary={sideSummary} sidebar={sidebar} subnav={<MarketTabs subject={subject} />} startOpen={!(search.code || search.deck || search.subject === 'deals' || subject === 'sld')}>
-      <GuideSheet title={title} summary={summary} arrange={arrange} actions={actions} actionsLabel={inDeals ? 'Deals actions' : undefined}>
+      <GuideSheet title={title} arrange={arrange} buy={deckBuy} actions={actions} actionsLabel={inDeals ? 'Deals actions' : undefined}>
         {inDeals || subject === 'sld' ? <div className="h-full min-h-0">{body}</div> : <div className="h-full overflow-y-auto pb-8">{body}</div>}
       </GuideSheet>
     </ViewLayout>
@@ -279,7 +272,7 @@ export function MarketView() {
 }
 
 function Loading({ label }: { label: string }) {
-  return <p role="status" className="px-5 pt-6 text-md text-ink-muted">{label}</p>;
+  return <p role="status" className="px-sheet pt-6 text-md text-ink-muted">{label}</p>;
 }
 
 // ---------- sealed products ----------
@@ -298,23 +291,23 @@ function ProductsPanel({ code, q }: { code: string; q: string }) {
   const unpriced = values?.filter((v) => v.error).length ?? 0;
   return (
     <div className="flex flex-col gap-2">
-      {running && live && <div className="mx-5"><ProgressRule label="Valuing products" verb="Valuing" done={live.done} total={live.total} message={live.log.at(-1)?.msg} /></div>}
+      {running && live && <div className="mx-sheet"><ProgressRule label="Valuing products" verb="Valuing" done={live.done} total={live.total} message={live.log.at(-1)?.msg} /></div>}
       {failure && (
-        <p role="alert" className="mx-5 text-sm text-danger">
+        <p role="alert" className="mx-sheet text-sm text-danger">
           Couldn’t value these products: {failure}.{' '}
-          <button type="button" className="cursor-pointer underline" onClick={reprice}>Try again</button>
+          <Button tone="paper" emphasis="link" onClick={reprice}>Try again</Button>
         </p>
       )}
       {unpriced > 0 && (
-        <p className="mx-5 text-sm text-ink-muted">
+        <p className="mx-sheet text-sm text-ink-muted">
           {fmtCount(unpriced, 'product')} couldn’t be valued.{' '}
-          <button type="button" className="cursor-pointer text-ink underline" onClick={reprice}>Value again</button>
+          <Button tone="paper" emphasis="link" onClick={reprice}>Value again</Button>
         </p>
       )}
       {groups.length === 0 ? (
         <EmptyNote title="Nothing matches">Clear the product name filter.</EmptyNote>
       ) : (
-        <table className="mx-5 w-[calc(100%-2.5rem)] border-collapse text-sm tabular">
+        <table className="mx-sheet w-[calc(100%-2*var(--spacing-sheet))] border-collapse text-sm tabular">
           <caption className="sr-only">Sealed products: sealed value and contents value</caption>
           <thead>
             <tr className="border-b-2 border-rule-strong text-left text-xs voice-semi text-ink-muted">
@@ -329,7 +322,7 @@ function ProductsPanel({ code, q }: { code: string; q: string }) {
           {groups.map((g) => (
             <tbody key={g.key}>
               <tr>
-                <th scope="colgroup" colSpan={4} className="border-b border-rule pb-1 pt-4 text-left text-sm voice-condensed font-medium uppercase tracking-[0.06em] text-ink-muted">
+                <th scope="colgroup" colSpan={4} className="border-b border-rule pb-1 pt-4 text-left text-sm voice-condensed font-medium uppercase tracking-caps text-ink-muted">
                   {g.label} <span className="tabular">· {g.rows.length}</span>
                 </th>
               </tr>
@@ -352,10 +345,10 @@ function ProductLine({ p, open, onToggle, pricing }: { p: ProductRow; open: bool
     <>
       <tr className="border-b border-rule/60">
         <th scope="row" className="py-1.5 pr-3 text-left font-normal">
-          <button type="button" aria-expanded={open} onClick={onToggle} className="group flex cursor-pointer items-baseline gap-1.5 text-left text-ink">
+          <Pressable aria-expanded={open} onClick={onToggle} className="group flex items-baseline gap-1.5 text-left text-ink">
             <Chevron dir={open ? 'down' : 'right'} className="size-3 shrink-0 self-center text-ink-muted transition-transform group-hover:text-ink" />
             <span>{p.name}</span>
-          </button>
+          </Pressable>
           {v?.error && <span className="ml-4.5 block text-xs text-danger">Couldn’t value: {v.error}</span>}
         </th>
         <Money v={v?.sealed_market} pending={pending} />
@@ -446,7 +439,7 @@ function CardsPanel({ code, search }: { code: string; search: MarketSearch }) {
   if (!shown.length) return <EmptyNote title="Nothing matches">Clear the name filter, show all printings, or allow any foil premium.</EmptyNote>;
   return (
     <div className="flex flex-col">
-      <table className="mx-5 w-[calc(100%-2.5rem)] border-collapse text-sm tabular">
+      <table className="mx-sheet w-[calc(100%-2*var(--spacing-sheet))] border-collapse text-sm tabular">
         <caption className="sr-only">Singles: each printing’s value beside the cheapest printing of the same card</caption>
         <thead className="sticky top-0 z-10 bg-paper">
           <tr className="border-b-2 border-rule-strong text-left text-xs voice-semi text-ink-muted">
@@ -463,9 +456,9 @@ function CardsPanel({ code, search }: { code: string; search: MarketSearch }) {
         </tbody>
       </table>
       {shown.length > limit && (
-        <button type="button" onClick={() => setPage({ key: filterKey, n: limit + CARD_PAGE * 2 })} className="mx-5 mt-3 cursor-pointer self-start rounded-sm border border-rule px-3 py-1.5 text-sm voice-semi text-ink hover:border-rule-strong">
+        <Button tone="paper" onClick={() => setPage({ key: filterKey, n: limit + CARD_PAGE * 2 })} className="mx-sheet mt-3 self-start">
           Show more · {fmtInt(shown.length - limit)} left
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -499,7 +492,7 @@ function DeckPanel({ d, buyAt, checkedAt }: { d: DeckCostOut; buyAt: MarketSearc
   const toBuy = d.lines.filter((l) => l.buy > 0);
   const covered = d.lines.filter((l) => l.buy === 0);
   return (
-    <div className="flex flex-col gap-6 px-5 pt-2">
+    <div className="flex flex-col gap-6 px-sheet pt-2">
       <table className="w-full max-w-[40rem] border-collapse text-md tabular">
         <caption className="sr-only">Three ways to get this deck</caption>
         <thead>

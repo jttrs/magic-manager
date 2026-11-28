@@ -2522,17 +2522,46 @@
         ],
         "summary": "Collection Families",
         "operationId": "collection_families",
+        "parameters": [
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "unowned",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/FamilyOption"
                   },
-                  "type": "array",
                   "title": "Response Collection Families"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3669,6 +3698,108 @@
         }
       }
     },
+    "/api/oracle-tags": {
+      "get": {
+        "tags": [
+          "oracle-tags"
+        ],
+        "summary": "Oracle Tags",
+        "operationId": "oracle_tags",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleTagSearchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/oracle-tags/cards": {
+      "get": {
+        "tags": [
+          "oracle-tags"
+        ],
+        "summary": "Oracle Tag Cards",
+        "operationId": "oracle_tag_cards",
+        "parameters": [
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Comma-separated tag slugs (any of).",
+              "default": "",
+              "title": "Tags"
+            },
+            "description": "Comma-separated tag slugs (any of)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OracleTagCardsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/art/swaps": {
       "post": {
         "tags": [
@@ -4181,16 +4312,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApplyIn"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4967,24 +5088,6 @@
         ],
         "title": "AdminUsersOut"
       },
-      "ApplyIn": {
-        "properties": {
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/DecisionIn"
-            },
-            "type": "array",
-            "maxItems": 2000,
-            "title": "Lines"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "lines"
-        ],
-        "title": "ApplyIn"
-      },
       "ApplyOut": {
         "properties": {
           "purchase_id": {
@@ -4995,20 +5098,16 @@
             "type": "integer",
             "title": "Ingest Id"
           },
-          "matched": {
-            "type": "integer",
-            "title": "Matched"
-          },
           "added": {
             "type": "integer",
-            "title": "Added"
+            "title": "Added",
+            "description": "Cards added to your collection (every single of the order not yet added)."
           }
         },
         "type": "object",
         "required": [
           "purchase_id",
           "ingest_id",
-          "matched",
           "added"
         ],
         "title": "ApplyOut"
@@ -6279,39 +6378,6 @@
         ],
         "title": "CardProfileOut"
       },
-      "CardSourceOut": {
-        "properties": {
-          "source": {
-            "$ref": "#/components/schemas/SourceOut"
-          },
-          "finish": {
-            "type": "string",
-            "enum": [
-              "nonfoil",
-              "foil"
-            ],
-            "title": "Finish"
-          },
-          "copies": {
-            "type": "integer",
-            "title": "Copies",
-            "description": "Copies acquired from this source (history: may exceed what is owned today)."
-          },
-          "acquisitions": {
-            "type": "integer",
-            "title": "Acquisitions",
-            "description": "Separate ingests from this source (e.g. 2 = two purchases of the same product).",
-            "default": 1
-          }
-        },
-        "type": "object",
-        "required": [
-          "source",
-          "finish",
-          "copies"
-        ],
-        "title": "CardSourceOut"
-      },
       "CartAuditOut": {
         "properties": {
           "lines": {
@@ -7255,14 +7321,6 @@
             "description": "Copies of this card owned in any printing, any set.",
             "default": 0
           },
-          "sources": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Sources",
-            "description": "Source keys this owned printing's copies were acquired from (see CollectionOut.sources)."
-          },
           "scene": {
             "anyOf": [
               {
@@ -7609,14 +7667,6 @@
             "type": "array",
             "title": "Functions",
             "description": "Function roots, display order."
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/SourceOut"
-            },
-            "type": "array",
-            "title": "Sources",
-            "description": "Every source behind an owned printing in this view, most printings first."
           },
           "scenes": {
             "items": {
@@ -8714,35 +8764,6 @@
           "n"
         ],
         "title": "DayCount"
-      },
-      "DecisionIn": {
-        "properties": {
-          "line_no": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Line No"
-          },
-          "match": {
-            "type": "integer",
-            "maximum": 9999.0,
-            "minimum": 0.0,
-            "title": "Match",
-            "default": 0
-          },
-          "add": {
-            "type": "integer",
-            "maximum": 9999.0,
-            "minimum": 0.0,
-            "title": "Add",
-            "default": 0
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "line_no"
-        ],
-        "title": "DecisionIn"
       },
       "DeckCardOut": {
         "properties": {
@@ -10339,6 +10360,24 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "owned": {
+            "type": "boolean",
+            "title": "Owned",
+            "description": "False for a paper family you own nothing from (only listed with include=unowned).",
+            "default": true
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year",
+            "description": "Release year of the family's anchor set (YYYY), when known."
           }
         },
         "type": "object",
@@ -10592,6 +10631,24 @@
             "type": "array",
             "title": "Sets",
             "description": "Member sets with printings, oldest first."
+          },
+          "family_released_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Released At",
+            "description": "The family's release date: its anchor set's (YYYY-MM-DD)."
+          },
+          "catalog_read": {
+            "type": "boolean",
+            "title": "Catalog Read",
+            "description": "False when the family has no local printings yet (every set unsynced) \u2014 read it first.",
+            "default": true
           }
         },
         "type": "object",
@@ -10984,6 +11041,14 @@
           "label": {
             "type": "string",
             "title": "Label"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "default": []
           }
         },
         "type": "object",
@@ -11241,6 +11306,41 @@
         ],
         "title": "HistoryEventOut"
       },
+      "HistoryKindOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deck",
+              "pool",
+              "singles",
+              "checklist",
+              "unknown",
+              "move",
+              "purchase",
+              "revert"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The kind's one name: filter option, row sub-label, detail header."
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "One line saying what the kind covers (the \u24d8)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "help"
+        ],
+        "title": "HistoryKindOut"
+      },
       "HistoryLineOut": {
         "properties": {
           "printing": {
@@ -11298,6 +11398,14 @@
             "type": "array",
             "title": "Entries"
           },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryKindOut"
+            },
+            "type": "array",
+            "title": "Kinds",
+            "description": "Every kind in display order (provenance.KIND_META)."
+          },
           "prices_as_of": {
             "anyOf": [
               {
@@ -11322,6 +11430,7 @@
         "type": "object",
         "required": [
           "entries",
+          "kinds",
           "prices_as_of",
           "stale_sets"
         ],
@@ -11364,13 +11473,6 @@
             "type": "array",
             "title": "Decks"
           },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/CardSourceOut"
-            },
-            "type": "array",
-            "title": "Sources"
-          },
           "other_printings_owned": {
             "type": "integer",
             "title": "Other Printings Owned",
@@ -11384,7 +11486,6 @@
           "pledged",
           "free",
           "decks",
-          "sources",
           "other_printings_owned"
         ],
         "title": "HoldingsOut"
@@ -11778,7 +11879,9 @@
             "enum": [
               "manapool",
               "tcgplayer",
-              "cardkingdom"
+              "cardkingdom",
+              "moxfield",
+              "plain"
             ],
             "title": "Target"
           }
@@ -12504,6 +12607,61 @@
         ],
         "title": "OpenTabsOut"
       },
+      "OracleTagCardsOut": {
+        "properties": {
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/OracleTagRefOut"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "The requested tags that exist locally (unknown slugs are left out)."
+          },
+          "oracle_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Oracle Ids",
+            "description": "Cards carrying ANY of them, sorted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tags",
+          "oracle_ids"
+        ],
+        "title": "OracleTagCardsOut"
+      },
+      "OracleTagHitOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards",
+            "description": "Cards carrying the tag or anything below it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "slug",
+          "cards"
+        ],
+        "title": "OracleTagHitOut"
+      },
       "OracleTagOut": {
         "properties": {
           "id": {
@@ -12527,6 +12685,51 @@
         ],
         "title": "OracleTagOut",
         "description": "A Scryfall Tagger oracle tag (``id`` is the stable UUID)."
+      },
+      "OracleTagRefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "slug"
+        ],
+        "title": "OracleTagRefOut"
+      },
+      "OracleTagSearchOut": {
+        "properties": {
+          "synced": {
+            "type": "boolean",
+            "title": "Synced",
+            "description": "False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`)."
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/OracleTagHitOut"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "synced",
+          "tags"
+        ],
+        "title": "OracleTagSearchOut"
       },
       "OrderIn": {
         "properties": {
@@ -14422,7 +14625,7 @@
           "assigned": {
             "type": "integer",
             "title": "Assigned",
-            "description": "Copies matched to cards you owned or added new."
+            "description": "Copies added to your collection (plus legacy matches)."
           },
           "assignable": {
             "type": "integer",
@@ -14571,6 +14774,10 @@
             "type": "array",
             "title": "Purchases"
           },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsOut",
+            "description": "Everything paid vs. what the whole collection is worth today."
+          },
           "paid_usd": {
             "type": "number",
             "title": "Paid Usd"
@@ -14591,6 +14798,7 @@
         "type": "object",
         "required": [
           "purchases",
+          "totals",
           "paid_usd",
           "compared_paid_usd",
           "worth_usd",
@@ -15707,7 +15915,8 @@
           },
           "matched": {
             "type": "integer",
-            "title": "Matched"
+            "title": "Matched",
+            "description": "Legacy: copies matched to cards you owned before matching was retired."
           },
           "added": {
             "type": "integer",
@@ -15715,16 +15924,12 @@
           },
           "remaining": {
             "type": "integer",
-            "title": "Remaining"
+            "title": "Remaining",
+            "description": "Quantity not yet in your collection (singles with a known printing)."
           },
           "owned": {
             "type": "integer",
             "title": "Owned"
-          },
-          "matchable": {
-            "type": "integer",
-            "title": "Matchable",
-            "description": "Owned copies whose source is unknown or singles \u2014 they can be matched to this order."
           }
         },
         "type": "object",
@@ -15742,8 +15947,7 @@
           "matched",
           "added",
           "remaining",
-          "owned",
-          "matchable"
+          "owned"
         ],
         "title": "ReviewLineOut"
       },
@@ -16395,55 +16599,6 @@
           "finish"
         ],
         "title": "SldEditionOut"
-      },
-      "SourceOut": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "title": "Key",
-            "description": "'singles' | 'unknown' | 'product:<MTGJSON fileName>' | 'purchase:<store>:<order id>'"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "singles",
-              "unknown",
-              "deck",
-              "pool",
-              "purchase"
-            ],
-            "title": "Kind",
-            "description": "deck = playable precon; pool = card pool (land pack, scene box, most Secret Lair drops); singles = bought/added individually; purchase = a store order you read with the companion; unknown = provenance not reconstructed."
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "set_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Set Code"
-          },
-          "printings": {
-            "type": "integer",
-            "title": "Printings",
-            "description": "Owned printings in this view acquired from this source.",
-            "default": 0
-          }
-        },
-        "type": "object",
-        "required": [
-          "key",
-          "kind",
-          "label"
-        ],
-        "title": "SourceOut"
       },
       "StoreTabsOut": {
         "properties": {
@@ -17471,6 +17626,58 @@
           "sessions_with_errors"
         ],
         "title": "Totals"
+      },
+      "TotalsOut": {
+        "properties": {
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          },
+          "paid_usd": {
+            "type": "number",
+            "title": "Paid Usd",
+            "description": "Item prices \u00d7 quantity across every line of every order."
+          },
+          "singles_paid_usd": {
+            "type": "number",
+            "title": "Singles Paid Usd"
+          },
+          "sealed_paid_usd": {
+            "type": "number",
+            "title": "Sealed Paid Usd"
+          },
+          "other_paid_usd": {
+            "type": "number",
+            "title": "Other Paid Usd"
+          },
+          "collection_value_usd": {
+            "type": "number",
+            "title": "Collection Value Usd",
+            "description": "Today's value of your whole collection at local prices (not just what was bought)."
+          },
+          "collection_unpriced": {
+            "type": "integer",
+            "title": "Collection Unpriced",
+            "description": "Collection rows with no price (not counted in the value)."
+          },
+          "gain_usd": {
+            "type": "number",
+            "title": "Gain Usd",
+            "description": "collection_value_usd - paid_usd."
+          }
+        },
+        "type": "object",
+        "required": [
+          "orders",
+          "paid_usd",
+          "singles_paid_usd",
+          "sealed_paid_usd",
+          "other_paid_usd",
+          "collection_value_usd",
+          "collection_unpriced",
+          "gain_usd"
+        ],
+        "title": "TotalsOut"
       },
       "TreeNodeOut": {
         "properties": {

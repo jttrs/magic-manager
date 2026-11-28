@@ -69,7 +69,7 @@ def test_happy_path_compensates_and_keeps_history(cards):
     assert (h[iid].reverted_by, h[iid].revertible, h[iid].held) == (done.revert_ingest_id, False, 0)
     assert h[before].held == 1 and h[before].revertible             # earlier copies stay with their import
     r = h[done.revert_ingest_id]
-    assert (r.kind, r.reverts, r.revertible, r.detail) == ("revert", iid, False, "Added a deck's cards · Goblins")
+    assert (r.kind, r.reverts, r.revertible, r.detail) == ("revert", iid, False, "Cards from a deck list · Goblins")
 
 
 def test_deletes_the_deck_the_import_saved(cards):
@@ -227,24 +227,23 @@ def test_api_blocked_409_lists_lines(client):
     assert plan["reason"] == "lines_blocked" and plan["lines"][0]["blocker"] == "removed"
 
 
-def test_restored_copies_can_be_matched_to_a_store_order(cards, monkeypatch):
+def test_restored_copies_stay_exact_when_an_order_is_added(cards, monkeypatch):
     from magic_manager import addcards, purchases
-    from magic_manager.purchases import Decision, Order, OrderLine
+    from magic_manager.purchases import Order, OrderLine
     monkeypatch.setattr(addcards, "ensure_printings", lambda ids: [])
     _import([(A, "nonfoil", 2)], method="adhoc", label="web:search")
     with ingest.open_ingest_event("adhoc") as rec:
         inventory.inventory_remove(A, "nonfoil", 1, conn=rec.conn, ingest_id=rec.ingest_id)
-    rid = ingest.revert_event(rec.ingest_id, dry_run=False).revert_ingest_id
+    ingest.revert_event(rec.ingest_id, dry_run=False)
     order = Order(store="manapool", order_id="1", ordered_at="2026-09-23T11:07",
                   lines=[OrderLine(name="Alpha", quantity=1, unit_price=1.0, scryfall_id=A)])
     pid = purchases.save([order]).saved[0]
-    res = purchases.apply(pid, [Decision(1, match=1)])
-    assert res.matched == 1 and _reconciles()
+    res = purchases.add_to_collection(pid)
+    assert res.added == 1 and _reconciles()
     with db.connect() as c:
         held = provenance._held(c, [A])
     assert held[(res.ingest_id, A, "nonfoil")] == 1
-    assert sum(n for (iid, *_), n in held.items()) == 2
-    assert held.get((rid, A, "nonfoil"), 0) + held.get((rec.ingest_id, A, "nonfoil"), 0) <= 1
+    assert sum(n for (iid, *_), n in held.items()) == 3
 
 
 # ---------- CLI ----------

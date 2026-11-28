@@ -5,13 +5,13 @@ import { useSelection } from '../../app/selection';
 import { ViewLayout } from '../../components/AppShell';
 import { CardArt } from '../../components/CardFace';
 import { CardInspector } from '../../components/CardInspector';
+import { Pressable } from '../../components/controls/Pressable';
 import { Segmented, SelectField, SideSection, TextField } from '../../components/Sidebar';
 import { ViewToggle } from '../../components/ArrangeControls';
 import { EmptyNote, ErrorNote, GridSkeleton, GuideSheet } from '../../components/States';
 import { VirtualGuide } from '../../components/VirtualGuide';
 import type { EarmarkEntryOut } from '../../core/api';
 import { earmarkCard, earmarkDecks, earmarkLine, earmarkSections, filterEarmarks } from '../../core/cardEarmarks';
-import { fmtInt } from '../../core/format';
 import { exportLines, type GuideCard } from '../../core/guideCard';
 import { OWN_LABEL } from '../../core/rankings';
 import { EARMARK_REASONS, RANK_OWN, type CompareSearch, type EarmarkReasonFilter, type RankOwn } from '../../core/search';
@@ -75,7 +75,7 @@ export function EarmarkedExplore({ search, set, subnav }: Props) {
 
   return (
     <ViewLayout label="Explore controls" summary="Earmarked" sidebar={sidebar} subnav={subnav}>
-      <GuideSheet title="Earmarked" arrange={<ViewToggle value={search.rview} onChange={(rview) => set({ rview })} />} summary={q.data ? `${fmtInt(shown.length)} of ${fmtInt(all.length)} cards` : undefined} marked={{ count: marked.length, getText: () => exportLines(marked, 'plain'), onClear: clear }}>
+      <GuideSheet title="Earmarked" arrange={<ViewToggle value={search.rview} onChange={(rview) => set({ rview })} />} marked={{ count: marked.length, getText: () => exportLines(marked), onClear: clear }}>
         <div className="flex h-full min-h-0 flex-col">{body}</div>
       </GuideSheet>
       <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
@@ -106,14 +106,14 @@ function EarmarkList({ rows, onInspect }: { rows: EarmarkEntryOut[]; onInspect: 
               <tr key={m.oracle_id} className="border-b border-rule/60">
                 <td className="hidden py-1 @[22rem]:table-cell">
                   {c && (
-                    <button type="button" onClick={() => onInspect(c)} aria-label={`Inspect ${m.name}`} className="block size-[var(--size-thumb)] cursor-pointer overflow-hidden rounded-xs">
+                    <Pressable onClick={() => onInspect(c)} aria-label={`Inspect ${m.name}`} className="block size-[var(--size-thumb)] overflow-hidden rounded-xs">
                       <CardArt card={c} crop />
-                    </button>
+                    </Pressable>
                   )}
                 </td>
                 <th scope="row" className="py-1 pl-1 text-left font-normal">
                   {c ? (
-                    <button type="button" onClick={() => onInspect(c)} className="cursor-pointer text-left voice-semi text-ink hover:underline">{m.name}</button>
+                    <Pressable onClick={() => onInspect(c)} className="voice-semi text-ink hover:underline">{m.name}</Pressable>
                   ) : (
                     <span className="voice-semi text-ink">{m.name}</span>
                   )}

@@ -4,21 +4,22 @@ import { productCostQuery, secretLairQuery, watchedQuery } from '../../app/queri
 import { useFeature } from '../../app/features';
 import { SortMenu } from '../../components/ArrangeControls';
 import { Button } from '../../components/Button';
+import { Pressable } from '../../components/controls/Pressable';
+import { Chevron } from '../../components/icons/Chevron';
 import { InfoTip } from '../../components/InfoTip';
 import { Segmented, SelectField, SideSection, TextField } from '../../components/Sidebar';
 import { EmptyNote, ErrorNote } from '../../components/States';
 import type { ProductCostOut } from '../../core/api';
 import { DISCOUNT_SORT_LABEL } from '../../core/deals';
-import { fmtDay, fmtInt, fmtUsd } from '../../core/format';
+import { fmtUsd } from '../../core/format';
 import type { MarketSearch } from '../../core/search';
-import { filterSortDrops, oldestPricesAt, SLD_BASIS_LABEL, SLD_LIMITS, sldGap, sldRows, splitBonus, watchKey, type SldBasis, type SldEdition, type SldRow, type SldSort } from '../../core/secretLair';
+import { filterSortDrops, SLD_BASIS_LABEL, SLD_LIMITS, sldGap, sldRows, splitBonus, watchKey, type SldBasis, type SldEdition, type SldRow, type SldSort } from '../../core/secretLair';
 import { CardTile } from '../../components/CardTile';
 import { CardValueCells, CardValueHeads } from './CardValueCells';
 import { fromCostLine } from '../../core/guideCard';
 import { MasterDetail } from './DealsWorkspace';
 import type { CostState } from './useDealsData';
 import { SldInspector } from './SldInspector';
-import { SheetSummary } from '../../components/SheetSummary';
 
 type Set = (patch: Partial<MarketSearch>) => void;
 type SldCosts = { data: Map<string, ProductCostOut | undefined>; state: Map<string, CostState> };
@@ -116,8 +117,6 @@ export function SecretLairPanel({ search, set }: { search: MarketSearch; set: Se
   const watched = useWatchedDrops();
   const shown = useMemo(() => filterSortDrops(rows, costs.data, filtersOf(search)), [rows, costs.data, search]);
   const selected = rows.find((r) => r.key === search.item);
-  const pricesFrom = oldestPricesAt(costs.data.values());
-  const pricing = rows.filter((r) => costs.state.get(r.key)?.loading).length;
   const body = list.isPending ? (
     <p role="status" className="text-md text-ink-muted">Listing the newest drops…</p>
   ) : list.isError ? (
@@ -130,11 +129,6 @@ export function SecretLairPanel({ search, set }: { search: MarketSearch; set: Se
     </EmptyNote>
   ) : (
     <>
-      <SheetSummary>
-        {fmtInt(shown.length)} of the {fmtInt(rows.length)} newest drops · compared to {SLD_BASIS_LABEL[search.sbasis]}
-        {pricing > 0 && ` · pricing ${fmtInt(pricing)}…`}
-        {pricesFrom && ` · prices from ${fmtDay(pricesFrom)}`}
-      </SheetSummary>
       <DropTable shown={shown} costs={costs} basis={search.sbasis} watched={watched} item={selected?.key} onPick={(item) => set({ item })} />
       {list.data && list.data.total > rows.length && search.sldN < SLD_LIMITS[SLD_LIMITS.length - 1] && (
         <Button tone="paper" className="self-start" onClick={() => set({ sldN: SLD_LIMITS.find((n) => n > search.sldN) })}>
@@ -197,7 +191,7 @@ function DropTiles({ cost, state, basis }: { cost?: ProductCostOut; state?: Cost
   const { cards, named, possible } = splitBonus(cost.lines);
   const group = (title: string | null, lines: typeof cards) => lines.length > 0 && (
     <section key={title ?? 'cards'} aria-label={title ?? 'Guaranteed cards'} className="flex flex-col gap-1.5">
-      {title && <h4 className="text-xs voice-semi font-medium uppercase tracking-[0.06em] text-ink-muted">{title}</h4>}
+      {title && <h4 className="text-xs voice-semi font-medium uppercase tracking-caps text-ink-muted">{title}</h4>}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))]">
         {lines.map((l) => <CardTile key={`${l.scryfall_id}|${l.finish}`} card={fromCostLine(l, basis)} selected={NO_MARKS.has(l.scryfall_id)} onToggle={noToggle} />)}
       </div>
@@ -223,20 +217,19 @@ function DropRow({ r, cost, state, basis, watching, selected, onPick }: { r: Sld
       >
         <th scope="row" className="py-2 pr-3 text-left font-normal">
           <span className="flex items-start gap-1">
-            <button
-              type="button"
+            <Pressable
               aria-expanded={open}
               aria-controls={tilesId}
               onClick={() => setOpen((o) => !o)}
-              className="touch-hit -ml-1 grid size-6 shrink-0 cursor-pointer place-items-center text-ink-muted hover:text-ink"
+              className="touch-hit -ml-1 grid size-6 shrink-0 place-items-center text-ink-muted hover:text-ink"
             >
-              <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+              <Chevron dir={open ? 'down' : 'right'} className="size-icon-sm" />
               <span className="sr-only">{open ? 'Hide cards' : 'Show cards'}</span>
-            </button>
+            </Pressable>
             <span className="min-w-0">
-              <button type="button" data-drop onClick={onPick} aria-current={selected ? 'true' : undefined} className="touch-hit min-h-11 cursor-pointer text-left text-md voice-semi font-medium text-ink md:min-h-0">
+              <Pressable data-drop onClick={onPick} aria-current={selected ? 'true' : undefined} className="touch-hit min-h-11 text-md voice-semi font-medium text-ink md:min-h-0">
                 <span className={selected ? 'highlighter' : ''}>{r.name}</span>
-              </button>
+              </Pressable>
               <span className="block text-xs text-ink-muted">
                 {[r.release_date, r.otherEdition && (r.finish === 'foil' ? 'foil only' : 'regular only')].filter(Boolean).join(' · ')}
                 {cost?.preorder && <span className="ml-1.5">· preorder</span>}

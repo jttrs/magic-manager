@@ -49,13 +49,9 @@ describe('collection facet counts', () => {
     expect(noChase.traits.get('rarity:mythic')).toBeUndefined();
     expect(noChase.traits.get('chase:yes')).toBe(1);
   });
-  it('function counts ignore the function filter, sources count kinds', () => {
+  it('function counts ignore the function filter', () => {
     const counts = collectionCounts(cards, { ...ALL, fn: ['draw'], q: 'y' });
     expect(counts.fn.get('ramp')).toBe(2);
-    const withSrc = [card({ scryfall_id: 's', owned: { nonfoil: 1 }, sources: ['p1', 's1'] })];
-    const kinds = new Map([['p1', 'pool'], ['s1', 'singles']]);
-    const c = collectionCounts(withSrc, { ...ALL, src: ['kind:pool'] }, kinds).src;
-    expect([c.get('p1'), c.get('kind:pool'), c.get('kind:singles')]).toEqual([1, 1, 1]);
   });
   it('filters like the old rule for a mixed exclude list', () => {
     const exclude = ['rarity:common', 'treat:b', 'finish:foil'];
@@ -65,5 +61,27 @@ describe('collection facet counts', () => {
       return fins.length > 0;
     });
     expect(filterCollection(cards, { ...ALL, exclude }).map((c) => c.scryfall_id)).toEqual(old.map((c) => c.scryfall_id));
+  });
+});
+
+describe('card-tag filter', () => {
+  const tagged = cards.map((c, i) => ({ ...c, oracle_id: `o${i}` }));
+  it('keeps only cards whose oracle id carries a chosen tag; absent = no tag filter; empty = nothing', () => {
+    expect(filterCollection(tagged, { ...ALL, otIds: new Set(['o0', 'o2']) }).map((c) => c.scryfall_id)).toEqual(['a', 'c']);
+    expect(filterCollection(tagged, { ...ALL })).toHaveLength(4);
+    expect(filterCollection(tagged, { ...ALL, otIds: new Set() })).toHaveLength(0);
+  });
+  it('functions and tags are one picker: a card matches ANY chosen function or tag', () => {
+    // o3 is d (no function); ramp keeps a and b
+    expect(filterCollection(tagged, { ...ALL, fn: ['ramp'], otIds: new Set(['o3']) }).map((c) => c.scryfall_id)).toEqual(['a', 'b', 'd']);
+    // a chosen tag still resolving (empty set) narrows nothing beyond the chosen functions
+    expect(filterCollection(tagged, { ...ALL, fn: ['draw'], otIds: new Set() }).map((c) => c.scryfall_id)).toEqual(['c']);
+    // every chosen tag unknown (otIds undefined): only the chosen functions narrow, never every card
+    expect(filterCollection(tagged, { ...ALL, fn: ['draw'], otIds: undefined }).map((c) => c.scryfall_id)).toEqual(['c']);
+  });
+  it('function counts lift the whole picker (functions and tags), so a chosen tag never zeroes them', () => {
+    expect(collectionCounts(tagged, { ...ALL, otIds: new Set(['o3']) }).fn.get('ramp')).toBe(2);
+    // ...but other filters still apply
+    expect(collectionCounts(tagged, { ...ALL, otIds: new Set(['o3']), exclude: ['rarity:common'] }).fn.get('ramp')).toBe(1);
   });
 });

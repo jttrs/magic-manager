@@ -81,16 +81,6 @@ export type AdminUsersOut = {
 };
 
 /**
- * ApplyIn
- */
-export type ApplyIn = {
-    /**
-     * Lines
-     */
-    lines: Array<DecisionIn>;
-};
-
-/**
  * ApplyOut
  */
 export type ApplyOut = {
@@ -103,11 +93,9 @@ export type ApplyOut = {
      */
     ingest_id: number;
     /**
-     * Matched
-     */
-    matched: number;
-    /**
      * Added
+     *
+     * Cards added to your collection (every single of the order not yet added).
      */
     added: number;
 };
@@ -825,29 +813,6 @@ export type CardProfileOut = {
 };
 
 /**
- * CardSourceOut
- */
-export type CardSourceOut = {
-    source: SourceOut;
-    /**
-     * Finish
-     */
-    finish: 'nonfoil' | 'foil';
-    /**
-     * Copies
-     *
-     * Copies acquired from this source (history: may exceed what is owned today).
-     */
-    copies: number;
-    /**
-     * Acquisitions
-     *
-     * Separate ingests from this source (e.g. 2 = two purchases of the same product).
-     */
-    acquisitions?: number;
-};
-
-/**
  * CartAuditOut
  */
 export type CartAuditOut = {
@@ -1401,12 +1366,6 @@ export type CollectionCardOut = {
      */
     card_owned?: number;
     /**
-     * Sources
-     *
-     * Source keys this owned printing's copies were acquired from (see CollectionOut.sources).
-     */
-    sources?: Array<string>;
-    /**
      * Scene
      *
      * Key of the scene/poster this printing belongs to (see CollectionOut.scenes).
@@ -1603,12 +1562,6 @@ export type CollectionOut = {
      * Function roots, display order.
      */
     functions?: Array<FunctionRootOut>;
-    /**
-     * Sources
-     *
-     * Every source behind an owned printing in this view, most printings first.
-     */
-    sources?: Array<SourceOut>;
     /**
      * Scenes
      *
@@ -2218,24 +2171,6 @@ export type DayCount = {
      * N
      */
     n: number;
-};
-
-/**
- * DecisionIn
- */
-export type DecisionIn = {
-    /**
-     * Line No
-     */
-    line_no: number;
-    /**
-     * Match
-     */
-    match?: number;
-    /**
-     * Add
-     */
-    add?: number;
 };
 
 /**
@@ -3170,6 +3105,18 @@ export type FamilyOption = {
      * Name
      */
     name: string;
+    /**
+     * Owned
+     *
+     * False for a paper family you own nothing from (only listed with include=unowned).
+     */
+    owned?: boolean;
+    /**
+     * Year
+     *
+     * Release year of the family's anchor set (YYYY), when known.
+     */
+    year?: string | null;
 };
 
 /**
@@ -3314,6 +3261,18 @@ export type FamilySummaryOut = {
      * Member sets with printings, oldest first.
      */
     sets?: Array<SetRefOut>;
+    /**
+     * Family Released At
+     *
+     * The family's release date: its anchor set's (YYYY-MM-DD).
+     */
+    family_released_at?: string | null;
+    /**
+     * Catalog Read
+     *
+     * False when the family has no local printings yet (every set unsynced) — read it first.
+     */
+    catalog_read?: boolean;
 };
 
 /**
@@ -3582,6 +3541,10 @@ export type FunctionRootOut = {
      * Label
      */
     label: string;
+    /**
+     * Tags
+     */
+    tags?: Array<string>;
 };
 
 /**
@@ -3744,6 +3707,28 @@ export type HistoryEventOut = {
 };
 
 /**
+ * HistoryKindOut
+ */
+export type HistoryKindOut = {
+    /**
+     * Kind
+     */
+    kind: 'deck' | 'pool' | 'singles' | 'checklist' | 'unknown' | 'move' | 'purchase' | 'revert';
+    /**
+     * Label
+     *
+     * The kind's one name: filter option, row sub-label, detail header.
+     */
+    label: string;
+    /**
+     * Help
+     *
+     * One line saying what the kind covers (the ⓘ).
+     */
+    help: string;
+};
+
+/**
  * HistoryLineOut
  */
 export type HistoryLineOut = {
@@ -3778,6 +3763,12 @@ export type HistoryOut = {
      * Entries
      */
     entries: Array<HistoryEntryOut>;
+    /**
+     * Kinds
+     *
+     * Every kind in display order (provenance.KIND_META).
+     */
+    kinds: Array<HistoryKindOut>;
     /**
      * Prices As Of
      *
@@ -3828,10 +3819,6 @@ export type HoldingsOut = {
      * Decks
      */
     decks: Array<DeckPledgeOut>;
-    /**
-     * Sources
-     */
-    sources: Array<CardSourceOut>;
     /**
      * Other Printings Owned
      *
@@ -4086,7 +4073,7 @@ export type JumpstartBuyIn = {
     /**
      * Target
      */
-    target: 'manapool' | 'tcgplayer' | 'cardkingdom';
+    target: 'manapool' | 'tcgplayer' | 'cardkingdom' | 'moxfield' | 'plain';
 };
 
 /**
@@ -4511,6 +4498,48 @@ export type OpenTabsOut = {
 };
 
 /**
+ * OracleTagCardsOut
+ */
+export type OracleTagCardsOut = {
+    /**
+     * Tags
+     *
+     * The requested tags that exist locally (unknown slugs are left out).
+     */
+    tags: Array<OracleTagRefOut>;
+    /**
+     * Oracle Ids
+     *
+     * Cards carrying ANY of them, sorted.
+     */
+    oracle_ids: Array<string>;
+};
+
+/**
+ * OracleTagHitOut
+ */
+export type OracleTagHitOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Cards
+     *
+     * Cards carrying the tag or anything below it.
+     */
+    cards: number;
+};
+
+/**
  * OracleTagOut
  *
  * A Scryfall Tagger oracle tag (``id`` is the stable UUID).
@@ -4528,6 +4557,40 @@ export type OracleTagOut = {
      * Label
      */
     label: string;
+};
+
+/**
+ * OracleTagRefOut
+ */
+export type OracleTagRefOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Slug
+     */
+    slug: string;
+};
+
+/**
+ * OracleTagSearchOut
+ */
+export type OracleTagSearchOut = {
+    /**
+     * Synced
+     *
+     * False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`).
+     */
+    synced: boolean;
+    /**
+     * Tags
+     */
+    tags: Array<OracleTagHitOut>;
 };
 
 /**
@@ -5496,7 +5559,7 @@ export type PurchaseOut = {
     /**
      * Assigned
      *
-     * Copies matched to cards you owned or added new.
+     * Copies added to your collection (plus legacy matches).
      */
     assigned: number;
     /**
@@ -5575,6 +5638,10 @@ export type PurchasesOut = {
      * Purchases
      */
     purchases: Array<PurchaseOut>;
+    /**
+     * Everything paid vs. what the whole collection is worth today.
+     */
+    totals: TotalsOut;
     /**
      * Paid Usd
      */
@@ -6246,6 +6313,8 @@ export type ReviewLineOut = {
     today_usd: number | null;
     /**
      * Matched
+     *
+     * Legacy: copies matched to cards you owned before matching was retired.
      */
     matched: number;
     /**
@@ -6254,18 +6323,14 @@ export type ReviewLineOut = {
     added: number;
     /**
      * Remaining
+     *
+     * Quantity not yet in your collection (singles with a known printing).
      */
     remaining: number;
     /**
      * Owned
      */
     owned: number;
-    /**
-     * Matchable
-     *
-     * Owned copies whose source is unknown or singles — they can be matched to this order.
-     */
-    matchable: number;
 };
 
 /**
@@ -6665,38 +6730,6 @@ export type SldEditionOut = {
      * Its TCGplayer product page — the link a watched drop tracks.
      */
     tcgplayer_url?: string | null;
-};
-
-/**
- * SourceOut
- */
-export type SourceOut = {
-    /**
-     * Key
-     *
-     * 'singles' | 'unknown' | 'product:<MTGJSON fileName>' | 'purchase:<store>:<order id>'
-     */
-    key: string;
-    /**
-     * Kind
-     *
-     * deck = playable precon; pool = card pool (land pack, scene box, most Secret Lair drops); singles = bought/added individually; purchase = a store order you read with the companion; unknown = provenance not reconstructed.
-     */
-    kind: 'singles' | 'unknown' | 'deck' | 'pool' | 'purchase';
-    /**
-     * Label
-     */
-    label: string;
-    /**
-     * Set Code
-     */
-    set_code?: string | null;
-    /**
-     * Printings
-     *
-     * Owned printings in this view acquired from this source.
-     */
-    printings?: number;
 };
 
 /**
@@ -7309,6 +7342,52 @@ export type Totals = {
      * Sessions With Errors
      */
     sessions_with_errors: number;
+};
+
+/**
+ * TotalsOut
+ */
+export type TotalsOut = {
+    /**
+     * Orders
+     */
+    orders: number;
+    /**
+     * Paid Usd
+     *
+     * Item prices × quantity across every line of every order.
+     */
+    paid_usd: number;
+    /**
+     * Singles Paid Usd
+     */
+    singles_paid_usd: number;
+    /**
+     * Sealed Paid Usd
+     */
+    sealed_paid_usd: number;
+    /**
+     * Other Paid Usd
+     */
+    other_paid_usd: number;
+    /**
+     * Collection Value Usd
+     *
+     * Today's value of your whole collection at local prices (not just what was bought).
+     */
+    collection_value_usd: number;
+    /**
+     * Collection Unpriced
+     *
+     * Collection rows with no price (not counted in the value).
+     */
+    collection_unpriced: number;
+    /**
+     * Gain Usd
+     *
+     * collection_value_usd - paid_usd.
+     */
+    gain_usd: number;
 };
 
 /**
@@ -9539,9 +9618,23 @@ export type MarketDeckResponse = MarketDeckResponses[keyof MarketDeckResponses];
 export type CollectionFamiliesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Include
+         */
+        include?: 'unowned' | null;
+    };
     url: '/api/collection/families';
 };
+
+export type CollectionFamiliesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CollectionFamiliesError = CollectionFamiliesErrors[keyof CollectionFamiliesErrors];
 
 export type CollectionFamiliesResponses = {
     /**
@@ -10266,6 +10359,72 @@ export type ArtTagsResponses = {
 
 export type ArtTagsResponse = ArtTagsResponses[keyof ArtTagsResponses];
 
+export type OracleTagsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/oracle-tags';
+};
+
+export type OracleTagsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type OracleTagsError = OracleTagsErrors[keyof OracleTagsErrors];
+
+export type OracleTagsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OracleTagSearchOut;
+};
+
+export type OracleTagsResponse = OracleTagsResponses[keyof OracleTagsResponses];
+
+export type OracleTagCardsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Tags
+         *
+         * Comma-separated tag slugs (any of).
+         */
+        tags?: string;
+    };
+    url: '/api/oracle-tags/cards';
+};
+
+export type OracleTagCardsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type OracleTagCardsError = OracleTagCardsErrors[keyof OracleTagCardsErrors];
+
+export type OracleTagCardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: OracleTagCardsOut;
+};
+
+export type OracleTagCardsResponse = OracleTagCardsResponses[keyof OracleTagCardsResponses];
+
 export type ArtSwapsData = {
     body: ArtSwapsIn;
     path?: never;
@@ -10613,7 +10772,7 @@ export type PurchaseReviewResponses = {
 export type PurchaseReviewResponse = PurchaseReviewResponses[keyof PurchaseReviewResponses];
 
 export type PurchaseApplyData = {
-    body: ApplyIn;
+    body?: never;
     path: {
         /**
          * Purchase Id

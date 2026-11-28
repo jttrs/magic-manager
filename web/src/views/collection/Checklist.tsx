@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import { Button } from '../../components/Button';
 import { CardArt } from '../../components/CardFace';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { CountInput } from '../../components/controls/Inputs';
 import type { GuideSection } from '../../components/VirtualGuide';
 import type { CollectionCardOut } from '../../core/api';
 import { cellKey, cellValue, countFinishes, nextCell, ownedOf, parseCount, pledgedOf, type Draft, type Finish } from '../../core/checklist';
@@ -99,12 +100,12 @@ export function ChecklistTable({ sections, byId, familyNames, checklist }: {
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
-      <div aria-hidden className="mx-4 grid grid-cols-[minmax(0,1fr)_repeat(2,5.25rem)] items-end gap-2 border-b-2 border-rule-strong pb-1 text-xs voice-semi font-medium uppercase tracking-[0.08em] text-ink-muted @[26rem]:grid-cols-[var(--size-thumb)_minmax(0,1fr)_repeat(2,6rem)]">
+      <div aria-hidden className="mx-sheet grid grid-cols-[minmax(0,1fr)_repeat(2,5.25rem)] items-end gap-2 border-b-2 border-rule-strong pb-1 text-xs voice-semi font-medium uppercase tracking-caps-wide text-ink-muted @[26rem]:grid-cols-[var(--size-thumb)_minmax(0,1fr)_repeat(2,6rem)]">
         <span className="@[26rem]:col-span-2">Printing</span>
         <span className="text-right">Nonfoil</span>
         <span className="text-right">Foil ✦</span>
       </div>
-      <div ref={scrollRef} role="region" aria-label="Your counts" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
+      <div ref={scrollRef} role="region" aria-label="Your counts" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-sheet pb-6">
         <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
           {virt.getVirtualItems().map((vi) => {
             const row = rows[vi.index];
@@ -112,7 +113,7 @@ export function ChecklistTable({ sections, byId, familyNames, checklist }: {
               <div key={vi.key} data-index={vi.index} ref={virt.measureElement} className="absolute left-0 top-0 w-full" style={{ transform: `translateY(${vi.start}px)` }}>
                 {row.kind === 'head' ? (
                   <div className={row.level === 1 ? 'flex items-end border-b-2 border-rule-strong pb-1.5 pt-5 text-ink' : 'flex items-center border-b border-rule pb-1 pt-3 text-ink-muted'}>
-                    <span className={row.level === 1 ? 'text-2xl voice-condensed font-bold uppercase leading-none' : 'text-sm voice-condensed font-medium uppercase tracking-[0.06em]'}>{row.label}</span>
+                    <span className={row.level === 1 ? 'text-2xl voice-condensed font-bold uppercase leading-none' : 'text-sm voice-condensed font-medium uppercase tracking-caps'}>{row.label}</span>
                     {row.meta && <span className="ml-auto text-sm tabular">{row.meta}</span>}
                   </div>
                 ) : (
@@ -220,11 +221,10 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
       <span className={`min-w-6 whitespace-nowrap text-right text-2xs tabular voice-semi ${moved || delta > 0 ? 'text-accent-ink' : 'text-danger'}`} aria-hidden={delta === 0 && !moved}>
         {moved ? `now ${was}` : delta > 0 ? `+${delta}` : delta < 0 ? `−${-delta}` : ''}
       </span>
-      <input
+      <CountInput
         ref={ref}
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
+        state={bad || low ? 'invalid' : moved ? 'moved' : 'ok'}
+        changed={delta !== 0}
         aria-label={label}
         aria-invalid={bad || low || undefined}
         aria-description={moved ? `Changed to ${was} since you started editing counts` : undefined}
@@ -251,17 +251,20 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
           if (e.key === 'Escape') setText(String(was));
           onKeyDown(e);
         }}
-        className={`h-7 w-11 rounded-xs border bg-paper-raised px-1.5 text-right text-sm tabular text-ink outline-none transition-[border-color,background-color] duration-150 ease-guide focus:border-accent focus:bg-paper ${bad || low ? 'border-danger' : moved ? 'border-accent ring-2 ring-accent' : 'border-rule'} ${delta !== 0 ? 'font-semibold' : ''}`}
       />
     </span>
   );
 }
 
-/** Discard (confirmed) + the one commit, Save. */
+/** Discard (confirmed) + the one commit: "Add N copies" for a draft that only adds, else "Save N changes". */
 export function ChecklistActions({ checklist: c }: { checklist: Checklist }) {
   const [confirm, setConfirm] = useState(false);
   const low = c.summary.belowPledged;
   const n = c.summary.cells;
+  const adds = c.summary.addsOnly;
+  const copies = c.summary.added;
+  const commit = adds ? `Add ${fmtInt(copies)} ${copies === 1 ? 'copy' : 'copies'}` : n ? `Save ${fmtInt(n)} ${n === 1 ? 'change' : 'changes'}` : 'Save';
+  const thrown = adds ? `${fmtInt(copies)} ${copies === 1 ? 'copy' : 'copies'}` : `${fmtInt(n)} ${n === 1 ? 'count' : 'counts'}`;
   return (
     <>
       <Button tone="paper" disabled={!c.dirty || c.saving} onClick={() => setConfirm(true)}>Discard</Button>
@@ -271,10 +274,10 @@ export function ChecklistActions({ checklist: c }: { checklist: Checklist }) {
         title={c.summary.moved ? 'Recheck the flagged counts first' : low.length ? `${low[0].name} can’t go below the ${low[0].min} in built decks` : undefined}
         onClick={() => void c.save()}
       >
-        {c.saving ? 'Saving…' : n ? `Save ${fmtInt(n)} ${n === 1 ? 'change' : 'changes'}` : 'Save'}
+        {c.saving ? (adds ? 'Adding…' : 'Saving…') : commit}
       </Button>
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Discard ${fmtInt(n)} ${n === 1 ? 'count' : 'counts'}?`} confirmLabel="Discard counts" onConfirm={async () => c.discard()}>
-        <p>Your collection stays as it was. The counts you typed are thrown away.</p>
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Discard ${thrown}?`} confirmLabel={adds ? 'Discard copies' : 'Discard counts'} onConfirm={async () => c.discard()}>
+        <p>{adds ? 'Your collection stays as it was. The copies you staged are thrown away.' : 'Your collection stays as it was. The counts you typed are thrown away.'}</p>
       </ConfirmDialog>
     </>
   );
@@ -286,14 +289,14 @@ export function ChecklistNotes({ checklist: c }: { checklist: Checklist }) {
   const moved = c.summary.moved;
   if (!c.error && !low.length && !moved) return null;
   return (
-    <div className="mx-4 mb-2 flex flex-col gap-1 text-sm">
+    <div className="mx-sheet mb-2 flex flex-col gap-1 text-sm">
       {c.error && <p role="alert" className="text-danger">Couldn’t save: {c.error}</p>}
       {moved > 0 && (
         <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink">
           <span>
             {fmtInt(moved)} {moved === 1 ? 'count changed' : 'counts changed'} in your collection since you started editing counts. Each flagged cell shows the new number — retype it, or press Enter to keep yours.
           </span>
-          <button type="button" onClick={() => c.confirm()} className="cursor-pointer text-accent-ink underline hover:text-ink">Keep all my counts</button>
+          <Button tone="paper" emphasis="nav" onClick={() => c.confirm()}>Keep all my counts</Button>
         </p>
       )}
       {low.length > 0 && (

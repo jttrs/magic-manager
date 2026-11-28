@@ -8,6 +8,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from magic_manager import config
+
 SETS = [
     {"code": "tst", "parent_set_code": None, "name": "Test Set", "set_type": "expansion", "released_at": "2025-02-01"},
     {"code": "atst", "parent_set_code": "tst", "name": "Test Art Series", "set_type": "memorabilia", "released_at": "2025-01-01"},
@@ -83,6 +85,17 @@ def test_member_sets_list_oldest_first(tmp_db, family):
     assert [x["code"] for x in cv.family_cards("tst").summary.sets] == ["atst", "tst"]
 
 
+def test_family_release_date_is_the_anchor_sets(tmp_db, family, client):
+    """The family sorts as one unit: its date is the anchor's, not a member's
+    (atst is a month older) nor any printing's own."""
+    from magic_manager import collection_view as cv
+    _own("art")
+    assert cv.family_cards("tst").summary.family_released_at == "2025-02-01"
+    fam = client.get("/api/collection", params={"families": "tst"}).json()["families"][0]
+    assert fam["family_released_at"] == "2025-02-01"
+    assert {x["code"]: x["name"] for x in fam["sets"]}["atst"] == "Test Art Series"
+
+
 def test_etched_is_a_foil_finish(tmp_db, family):
     from magic_manager import collection_view as cv
     etch = next(c for c in cv.family_cards("tst").cards if c.scryfall_id == "etch")
@@ -151,7 +164,8 @@ def test_collection_endpoint_carries_tagger_functions(client):
     by = {c["scryfall_id"]: c for c in body["cards"]}
     assert by["r1"]["functions"] == ["ramp"] and by["b3"]["functions"] == ["ramp"]
     assert by["c2"]["functions"] == []
-    assert body["functions"][0] == {"key": "ramp", "label": "Ramp"}
+    ramp = next(r for r in config.function_tags()["roots"] if r["key"] == "ramp")
+    assert body["functions"][0] == {"key": "ramp", "label": "Ramp", "tags": [t["slug"] for t in ramp["tags"]]}
 
 
 def test_anchor_set_counts_whatever_its_set_type(tmp_db, monkeypatch, seed_cards, make_card):

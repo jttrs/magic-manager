@@ -1,4 +1,4 @@
-import { COLLECTION_URL, expect, fixtures, test } from './support';
+import { COLLECTION_ALL_URL, COLLECTION_URL, copyListFor, expect, fixtures, test } from './support';
 
 const cards = fixtures.collectionBlb.cards;
 const total = (c: (typeof cards)[number]) => Object.values(c.owned).reduce((s: number, n) => s + (n as number), 0);
@@ -10,57 +10,45 @@ test('Collection is the first tab and the default route; /sets redirects to its 
   await expect(page).toHaveURL(/\/collection/);
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link').first()).toHaveText('Collection');
   await page.goto('/sets?families=%5B%22blb%22%5D');
-  await expect(page).toHaveURL(/\/collection\?.*show=%5B%22missing%22%5D/);
+  await expect(page).toHaveURL(/\/collection\?.*show=missing/);
 });
 
-test('first visit opens the family picker; later visits reopen the last families', async ({ page }) => {
+test('no families in the URL means every family you own; picking narrows, picking all goes back to all', async ({ page }) => {
   await page.goto('/collection');
-  await expect(page.getByText('Choose the sets you collect')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Set families/ })).toContainText('All families');
+  await expect(page).not.toHaveURL(/families=/);
   await page.getByRole('button', { name: /Set families/ }).click();
   await page.getByRole('searchbox', { name: 'Filter families' }).fill('bloom');
   await page.getByRole('checkbox', { name: 'Bloomburrow' }).check();
   await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/families=/);
-  await page.goto('/collection');
-  await expect(page).toHaveURL(/families=%5B%22blb%22%5D/);
-});
-
-test('Clear all empties the families and they stay empty until the page reopens', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
-  await page.getByRole('button', { name: /Set families/ }).click();
-  await page.getByRole('button', { name: 'Clear all' }).click();
-  await expect(page.getByText('0 selected')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /Set families/ })).toContainText('Choose families…');
-  await expect(page).not.toHaveURL(/families=/);
+  await expect(page).toHaveURL(/families=blb/);
 });
 
 test('families are a searchable checkbox list, never a chip wall', async ({ page }) => {
   await page.goto(COLLECTION_URL);
   await expect(page.getByRole('toolbar', { name: 'Set families' })).toHaveCount(0);
   await page.getByRole('button', { name: /Set families/ }).click();
-  await expect(page.getByRole('checkbox')).toHaveCount(fixtures.families.length);
+  await expect(page.getByRole('checkbox')).toHaveCount(fixtures.families.length + 1); // + the “families you don’t own” switch
   await page.getByRole('searchbox', { name: 'Filter families' }).fill('zzzz');
-  await expect(page.getByText(/No families match/)).toBeVisible();
+  await expect(page.getByText(/No family you own matches/)).toBeVisible();
 });
 
-test('every printing shows; owned counts and missing marks sit under the art', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
+test('every printing shows; owned counts (and add buttons) sit under the art', async ({ page }) => {
+  await page.goto(COLLECTION_ALL_URL);
   await expect(page.getByRole('article')).toHaveCount(cards.length);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Collection');
   const foil = cards.find((c) => c.owned.foil)!;
   const tile = page.getByRole('article').filter({ hasText: foil.name }).first();
-  await expect(tile.getByLabel(/^Owned: /)).toContainText(`✦×${foil.owned.foil}`);
+  await expect(tile.getByRole('button', { name: /^Add one foil/ })).toContainText(String(foil.owned.foil));
   // nothing ever overlays the art: the mark toggle lives in the caption
-  expect(await tile.locator('.absolute').count()).toBe(0);
+  expect(await tile.getByRole('button', { name: /^Inspect/ }).locator('.absolute').count()).toBe(0);
   const missing = cards.find((c) => total(c) === 0)!;
-  await expect(page.getByRole('article').filter({ hasText: missing.name }).first()).toContainText('Missing');
+  await expect(page.getByRole('article').filter({ hasText: missing.name }).first().getByRole('button', { name: /^Add one nonfoil — 0 owned/ })).toBeVisible();
 });
 
 test('show owned / missing filters', async ({ page }) => {
   await page.goto(COLLECTION_URL);
-  const show = page.getByRole('toolbar', { name: 'Cards' });
-  await show.getByRole('button', { name: /Missing/ }).click();
+  const show = page.getByRole('toolbar', { name: 'Ownership' });
   await expect(page.getByRole('article')).toHaveCount(ownedN);
   await show.getByRole('button', { name: /Missing/ }).click();
   await show.getByRole('button', { name: /Owned/ }).click();
@@ -68,7 +56,7 @@ test('show owned / missing filters', async ({ page }) => {
 });
 
 test('Uncheck all on a card-type picker says what is hidden and offers Check all', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
+  await page.goto(COLLECTION_ALL_URL);
   await page.getByRole('button', { name: /^Rarity/ }).click();
   await page.getByRole('button', { name: 'Uncheck all' }).click();
   await page.keyboard.press('Escape');
@@ -78,7 +66,7 @@ test('Uncheck all on a card-type picker says what is hidden and offers Check all
 });
 
 test('card-type filters: rarity, finish and treatment pickers (with counts), chase include/exclude with an explainer', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
+  await page.goto(COLLECTION_ALL_URL);
   const rarity = page.getByRole('button', { name: /^Rarity/ });
   await expect(rarity).toContainText('All rarities');
   await rarity.click();
@@ -90,6 +78,7 @@ test('card-type filters: rarity, finish and treatment pickers (with counts), cha
   await expect(rarity).toContainText('2 rarities hidden');
   await expect(page).toHaveURL(/exclude=/);
   await page.getByRole('button', { name: 'Reset filters' }).click();
+  await page.getByRole('toolbar', { name: 'Ownership' }).getByRole('button', { name: /Missing/ }).click(); // reset is owned-only again
 
   const treat = page.getByRole('button', { name: /^Treatment/ });
   await expect(treat).toContainText('All treatments');
@@ -100,6 +89,7 @@ test('card-type filters: rarity, finish and treatment pickers (with counts), cha
   const codes = (c: (typeof cards)[number]) => (c.treatment ? c.treatment.split('|') : []);
   await expect(page.getByRole('article')).toHaveCount(cards.filter((c) => !codes(c).some((t) => t !== 'ff') && (c.standard_frame || codes(c).length > 0)).length);
   await page.getByRole('button', { name: 'Reset filters' }).click();
+  await page.getByRole('toolbar', { name: 'Ownership' }).getByRole('button', { name: /Missing/ }).click();
 
   await page.getByRole('radio', { name: 'Exclude' }).click();
   await expect(page.getByRole('article')).toHaveCount(cards.filter((c) => !c.is_chase).length);
@@ -108,17 +98,19 @@ test('card-type filters: rarity, finish and treatment pickers (with counts), cha
   await page.getByRole('button', { name: 'What counts as chase?' }).focus();
   await expect(page.getByRole('tooltip')).toContainText('ultra-premium variants');
   await expect(page.getByRole('tooltip')).not.toContainText('.toml');
+  // Showing missing cards is itself a non-default view; back to owned-only, nothing is left to reset.
+  await page.getByRole('toolbar', { name: 'Ownership' }).getByRole('button', { name: /Missing/ }).click();
   await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0);
 });
 
 test('finish picker: unchecking Nonfoil judges owned/missing on foils', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
+  await page.goto(COLLECTION_ALL_URL);
   await page.getByRole('button', { name: /^Finish/ }).click();
   await page.getByRole('checkbox', { name: /^Nonfoil/ }).uncheck();
   await page.keyboard.press('Escape');
   const foilish = cards.filter((c) => c.finishes.includes('foil'));
   await expect(page.getByRole('article')).toHaveCount(foilish.length);
-  const show = page.getByRole('toolbar', { name: 'Cards' });
+  const show = page.getByRole('toolbar', { name: 'Ownership' });
   await show.getByRole('button', { name: /Owned/ }).click();
   await expect(page.getByRole('article')).toHaveCount(foilish.filter((c) => !(c.owned.foil ?? 0)).length);
 });
@@ -126,13 +118,13 @@ test('finish picker: unchecking Nonfoil judges owned/missing on foils', async ({
 test('sort builder: presets, keyboard reorder, direction, URL', async ({ page }) => {
   await page.goto(COLLECTION_URL);
   await page.getByRole('button', { name: /^Sort/ }).click();
-  await page.getByRole('button', { name: 'Set › Rarity › Number' }).click();
+  await page.getByRole('button', { name: 'Set name › Rarity › Number' }).click();
   await expect(page.getByRole('list', { name: 'Sort levels' }).getByRole('listitem')).toHaveCount(3);
   await page.getByRole('button', { name: 'Move Rarity up' }).click();
   await expect(page).toHaveURL(/sort=rarity%2Cset%2Ccn/);
   await page.getByRole('button', { name: /^Rarity: .* Reverse$/ }).click();
   await expect(page).toHaveURL(/sort=rarity%3Aasc%2Cset%2Ccn/);
-  await page.getByRole('button', { name: 'Remove Set' }).click();
+  await page.getByRole('button', { name: 'Remove Set name' }).click();
   await page.getByRole('combobox', { name: /Then by/ }).selectOption({ label: 'Price' });
   await expect(page).toHaveURL(/sort=rarity%3Aasc%2Ccn%2Cprice/);
   await page.keyboard.press('Escape');
@@ -141,17 +133,17 @@ test('sort builder: presets, keyboard reorder, direction, URL', async ({ page })
 });
 
 test('buy list copies the missing printings shown (or the marked ones)', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
-  await page.getByRole('button', { name: 'Copy ManaPool list' }).click();
+  await page.goto(COLLECTION_ALL_URL);
+  await copyListFor(page, 'ManaPool');
   await expect(page.getByText(`Copied ${missingN} lines`)).toBeVisible();
   const first = cards.find((c) => total(c) === 0)!;
   await page.getByRole('button', { name: `Mark ${first.name}` }).first().click();
-  await expect(page.getByText(/^Copy bulk lists · 1 marked · ≈ \$[\d.,]+ at market$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Copy TCGplayer list' }).click();
+  await copyListFor(page, 'TCGplayer');
+  await expect(page.getByText(/^Copied 1 marked cards? · ≈ \$[\d.,]+ at market for TCGplayer/)).toBeVisible();
   await expect(page.getByText('Copied 1 line', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`1 ${first.scryfall_id} [tcgplayer]`);
-  await page.getByRole('button', { name: 'Copy Card Kingdom list' }).click();
-  await expect(page.getByText(/Card Kingdom takes names only/)).toBeVisible();
+  await copyListFor(page, 'Card Kingdom');
+  await expect(page.getByRole('dialog').filter({ hasText: /Card Kingdom takes names only/ })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`1 ${first.scryfall_id} [cardkingdom]`);
 });
 
@@ -199,67 +191,112 @@ test('pressing the art inspects a card (large art, facts, Scryfall/TCGplayer lin
   await expect(page.getByRole('button', { name: `Unmark ${name}` }).first()).toBeVisible();
 });
 
-test('"Acquired from" narrows to owned printings from a card pool; the inspector lists your copies', async ({ page }) => {
-  const owned = cards.filter((c) => Object.values(c.owned).some((n) => n > 0));
-  const [pooled, single] = owned;
-  const pool = { key: 'product:CampComrades_FIN', kind: 'pool', label: 'Camp Comrades', set_code: 'fin', printings: 1 };
-  const data = {
-    ...fixtures.collectionBlb,
-    cards: cards.map((c) => ({ ...c, sources: c === pooled ? [pool.key] : c === single ? ['singles'] : [] })),
-    sources: [pool, { key: 'singles', kind: 'singles', label: 'Singles', set_code: null, printings: 1 }],
-  };
-  await page.route('**/api/collection?**', (r) => r.fulfill({ json: data }));
-  await page.route('**/api/cards/*/holdings', (r) => r.fulfill({ json: {
-    scryfall_id: pooled.scryfall_id, owned: { nonfoil: 2 }, pledged: { nonfoil: 1 }, free: { nonfoil: 1 },
-    decks: [{ slug: 'hop-to-it', name: 'Hop To It', finish: 'nonfoil', count: 1 }],
-    sources: [{ source: pool, finish: 'nonfoil', copies: 2 }], other_printings_owned: 3,
-  } }));
-  await page.goto(COLLECTION_URL);
-  await page.getByRole('button', { name: /Acquired from/ }).click();
-  await page.getByRole('checkbox', { name: /Any card pool/ }).check();
-  await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/src=/);
-  await expect(page.getByRole('article')).toHaveCount(1);
-
-  await page.getByRole('button', { name: `Inspect ${pooled.name}` }).click();
-  const copies = page.getByRole('dialog').getByRole('region', { name: 'Your copies' });
-  await expect(copies.getByText('owned')).toContainText('2');
-  await expect(copies.getByRole('link', { name: 'Hop To It' })).toHaveAttribute('href', /\/decks\?.*deck=hop-to-it/);
-  await expect(copies.getByText('Camp Comrades')).toBeVisible();
-  await expect(copies.getByText(/also own 3 copies in other printings/)).toBeVisible();
-});
-
-test('the rail reads Find → Show → Buy, with the card-name search first', async ({ page }) => {
+test('the rail reads Find → Show, with the card-name search first', async ({ page }) => {
   await page.goto(COLLECTION_URL);
   const rail = page.getByRole('complementary').or(page.locator('aside')).first();
-  await expect(rail.getByRole('heading', { level: 2 })).toHaveText(['Find', 'Show', 'Buy']);
+  await expect(rail.getByRole('heading', { level: 2 })).toHaveText(['Find', 'Show']);
   await expect(page.getByRole('heading', { level: 1, name: 'Collection' })).toHaveClass(/sr-only/);
 });
 
 test('“Missing means” is a Settings preference, not a rail filter, and it sticks', async ({ page }) => {
-  await page.goto(COLLECTION_URL);
+  await page.goto(COLLECTION_ALL_URL);
   await expect(page.getByText('Missing means')).toHaveCount(0);
-  await expect(page.getByText(/missing · \$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  await settings.getByRole('radiogroup', { name: 'Missing means' }).getByRole('radio', { name: 'The card' }).click();
+  const means = async () => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const group = page.getByRole('dialog', { name: 'Settings' }).getByRole('radiogroup', { name: 'Missing means' });
+    return group;
+  };
+  await (await means()).getByRole('radio', { name: 'The card' }).click();
   await page.keyboard.press('Escape');
-  await expect(page.getByText(/cards you own in no printing/)).toBeVisible();
   await expect(page).not.toHaveURL(/gaps/);
+  // The choice changes what Missing means: the rail's explanation now says "no printing".
+  // (Closing Settings returns focus to the gear, whose own tooltip may still be open — find ours by its text.)
+  await page.getByRole('button', { name: 'What does missing mean?' }).focus();
+  await expect(page.getByRole('tooltip').filter({ hasText: 'cards you own in no printing' })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/cards you own in no printing/)).toBeVisible();
+  await expect((await means()).getByRole('radio', { name: 'The card' })).toBeChecked();
+});
+
+test('the copy picker: marked count badge, clear the marks, and a disabled picker says why', async ({ page }) => {
+  await page.goto(COLLECTION_URL); // owned cards only: nothing to buy
+  const picker = page.getByRole('button', { name: 'Copy a list for a store' });
+  await expect(picker).toHaveAttribute('aria-disabled', 'true');
+  await expect(picker).toHaveAttribute('aria-description', /Nothing to buy/);
+  await picker.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  const marks = page.getByRole('button', { name: /^Mark / });
+  await marks.nth(0).click();
+  await marks.nth(0).click(); // the first mark became Unmark, so nth(0) is the next card
+  await expect(picker).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(picker).toContainText('2');
+  await picker.click();
+  await expect(page.getByRole('menu')).toContainText('Copy 2 marked cards');
+  await page.getByRole('menuitem', { name: 'Clear all 2 marks' }).click();
+  await expect(page.getByRole('button', { name: /^Unmark / })).toHaveCount(0);
+  await expect(picker).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('earmarked cards carry a mark, and a filter shows only them', async ({ page }) => {
   const ids = new Set(cards.slice(0, 2).map((c) => c.oracle_id));
   const marked = cards.filter((c) => ids.has(c.oracle_id));
   await page.route((u) => u.pathname === '/api/collection', (r) => r.fulfill({ json: { ...fixtures.collectionBlb, cards: cards.map((c) => ({ ...c, earmarked: ids.has(c.oracle_id) })) } }));
-  await page.goto(COLLECTION_URL);
+  await page.goto(COLLECTION_ALL_URL);
   await expect(page.getByRole('article')).toHaveCount(cards.length);
   await page.getByRole('radio', { name: 'Only earmarked' }).click();
   await expect(page).toHaveURL(/em=true/);
   await expect(page.getByRole('article')).toHaveCount(marked.length);
   await expect(page.getByRole('article').first()).toContainText('Earmarked');
   await page.getByRole('button', { name: 'Reset filters' }).click();
-  await expect(page.getByRole('article')).toHaveCount(cards.length);
+  await expect(page.getByRole('article')).toHaveCount(ownedN);
+});
+
+test('old JSON-style links are rewritten to the short form, and every family spelled out collapses to all', async ({ page }) => {
+  await page.goto('/collection?families=%5B%22blb%22%2C%22dft%22%5D&show=%5B%22owned%22%2C%22missing%22%5D');
+  await expect(page).toHaveURL(/\/collection\?families=blb%2Cdft&show=owned%2Cmissing$/);
+  const all = fixtures.families.map((f) => f.code);
+  await page.goto(`/collection?families=${encodeURIComponent(JSON.stringify(all))}`);
+  await expect(page).toHaveURL(/\/collection$/);
+  await expect(page.getByRole('button', { name: /Set families/ })).toContainText('All families');
+});
+
+test('a search with characters the browser re-encodes does not keep rewriting the link', async ({ page }) => {
+  await page.goto('/collection?q=Ahoy%20Mateys%27');
+  await expect(page.getByRole('searchbox', { name: 'Card name' })).toHaveValue("Ahoy Mateys'");
+  const before = await page.evaluate(() => history.length);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => history.length)).toBe(before);
+  await expect(page.getByRole('searchbox', { name: 'Card name' })).toHaveValue("Ahoy Mateys'");
+});
+
+test('card tags: one picker, search any Tagger tag, pick it, and only cards carrying it stay', async ({ page }) => {
+  const keep = cards.slice(0, 3).map((c) => c.oracle_id!);
+  await page.route((u) => u.pathname === '/api/oracle-tags', (r) =>
+    r.fulfill({ json: { synced: true, tags: [{ id: 't1', slug: 'burn', label: 'burn', cards: 3 }] } }));
+  await page.route((u) => u.pathname === '/api/oracle-tags/cards', (r) =>
+    r.fulfill({ json: { tags: [{ id: 't1', slug: 'burn', label: 'burn' }], oracle_ids: keep } }));
+  await page.goto(COLLECTION_ALL_URL);
+  const picker = page.getByRole('button', { name: /Card tags/ });
+  await picker.click();
+  // Empty search: the Function shortlist; typing adds every Scryfall tag below it.
+  await expect(page.getByRole('group', { name: /Functions/ })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search functions and card tags' }).fill('bur');
+  await page.getByRole('group', { name: 'All Scryfall tags' }).getByRole('checkbox', { name: /burn/ }).check();
+  await expect(page).toHaveURL(/ot=burn/);
+  await page.keyboard.press('Escape');
+  await expect(picker).toContainText('burn');
+  const expected = cards.filter((c) => keep.includes(c.oracle_id!)).length;
+  await expect(page.getByRole('article')).toHaveCount(expected);
+  // A picked tag stays listed (checked) when the search is empty, so it can be unticked there.
+  await picker.click();
+  await page.getByRole('group', { name: 'Tags you picked' }).getByRole('checkbox', { name: /burn/ }).uncheck();
+  await expect(page).not.toHaveURL(/ot=/);
+});
+
+test('card tags never fall back to the whole collection: an unknown tag is named and left out', async ({ page }) => {
+  await page.route((u) => u.pathname === '/api/oracle-tags/cards', (r) => r.fulfill({ json: { tags: [], oracle_ids: [] } }));
+  await page.goto(`${COLLECTION_ALL_URL}${COLLECTION_ALL_URL.includes('?') ? '&' : '?'}ot=gone-tag`);
+  await expect(page.getByRole('status').filter({ hasText: 'No card tag “gone-tag”' })).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(cards.length); // the unknown tag is skipped, not an empty list
 });

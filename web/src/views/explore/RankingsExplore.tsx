@@ -18,10 +18,13 @@ import { InfoTip } from '../../components/InfoTip';
 import { MarkToggle } from '../../components/MarkToggle';
 import { ProgressRule } from '../../components/ProgressRule';
 import { SearchSelect } from '../../components/SearchSelect';
+import { Pressable } from '../../components/controls/Pressable';
+import { RailField } from '../../components/controls/RailField';
+import { TextInput } from '../../components/controls/TextField';
 import { Segmented, SideSection, TextField } from '../../components/Sidebar';
 import { ViewToggle } from '../../components/ArrangeControls';
 import { EmptyNote, ErrorNote, GridSkeleton, GuideSheet } from '../../components/States';
-import { EdhrecMark, RereadMark } from '../../components/StoreMarks';
+import { EdhrecMark, RereadMark } from '../../components/icons/marks';
 import { VirtualGuide } from '../../components/VirtualGuide';
 import { EdhrecHealth } from '../../components/EdhrecHealth';
 import type { RankedOut, RankingOut } from '../../core/api';
@@ -30,7 +33,7 @@ import { exportLines, type GuideCard } from '../../core/guideCard';
 import { RANKING_UNREAD_NOTE } from '../../core/jobs';
 import {
   edhrecUrl, emptyRankingNote, failureText, fetchedAgo, FIRST_PAGE, fmtMetric, metricLabel, nextPage, OWN_LABEL, partialRankingNote, rankedCard, rankedTypes,
-  rankingPage, rankingRequest, rankingSummary, roleFor, SCOPE_LABEL, tagApplies, TIMEFRAME_LABEL, timeframeApplies,
+  rankingPage, rankingRequest, roleFor, SCOPE_LABEL, tagApplies, TIMEFRAME_LABEL, timeframeApplies,
 } from '../../core/rankings';
 import { RANK_OWN, RANK_SCOPES, RANK_TIMEFRAMES, type CompareSearch, type RankOwn, type RankScope, type RankTimeframe } from '../../core/search';
 
@@ -146,7 +149,7 @@ export function RankingsExplore({ search, set, subnav }: Props) {
 
   const shown = ranking.data?.rows.length ?? 0;
   const footer = r && r.total > shown ? (
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-5 pt-2 pb-8">
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-sheet pt-2 pb-8">
       <p className="text-sm tabular text-ink-muted">Showing {fmtInt(shown)} of {fmtInt(r.total)}</p>
       <Button tone="paper" disabled={ranking.isFetching} onClick={() => setMore({ key: pageKey, limit: limit + nextPage(shown, r.total) })}>
         {ranking.isFetching ? 'Loading…' : `Load ${fmtInt(nextPage(shown, r.total))} more`}
@@ -165,7 +168,7 @@ export function RankingsExplore({ search, set, subnav }: Props) {
     body = live?.status === 'failed' ? (
       <ErrorNote error={new Error(`Couldn’t read this ranking. ${failureText(live.error)}`)} onRetry={() => fetchRanking(false)} />
     ) : (
-      <div className="mx-5 flex flex-col gap-3 pt-2">
+      <div className="mx-sheet flex flex-col gap-3 pt-2">
         <ProgressRule label="Reading the ranking" verb="Reading" done={live?.done ?? 0} total={live?.total ?? null} message={live?.log.at(-1)?.msg ?? 'EDHREC'} />
         <p className="text-sm text-ink-muted">First time for this list — fetching it from EDHREC. Next time it opens instantly.</p>
       </div>
@@ -194,9 +197,8 @@ export function RankingsExplore({ search, set, subnav }: Props) {
       <GuideSheet
         arrange={<ViewToggle value={search.rview} onChange={(rview) => set({ rview })} />}
         title={r?.title ?? SCOPE_LABEL[search.rank]}
-        summary={r ? `${rankingSummary(r)}${ago ? ` · read ${ago}` : ''}` : undefined}
         actionsLabel="Ranking actions"
-        marked={{ count: marked.length, getText: () => exportLines(marked, 'plain'), onClear: clear }}
+        marked={{ count: marked.length, getText: () => exportLines(marked), onClear: clear }}
         actions={
           r && (
             <>
@@ -213,15 +215,15 @@ export function RankingsExplore({ search, set, subnav }: Props) {
         <div className={`flex h-full min-h-0 flex-col transition-opacity duration-150 ease-guide ${dim ? 'opacity-60' : ''}`}>
           <EdhrecHealth keys={RANKING_HEALTH} />
           {r && running && (
-            <div className="mx-5 mb-2">
+            <div className="mx-sheet mb-2">
               <ProgressRule label="Refreshing the ranking" verb="Reading" done={live?.done ?? 0} total={live?.total ?? null} message={live?.log.at(-1)?.msg} />
             </div>
           )}
           {r && !running && partialRankingNote(r) && (
-            <p role="status" className="mx-5 mb-2 text-sm text-ink-muted">{partialRankingNote(r)}</p>
+            <p role="status" className="mx-sheet mb-2 text-sm text-ink-muted">{partialRankingNote(r)}</p>
           )}
           {r && live?.status === 'failed' && (
-            <p role="alert" className="mx-5 mb-2 text-sm text-danger">Couldn’t refresh: {failureText(live.error)} Showing the copy from {ago}.</p>
+            <p role="alert" className="mx-sheet mb-2 text-sm text-danger">Couldn’t refresh: {failureText(live.error)} Showing the copy from {ago}.</p>
           )}
           <div className="min-h-0 flex-1">{body}</div>
         </div>
@@ -237,9 +239,9 @@ function TagField({ value, suggestions, onCommit }: { value: string; suggestions
   const [draft, setDraft] = useState(value);
   const commit = () => draft.trim() !== value && onCommit(draft.trim());
   return (
-    <label className="flex flex-col gap-1.5 text-sm voice-semi text-on-chrome-muted">
-      Tag or creature type
-      <input
+    <RailField label="Tag or creature type" htmlFor={`${id}-tag`}>
+      <TextInput
+        id={`${id}-tag`}
         name="tag"
         type="search"
         list={`${id}-tags`}
@@ -250,12 +252,11 @@ function TagField({ value, suggestions, onCommit }: { value: string; suggestions
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
-        className="min-h-9 rounded-sm border border-chrome-line bg-chrome-raised px-2.5 text-md text-on-chrome placeholder:text-on-chrome-muted focus-visible:border-accent"
       />
       <datalist id={`${id}-tags`}>
         {suggestions.map((t) => <option key={t} value={t} />)}
       </datalist>
-    </label>
+    </RailField>
   );
 }
 
@@ -266,7 +267,7 @@ function RankingList({ r, rows, cards, selected, onToggle, onInspect, footer }: 
   const scope = r.scope as RankScope;
   const role = roleFor(scope);
   return (
-    <div className="@container h-full overflow-y-auto px-3 pb-6 sm:px-5" role="region" aria-label={r.title} tabIndex={0}>
+    <div className="@container h-full overflow-y-auto px-sheet pb-6" role="region" aria-label={r.title} tabIndex={0}>
       <table className="w-full table-fixed border-collapse text-sm tabular">
         <caption className="sr-only">{r.title}: rank, card, card type, creature type, color identity, mana cost, {metricLabel(scope).toLowerCase()}, cheapest price, copies you own</caption>
         <thead className="sticky top-0 z-10 bg-paper">
@@ -297,9 +298,9 @@ function RankingList({ r, rows, cards, selected, onToggle, onInspect, footer }: 
                 <td className="py-0.5"><MarkToggle name={x.name} marked={on} onToggle={() => onToggle(c.key)} size="sm" /></td>
                 <td className="pr-2 text-right text-ink-muted">{x.rank ?? '—'}</td>
                 <td className="hidden py-1 @[22rem]:table-cell">
-                  <button type="button" onClick={() => onInspect(c)} aria-label={`Inspect ${x.name}`} className="block size-[var(--size-thumb)] cursor-pointer overflow-hidden rounded-xs">
+                  <Pressable onClick={() => onInspect(c)} aria-label={`Inspect ${x.name}`} className="block size-[var(--size-thumb)] overflow-hidden rounded-xs">
                     <CardArt card={c} crop />
-                  </button>
+                  </Pressable>
                 </td>
                 <th scope="row" className="py-1 pl-1 text-left font-normal">
                   <CardHover card={c}>

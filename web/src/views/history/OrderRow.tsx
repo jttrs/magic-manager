@@ -1,6 +1,7 @@
-import type { PurchaseOut, PurchasesOut } from '../../core/api';
+import { ListRow } from '../../components/controls/ListRow';
+import type { PurchaseOut } from '../../core/api';
 import { fmtCount, fmtUsd } from '../../core/format';
-import { KIND_LABEL, orderTitle } from '../../core/history';
+import { orderTitle, type KindMeta } from '../../core/history';
 import { signedParts, STATUS_LABEL, valuation } from '../../core/purchases';
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -28,39 +29,29 @@ export function Valued({ p, field, tone = 'paper' }: { p: Pick<PurchaseOut, 'pai
   );
 }
 
-/** Paid · Worth today · Gain / loss for a set of orders, inline (the sheet summary). */
-export function OrdersTotals({ totals }: { totals: Pick<PurchasesOut, 'paid_usd' | 'compared_paid_usd' | 'worth_usd' | 'gain_usd'> }) {
-  return (
-    <>
-      store orders paid {fmtUsd(totals.paid_usd)} · worth <Valued p={totals} field="worth" /> (<Valued p={totals} field="gain" />)
-    </>
-  );
-}
-
-type RowProps = { p: PurchaseOut; rowKey: string; active: boolean; tabbable: boolean; onFocus: () => void; onPick: (id: number) => void };
+type RowProps = { p: PurchaseOut; meta: KindMeta; rowKey: string; active: boolean; tabbable: boolean; onFocus: () => void; onPick: (id: number) => void };
 
 /** A store order in the timeline or under Needs review: store + order number, status, Paid / Worth / gain. */
-export function OrderRow({ p, rowKey, active, tabbable, onFocus, onPick }: RowProps) {
+export function OrderRow({ p, meta, rowKey, active, tabbable, onFocus, onPick }: RowProps) {
   return (
-    <button
-      type="button"
+    <ListRow
       data-row={rowKey}
       tabIndex={tabbable ? 0 : -1}
       onFocus={onFocus}
       onClick={() => onPick(p.purchase_id)}
-      aria-current={active ? 'true' : undefined}
-      className={`ruled flex w-full cursor-pointer items-center gap-3 px-1 py-2 text-left transition-colors ease-guide hover:bg-paper-sunk ${active ? 'highlighter' : ''}`}
+      active={active}
+      className="py-2"
     >
       <time dateTime={p.ordered_at} className="w-12 shrink-0 text-xs tabular text-ink-muted">{orderDay(p.ordered_at)}</time>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-md voice-semi font-medium text-ink">{orderTitle(p)}</span>
-        <span className="truncate text-xs text-ink-muted">{KIND_LABEL.purchase} · {STATUS_LABEL[p.status]} · {fmtCount(p.copies, 'copy', 'copies')}</span>
+        <span className="truncate text-xs text-ink-muted">{meta.label('purchase')} · {STATUS_LABEL[p.status]} · {fmtCount(p.copies, 'copy', 'copies')}</span>
       </span>
       <span className="grid shrink-0 grid-cols-[auto_auto] items-baseline gap-x-2 text-xs tabular">
         <span className="text-right text-ink-muted">Paid</span><span className="text-right text-ink">{fmtUsd(p.paid_usd)}</span>
         <span className="text-right text-ink-muted">Worth</span><span className="text-right text-ink"><Valued p={p} field="worth" /></span>
         <span className="text-right text-ink-muted">Gain</span><span className="text-right"><Valued p={p} field="gain" /></span>
       </span>
-    </button>
+    </ListRow>
   );
 }

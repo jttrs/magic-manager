@@ -1,17 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef } from 'react';
-import { collectionQuery, familiesQuery } from '../app/queries';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { oracleTagCardsQuery, collectionQuery, familiesQuery } from '../app/queries';
 import { useSelection } from '../app/selection';
+import { setUnownedFamilies, useUnownedFamilies } from '../app/unownedFamilies';
+import { useJob } from '../app/useJob';
 import { ViewLayout } from '../components/AppShell';
 import { AddCardsDialog } from '../components/addcards/AddCardsDialog';
-import { CopyTargets } from '../components/CopyButton';
-import { buyListTargets } from '../components/buyTargets';
-import { AddCardMark, CountCardsMark } from '../components/StoreMarks';
+import { buyListTargets, type BuyStore } from '../components/buyTargets';
+import { CopyListMenu } from '../components/CopyListMenu';
+import { AddCardMark, CartCheckMark, CountCardsMark } from '../components/icons/marks';
 import { IconAction } from '../components/IconAction';
 import { CollectionTabs } from './collection/CollectionTabs';
 import { CartCheckDialog } from './collection/CartCheckDialog';
-import { ChecklistActions, ChecklistLeaveGuard, ChecklistNotes, ChecklistTable } from './collection/Checklist';
+import { CardTagPicker } from './collection/CardTagPicker';
+import { draftedIds, summaryLine, onlyDrafted, pendingOf, unitOf } from '../core/checklist';
+import { ChecklistLeaveGuard, ChecklistNotes, ChecklistTable } from './collection/Checklist';
+import { PendingBar } from './collection/PendingBar';
 import { useChecklist } from './collection/useChecklist';
 import { SceneDetail, SceneMeta } from './collection/SceneHead';
 import { useFeature } from '../app/features';
@@ -19,6 +24,8 @@ import { useSettingsSection } from '../app/settings';
 import { SettingsChoice, SettingsRow } from '../components/settings/SettingsControls';
 import { setMissingMeans, useMissingMeans, type MissingMeans } from './collection/missingMeans';
 import { Button } from '../components/Button';
+import { Check } from '../components/controls/Check';
+import type { Tally } from '../components/TallyControls';
 import { MultiSelect } from '../components/MultiSelect';
 import { Segmented, SegmentedToggles, SideSection, TextField } from '../components/Sidebar';
 import { SortControl, ViewToggle } from '../components/ArrangeControls';
@@ -26,51 +33,55 @@ import { EmptyNote, ErrorNote, GridSkeleton, GuideSheet } from '../components/St
 import { VirtualGuide, type GuideSection } from '../components/VirtualGuide';
 import { collectionBuyList, type CollectionCardOut, type CollectionOut } from '../core/api';
 import { activeRules, collectionPresets, collectionSortKeys, COLLECTION_SORT, NO_SCENE, sceneRanks, type CollectionSortKey } from '../core/scenes';
-import { buyFinish, buyTotal, collectionCounts, collectionStats, filterCollection, isMissing, NO_FUNCTION, setGroupIncluded, sourceKinds, sourceOptions, TRAITS, traitsIn, type TraitGroup } from '../core/collection';
+import { buyFinish, buyTotal, collectionCounts, collectionStats, filterCollection, isMissing, NO_FUNCTION, setGroupIncluded, TRAITS, traitsIn, type TraitGroup } from '../core/collection';
 import { InfoTip } from '../components/InfoTip';
-import { summaryLine } from '../core/checklist';
-import { fmtInt, fmtUsd } from '../core/format';
-import { exportLines, fromCollection, groupCards, type GuideCard } from '../core/guideCard';
+import { fmtCount, fmtInt, fmtUsd } from '../core/format';
+import { familiesInCardOrder, familyFacts, fromCollection, groupCards, type GuideCard } from '../core/guideCard';
 import { SHOW, type CollectionSearch, COLLECTION_SORT_DEFAULT } from '../core/search';
 import { decodeSort, encodeSort, leadSection, sortBy, type SortRule } from '../core/sort';
 
 const route = getRouteApi('/collection');
 
-const LAST_FAMILIES = 'mm.collection.families';
-/** The families you last looked at; storage can be blocked (private windows), so never throw. */
-function readLastFamilies(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(LAST_FAMILIES) ?? '[]');
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-function saveLastFamilies(codes: readonly string[]) {
-  try {
-    localStorage.setItem(LAST_FAMILIES, JSON.stringify(codes));
-  } catch {
-    // blocked storage: the choice just isn't remembered
-  }
-}
 /** "Reset filters" clears what narrows the cards — the card-name search and every
  *  Show filter except the set families you chose. How cards are arranged (sort,
  *  view type) and what "missing" means (a Settings preference) are not filters,
  *  so they stay put. */
-const RESET: Partial<CollectionSearch> = { show: [...SHOW], exclude: [], q: '', fn: [], src: [], em: false };
+const RESET: Partial<CollectionSearch> = { show: ['owned'], exclude: [], q: '', fn: [], ot: [], em: false };
 
 export function CollectionView() {
   const search = route.useSearch();
   const navigate = useNavigate({ from: '/collection' });
   const set = (patch: Partial<CollectionSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
+  const unowned = useUnownedFamilies();
   const fams = useQuery(familiesQuery());
-  const q = useQuery(collectionQuery(search.families));
+  // No families chosen = every family you OWN; the query waits for the list in that case.
+  const allCodes = useMemo(() => (fams.data ?? []).filter((f) => f.owned !== false).map((f) => f.code), [fams.data]);
+  const scope = search.families.length ? search.families : allCodes;
+  // Families you don't own are listed only while the switch is on (or one is already chosen, so its name stays).
+  const wantAll = unowned || (fams.isSuccess && search.families.some((c) => !allCodes.includes(c)));
+  const allFams = useQuery({ ...familiesQuery(true), enabled: wantAll });
+  const famOptions = useMemo(() => {
+    const own = (fams.data ?? []).map((f) => ({ value: f.code, label: f.name }));
+    const have = new Set(own.map((o) => o.value));
+    const rest = (allFams.data ?? [])
+      .filter((f) => f.owned === false && !have.has(f.code) && (unowned || search.families.includes(f.code)))
+      .map((f) => ({ value: f.code, label: f.name, hint: f.year ?? undefined, bulk: false as const }));
+    return [...own, ...rest];
+  }, [fams.data, allFams.data, unowned, search.families]);
+  const famName = useCallback((code: string) => famOptions.find((o) => o.value === code)?.label ?? code.toUpperCase(), [famOptions]);
+  // Every family you own spelled out (an old link, or ticking them all) is just "all": drop the list.
+  const coversAll = allCodes.length > 0 && search.families.length > 0 && allCodes.every((c) => search.families.includes(c)) && search.families.every((c) => allCodes.includes(c));
+  useEffect(() => {
+    if (coversAll) set({ families: [] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `set` is a fresh closure each render
+  }, [coversAll]);
+  const q = useQuery({ ...collectionQuery(scope), enabled: scope.length > 0 });
   const { selected, toggle, clear } = useSelection('collection');
   const hasScenes = (q.data?.scenes?.length ?? 0) > 0;
   const rules = useMemo(() => activeRules(decodeSort(search.sort, COLLECTION_SORT), hasScenes), [search.sort, hasScenes]);
   const missingMeans = useMissingMeans();
   const gaps = missingMeans === 'card';
-  const filtered = search.exclude.length > 0 || search.show.length < 2 || Boolean(search.q) || search.fn.length > 0 || search.src.length > 0 || search.em;
+  const filtered = search.exclude.length > 0 || !(search.show.length === 1 && search.show[0] === 'owned') || Boolean(search.q) || search.fn.length > 0 || search.ot.length > 0 || search.em;
   const settings = useMemo(() => ({
     id: 'collection',
     title: 'Collection',
@@ -91,26 +102,22 @@ export function CollectionView() {
   }), [missingMeans]);
   useSettingsSection(settings);
 
-  // Default scope: the families you last looked at, restored ONCE when the page opens
-  // with none (a first visit opens the picker). Clearing them later stays cleared.
-  const restored = useRef(false);
-  useEffect(() => {
-    if (search.families.length) {
-      restored.current = true;
-      saveLastFamilies(search.families);
-      return;
-    }
-    if (restored.current) return;
-    restored.current = true;
-    const last = readLastFamilies();
-    if (last.length) navigate({ search: (s) => ({ ...s, families: last }), replace: true });
-  }, [search.families, navigate]);
-
-  const view = useMemo(() => (q.data ? buildView(q.data, { ...search, gaps }, rules) : null), [q.data, search, gaps, rules]);
+  // Oracle tags resolve to card ids on the server (each tag rolls up its child tags).
+  const tagCards = useQuery({ ...oracleTagCardsQuery(search.ot), enabled: search.ot.length > 0 });
+  // Chosen tags never fall back to "no tag filter": while they resolve (or if that
+  // fails) nothing matches and the sheet says why; a tag that no longer exists is
+  // skipped (and named) instead of emptying the list.
+  const missingTags = useMemo(() => (tagCards.data ? search.ot.filter((s) => !tagCards.data.tags.some((t) => t.slug === s)) : []), [search.ot, tagCards.data]);
+  const otIds = useMemo(() => {
+    if (!search.ot.length) return undefined;
+    if (!tagCards.data) return new Set<string>();
+    return tagCards.data.tags.length ? new Set(tagCards.data.oracle_ids) : undefined;
+  }, [search.ot, tagCards.data]);
+  const view = useMemo(() => (q.data ? buildView(q.data, { ...search, gaps, otIds }, rules) : null), [q.data, search, gaps, otIds, rules]);
   // Every control's counts: under all the OTHER filters (core/facets), never its own.
   const facetData = useMemo(
-    () => (q.data ? collectionCounts(q.data.cards, { ...search, gaps }, sourceKinds(q.data.sources)) : null),
-    [q.data, search, gaps],
+    () => (q.data ? collectionCounts(q.data.cards, { ...search, gaps, otIds }) : null),
+    [q.data, search, gaps, otIds],
   );
   const counts = facetData?.traits ?? null;
   const included = (g: TraitGroup) => traitsIn(g).map((t) => t.key).filter((k) => !search.exclude.includes(k));
@@ -120,23 +127,119 @@ export function CollectionView() {
       .filter((t) => !counts || (counts.get(t.key) ?? 0) > 0 || search.exclude.includes(t.key))
       .map((t) => ({ value: t.key, label: t.label, count: counts?.get(t.key) ?? 0 }));
   const fnCounts = facetData?.fn ?? null;
-  // Offered while the payload has any tagged function at all, however the other filters narrow it.
+  // The Function shortlist: roots some card carries (or already chosen), plus "No tagged function".
   const hasFunctions = !!q.data?.cards.some((c) => c.functions?.length);
   const fnOptions = q.data && fnCounts && hasFunctions
     ? [
-        ...(q.data.functions ?? []).filter((r) => (fnCounts.get(r.key) ?? 0) > 0 || search.fn.includes(r.key)).map((r) => ({ value: r.key, label: r.label, count: fnCounts.get(r.key) ?? 0 })),
+        ...(q.data.functions ?? []).filter((r) => (fnCounts.get(r.key) ?? 0) > 0 || search.fn.includes(r.key)).map((r) => ({ value: r.key, label: r.label, count: fnCounts.get(r.key) ?? 0, tags: r.tags })),
         { value: NO_FUNCTION, label: 'No tagged function', count: fnCounts.get(NO_FUNCTION) ?? 0 },
       ]
-    : null;
-
-  const srcOptions = q.data?.sources?.length && facetData ? sourceOptions(q.data.sources, facetData.src) : null;
+    : [];
+  // "Loading…" until the payload says which functions exist.
+  const tagsLoading = fams.isPending || (scope.length > 0 && q.isPending);
 
   const cartCheck = useFeature('cart_check');
   const checklist = useChecklist();
-  const counting = search.count && search.families.length > 0;
+  const counting = search.count && scope.length > 0;
+
+  // Picking a family you own nothing from while only Owned shows would read as a blank sheet:
+  // turn Missing on in the same URL update and say so once (until the next filter change).
+  const filterKey = (x: CollectionSearch) => JSON.stringify([x.families, x.show, x.q, x.exclude, x.fn, x.ot, x.em]);
+  const [missingNote, setMissingNote] = useState<{ name: string; key: string } | null>(null);
+  const pickFamilies = (families: string[]) => {
+    const fresh = families.find((c) => !search.families.includes(c) && !allCodes.includes(c));
+    const all = allCodes.length > 0 && families.length === allCodes.length && allCodes.every((c) => families.includes(c));
+    const patch: Partial<CollectionSearch> = { families: all ? [] : families };
+    if (fresh && !search.show.includes('missing')) {
+      patch.show = ['owned', 'missing'];
+      setMissingNote({ name: famName(fresh), key: filterKey({ ...search, ...patch }) });
+    }
+    set(patch);
+  };
+
+  // Staging copies to add from the cards (grid and list). The draft is read through a ref, so
+  // `tally` keeps its identity and a memoized tile re-renders only when its own numbers change.
+  const draftRef = useRef(checklist.draft);
+  draftRef.current = checklist.draft;
+  const byIdRef = useRef(view?.byId);
+  byIdRef.current = view?.byId;
+  const familyNamesRef = useRef(new Map<string, string>());
+  familyNamesRef.current = new Map((q.data?.families ?? []).map((f) => [f.code, f.name]));
+  const { add: draftAdd, setToAdd: draftSetToAdd } = checklist;
+  const tally = useMemo<Tally>(() => {
+    const row = (card: GuideCard) => byIdRef.current?.get(card.key);
+    const family = (c: CollectionCardOut) => familyNamesRef.current.get(c.family) ?? c.family.toUpperCase();
+    return {
+      pending: (card) => ({ nonfoil: pendingOf(draftRef.current, card.key, 'nonfoil'), foil: pendingOf(draftRef.current, card.key, 'foil') }),
+      add: (card, finish, n) => {
+        const c = row(card);
+        if (c) draftAdd(c, finish, n, family(c));
+      },
+      setPending: (card, finish, n) => {
+        const c = row(card);
+        if (c) draftSetToAdd(c, finish, n, family(c));
+      },
+      unitUsd: (card, finish) => {
+        const c = row(card);
+        return c ? unitOf(c, finish) : null;
+      },
+    };
+  }, [draftAdd, draftSetToAdd]);
+
+  // Review: only the cards the draft touches.
+  const [reviewing, setReviewing] = useState(false);
+  useEffect(() => {
+    if (!checklist.dirty) setReviewing(false);
+  }, [checklist.dirty]);
+  const sections = useMemo(() => {
+    if (!view) return [];
+    return reviewing ? onlyDrafted(view.sections, draftedIds(checklist.draft)) : view.sections;
+  }, [view, reviewing, checklist.draft]);
+  const reviewCount = useMemo(() => (reviewing ? sections.reduce((n, s) => n + s.items.length, 0) : 0), [reviewing, sections]);
+
+  // A family you picked that has no local printings yet is read for you, once per visit.
+  const qc = useQueryClient();
+  const { live: readLive, start: startRead, reset: resetRead } = useJob();
+  const startedReads = useRef(new Set<string>());
+  const [reading, setReading] = useState<string | null>(null);
+  const [readError, setReadError] = useState<{ family: string; message: string } | null>(null);
+  const unread = useMemo(() => (q.data?.families ?? []).filter((f) => f.catalog_read === false), [q.data]);
+  useEffect(() => {
+    if (reading || readError) return;
+    const next = unread.find((f) => !startedReads.current.has(f.code));
+    if (!next) return;
+    startedReads.current.add(next.code);
+    setReading(next.code);
+    resetRead();
+    void startRead('collection.read_family', { family: next.code }).then((err) => {
+      if (err) {
+        setReadError({ family: next.code, message: err });
+        setReading(null);
+      }
+    });
+  }, [unread, reading, readError, startRead, resetRead]);
+  useEffect(() => {
+    if (!reading || !readLive) return;
+    if (readLive.status === 'succeeded') {
+      setReading(null);
+      void qc.invalidateQueries({ queryKey: ['collection'] });
+    } else if (readLive.status === 'failed') {
+      setReadError({ family: reading, message: readLive.error ?? 'The server couldn’t read this family.' });
+      setReading(null);
+    }
+  }, [readLive, reading, qc]);
+  const retryRead = () => {
+    if (readError) startedReads.current.delete(readError.family);
+    setReadError(null);
+  };
+  /** A family's name from the sheet's own payload, else the picker's list (else its code). */
+  const sheetFamName = (code: string) => q.data?.families.find((f) => f.code === code)?.name ?? famName(code);
+  const readingName = reading ? sheetFamName(reading) : null;
+  const readStatus = readingName ? `Reading ${readingName}${readLive?.log.at(-1)?.msg ? ` · ${readLive.log.at(-1)!.msg}` : ''}` : null;
+  const onlyUnread = unread.length > 0 && unread.length === (q.data?.families.length ?? -1);
   const marked = view ? [...selected].map((k) => view.byId.get(k)).filter((c) => c != null) : [];
   const buyPool = marked.length ? marked : (view?.shown.filter((c) => isMissing(c, search.exclude)) ?? []);
-  const buyText = (target: 'manapool' | 'tcgplayer' | 'cardkingdom') => async () => {
+  const buyText = (target: BuyStore) => async () => {
     const r = await collectionBuyList({
       body: { target, items: buyPool.map((c) => ({ scryfall_id: c.scryfall_id, finish: buyFinish(c, search.exclude), qty: 1 })) },
     });
@@ -150,22 +253,31 @@ export function CollectionView() {
         <TextField name="q" label="Card name" value={search.q} placeholder="e.g. Cloud…" onChange={(qv) => set({ q: qv })} />
       </SideSection>
       <SideSection title="Show" quiet>
-        {fams.isPending ? (
-          <p role="status" className="text-sm text-on-chrome-muted">Loading your set families…</p>
-        ) : fams.isError ? (
+        {fams.isError ? (
           <p role="alert" className="text-sm text-danger">Couldn’t load families: {(fams.error as Error).message}</p>
         ) : (
           <MultiSelect
             label="Set families"
             noun="families"
-            mode="scope"
+            loading={fams.isPending}
             value={search.families}
-            onChange={(families) => set({ families })}
-            options={fams.data.map((f) => ({ value: f.code, label: f.name }))}
+            onChange={pickFamilies}
+            options={famOptions}
+            headerExtra={<Check checked={unowned} onChange={setUnownedFamilies}>Include families you don’t own</Check>}
+            emptyExtra={(query) =>
+              unowned ? (
+                <p>No families match “{query}”.</p>
+              ) : (
+                <>
+                  <p>No family you own matches “{query}”.</p>
+                  <Button emphasis="link" onClick={() => setUnownedFamilies(true)}>Search all families</Button>
+                </>
+              )
+            }
           />
         )}
         <SegmentedToggles
-          label="Cards"
+          label="Ownership"
           showLabel
           labelExtra={
             <InfoTip label="What does missing mean?">
@@ -182,20 +294,6 @@ export function CollectionView() {
             { value: 'missing', label: 'Missing', count: facetData?.show.missing },
           ]}
         />
-        {srcOptions && (
-          <MultiSelect
-            label="Acquired from"
-            labelExtra={
-              <InfoTip label="What does acquired from mean?">
-                Where your copies came from: a <b>card pool</b> (land pack, scene box, most Secret Lair drops), a <b>precon deck</b>, cards added as <b>singles</b>, or <b>unknown</b> for copies recorded before tracking began. Picking a source shows only owned cards.
-              </InfoTip>
-            }
-            noun="sources"
-            value={search.src}
-            onChange={(src) => set({ src })}
-            options={srcOptions}
-          />
-        )}
         <MultiSelect
           label="Rarity"
           noun="rarities"
@@ -238,21 +336,12 @@ export function CollectionView() {
           onChange={(mode) => set({ exclude: setGroupIncluded(search.exclude, 'Chase', mode === 'exclude' ? ['chase:no'] : ['chase:yes', 'chase:no']) })}
           options={[{ value: 'include', label: 'Include' }, { value: 'exclude', label: 'Exclude' }]}
         />
-        {fnOptions && (
-          <MultiSelect
-            label="Function"
-            labelExtra={
-              <InfoTip label="Where do functions come from?">
-                What the card does, from Scryfall’s community tags (Tagger). A card can have several functions. <b>No tagged function</b> means none of these.
-              </InfoTip>
-            }
-            noun="functions"
-            searchable={false}
-            value={search.fn}
-            onChange={(fn) => set({ fn })}
-            options={fnOptions}
-          />
-        )}
+        <CardTagPicker
+          functions={fnOptions}
+          loading={tagsLoading}
+          value={{ fn: search.fn, ot: search.ot }}
+          onChange={({ fn, ot }) => set({ fn, ot })}
+        />
         <Segmented
           label="Earmarked"
           showLabel
@@ -262,32 +351,25 @@ export function CollectionView() {
           options={[{ value: 'all', label: 'All cards' }, { value: 'only', label: 'Only earmarked' }]}
         />
         {filtered && (
-          <button type="button" onClick={() => set(RESET)} className="self-start cursor-pointer text-sm text-on-chrome-muted underline hover:text-on-chrome">Reset filters</button>
-        )}
-      </SideSection>
-      <SideSection title="Buy">
-        <CopyTargets
-          lead={`Copy bulk lists · ${marked.length ? `${fmtInt(marked.length)} marked` : `${fmtInt(buyPool.length)} missing shown`} · ≈ ${fmtUsd(buyTotal(buyPool, search.exclude))} at market`}
-          targets={buyListTargets(buyText)}
-        />
-        {cartCheck && (
-          <CartCheckDialog family={search.families.length === 1 ? search.families[0] : undefined} trigger={<Button>Check my cart</Button>} />
+          <Button emphasis="link" onClick={() => set(RESET)} className="self-start text-sm">Reset filters</Button>
         )}
       </SideSection>
     </>
   );
 
   let body;
-  if (!search.families.length) {
+  if (fams.isSuccess && !allCodes.length) {
     body = (
-      <EmptyNote title="Choose the sets you collect">
-        Pick one or more set families in the sidebar. Every printing appears with your copies counted under the card; gaps are marked Missing.
-      </EmptyNote>
+      <EmptyNote title="No cards in your collection yet">Use Add cards to put your first cards here.</EmptyNote>
     );
   } else if (q.isPending) {
     body = <GridSkeleton label="Loading your collection…" />;
   } else if (q.isError) {
     body = <ErrorNote error={q.error} onRetry={() => q.refetch()} />;
+  } else if (onlyUnread && readError) {
+    body = <ErrorNote error={new Error(`Couldn’t read ${sheetFamName(readError.family)}: ${readError.message}`)} onRetry={retryRead} />;
+  } else if (onlyUnread && (reading || !readError)) {
+    body = <EmptyNote title={readStatus ?? 'Reading this family…'}>Fetching its printings so they can be listed. This takes a moment.</EmptyNote>;
   } else if (!view || view.cards.length === 0) {
     // An exclude picker with every listed option unchecked hides everything — say which.
     const allHidden = (['Rarity', 'Finish', 'Treatment'] as const).find((g) => {
@@ -307,18 +389,19 @@ export function CollectionView() {
     const familyNames = new Map(q.data.families.map((f) => [f.code, f.name]));
     body = (
       <div className="flex h-full min-h-0 flex-col">
+        {!checklist.dirty && !checklist.saved && (
+          <p role="status" aria-live="polite" className="mx-sheet py-2 text-sm tabular text-ink-muted">{summaryLine(checklist.summary, null)}</p>
+        )}
         <ChecklistNotes checklist={checklist} />
-        <ChecklistTable sections={view.sections} byId={view.byId} familyNames={familyNames} checklist={checklist} />
+        <ChecklistTable sections={sections} byId={view.byId} familyNames={familyNames} checklist={checklist} />
       </div>
     );
   } else {
-    body = <VirtualGuide sections={view.sections} density={search.view} selected={selected} onToggle={toggle} label="Collection cards" minCardWidth={128} />;
+    body = <VirtualGuide sections={sections} density={search.view} selected={selected} onToggle={toggle} label="Collection cards" minCardWidth={128} tally={tally} />;
   }
 
-  const s = view?.stats;
-  const famN = q.data?.families.length ?? 0;
   return (
-    <ViewLayout label="Collection controls" summary={controlsSummary(search, fams.data)} sidebar={sidebar} startOpen={!search.families.length} subnav={<CollectionTabs />}>
+    <ViewLayout label="Collection controls" summary={controlsSummary(search, allFams.data ?? fams.data)} sidebar={sidebar} subnav={<CollectionTabs />}>
       <GuideSheet
         title="Collection"
         arrange={
@@ -334,30 +417,62 @@ export function CollectionView() {
           </>
         }
         actionsLabel="Collection actions"
-        marked={view ? { count: marked.length, getText: () => exportLines(view.cards.filter((c) => selected.has(c.key)), 'plain'), onClear: clear } : undefined}
+        buy={
+          <>
+            <CopyListMenu
+              describe={() => `${marked.length ? fmtCount(marked.length, 'marked card') : fmtCount(buyPool.length, 'missing card')} · ≈ ${fmtUsd(buyTotal(buyPool, search.exclude))} at market`}
+              targets={buyListTargets(buyText, { exports: true })}
+              disabledReason={view && buyPool.length === 0 ? 'Nothing to buy: no missing or marked cards shown' : undefined}
+              marked={{ count: marked.length, onClear: clear }}
+            />
+            {cartCheck && (
+              <CartCheckDialog family={search.families.length === 1 ? search.families[0] : undefined} trigger={<IconAction label="Check my cart" Icon={CartCheckMark} />} />
+            )}
+          </>
+        }
         actions={
           <>
-            {counting && <ChecklistActions checklist={checklist} />}
             <IconAction
               Icon={CountCardsMark}
               aria-pressed={counting}
               label={counting ? 'Done modifying counts' : checklist.dirty ? `Bulk modify counts · ${fmtInt(checklist.summary.cells)} unsaved` : 'Bulk modify counts'}
-              disabled={!search.families.length}
-              disabledReason="Choose a set family to modify its counts"
+              disabled={!scope.length}
+              disabledReason="No set families to modify"
               onClick={() => set({ count: !search.count })}
             />
             <AddCardsDialog trigger={<IconAction Icon={AddCardMark} label="Add cards" />} />
           </>
         }
-        summary={
-          counting
-            ? summaryLine(checklist.summary, checklist.saved)
-            : s
-            ? `${famN} set ${famN === 1 ? 'family' : 'families'} · showing ${fmtInt(s.printings)} printings: ${fmtInt(s.owned)} owned (${fmtInt(s.copies)} copies), ${gaps && search.show.includes('missing') ? `${fmtInt(s.missingCards)} cards you own in no printing · ${fmtUsd(s.missingCardsUsd)}${s.missingCardsUnpriced ? '+' : ''} at the cheapest printing of each` : `${fmtInt(s.missing)} missing · ${fmtUsd(s.missingUsd)}${s.missingUnpriced ? '+' : ''} to complete`}${q.data?.skipped?.length ? ` · skipped ${q.data.skipped.join(', ')}` : ''}`
-            : undefined
-        }
       >
-        {body}
+        <div className="flex h-full min-h-0 flex-col">
+          {search.ot.length > 0 && (tagCards.isPending || tagCards.isError || missingTags.length > 0) && (
+            <p role={tagCards.isError ? 'alert' : 'status'} className={`mx-sheet py-2 text-sm ${tagCards.isError ? 'text-danger' : 'text-ink-muted'}`}>
+              {tagCards.isPending
+                ? 'Finding the cards with these card tags…'
+                : tagCards.isError
+                  ? `Couldn’t look up the card tags: ${(tagCards.error as Error).message}`
+                  : `No card tag “${missingTags.join('”, “')}” here (the tag may have been renamed, or card tags aren’t loaded) — left out.`}
+            </p>
+          )}
+          {q.data?.skipped?.length ? (
+            <p role="status" className="mx-sheet py-2 text-sm text-ink-muted">
+              Couldn’t find a set family for {q.data.skipped.map((c) => c.toUpperCase()).join(', ')}: left out.
+            </p>
+          ) : null}
+          {readStatus && !onlyUnread && <p role="status" aria-live="polite" className="mx-sheet py-2 text-sm text-ink-muted">{readStatus}</p>}
+          {readError && !onlyUnread && (
+            <p role="alert" className="mx-sheet flex flex-wrap items-center gap-x-3 py-2 text-sm text-danger">
+              Couldn’t read {sheetFamName(readError.family)}: {readError.message}
+              <Button tone="paper" emphasis="link" onClick={retryRead}>Retry</Button>
+            </p>
+          )}
+          {missingNote && missingNote.key === filterKey(search) && (
+            <p role="status" className="mx-sheet py-2 text-sm text-ink-muted">Showing missing cards — you don’t own any from {missingNote.name} yet.</p>
+          )}
+          <div className="min-h-0 flex-1">{body}</div>
+          {!counting && <ChecklistNotes checklist={checklist} />}
+          <PendingBar checklist={checklist} reviewing={reviewing} reviewCount={reviewCount} onReviewing={setReviewing} />
+        </div>
       </GuideSheet>
       <ChecklistLeaveGuard checklist={checklist} />
     </ViewLayout>
@@ -374,24 +489,28 @@ function typesSummary(exclude: readonly string[]): string {
 type Built = { cards: GuideCard[]; shown: CollectionCardOut[]; sections: GuideSection[]; byId: Map<string, CollectionCardOut>; stats: ReturnType<typeof collectionStats> };
 
 /** Filter → map → sort → section (set-family head, then the lead sort key's groups). */
-function buildView(data: CollectionOut, search: CollectionSearch & { gaps: boolean }, rules: SortRule<CollectionSortKey>[]): Built {
-  const shown = filterCollection(data.cards, search, sourceKinds(data.sources));
+function buildView(data: CollectionOut, search: CollectionSearch & { gaps: boolean; otIds?: ReadonlySet<string> }, rules: SortRule<CollectionSortKey>[]): Built {
+  const shown = filterCollection(data.cards, search);
   const fnLabels = Object.fromEntries((data.functions ?? []).map((r) => [r.key, r.label]));
   const ranks = sceneRanks(data.scenes ?? []);
+  const facts = familyFacts(data.families);
   const scenes = new Map((data.scenes ?? []).map((sc) => [sc.key, sc]));
   const cards = sortBy(
-    shown.map((c) => ({ ...fromCollection(c, isMissing(c, search.exclude), fnLabels), sceneRank: c.scene ? ranks.get(c.scene) ?? null : null })),
+    shown.map((c) => ({ ...fromCollection(c, isMissing(c, search.exclude), fnLabels, facts), sceneRank: c.scene ? ranks.get(c.scene) ?? null : null })),
     rules,
     COLLECTION_SORT,
   );
-  const section = leadSection(rules, COLLECTION_SORT);
-  const bySet = rules[0]?.key === 'set';
-  const byScene = rules[0]?.key === 'scene';
+  // Release date is a family fact: it orders the family heads, and the groups
+  // inside each family come from the next rule (one year head per family says nothing).
+  const byRelease = rules[0]?.key === 'released';
+  const groupRules = byRelease ? rules.slice(1) : rules;
+  const section = leadSection(groupRules, COLLECTION_SORT);
+  const bySet = groupRules[0]?.key === 'set';
+  const byScene = groupRules[0]?.key === 'scene';
   const sections: GuideSection[] = [];
-  for (const fam of data.families) {
+  for (const fam of byRelease ? familiesInCardOrder(data.families, cards) : data.families) {
     const famCards = cards.filter((c) => c.group === fam.code);
     if (!famCards.length) continue;
-    const setNames = new Map((fam.sets ?? []).map((x) => [x.code.toUpperCase(), x.name]));
     sections.push({
       key: `fam:${fam.code}`,
       label: fam.name,
@@ -421,13 +540,13 @@ function buildView(data: CollectionOut, search: CollectionSearch & { gaps: boole
           });
           continue;
         }
-        const setName = bySet ? setNames.get(g.label) : undefined;
+        const setCode = bySet ? g.items[0]?.setCode : undefined;
         sections.push({
           ...g,
           key: `${fam.code}:${g.key}`,
           level: 2,
           noun: bySet ? 'set' : 'group',
-          detail: setName ? <span className="truncate text-sm normal-case text-ink-muted">{setName}</span> : undefined,
+          detail: setCode && setCode !== g.label ? <span className="truncate text-sm tabular text-ink-muted">{setCode}</span> : undefined,
         });
       }
     } else {
@@ -441,7 +560,7 @@ function buildView(data: CollectionOut, search: CollectionSearch & { gaps: boole
 function FamilyCodes({ codes }: { codes: string[] }) {
   const head = codes.slice(0, 8).map((c) => c.toUpperCase());
   return (
-    <span className="pb-0.5 text-xs voice-semi font-medium uppercase tracking-[0.08em] text-ink-muted">
+    <span className="pb-0.5 text-xs voice-semi font-medium uppercase tracking-caps-wide text-ink-muted">
       Set family
       {head.length > 0 && (
         <span className="ml-1.5 font-regular tracking-normal tabular">
@@ -470,11 +589,10 @@ function controlsSummary(search: CollectionSearch, fams: { code: string; name: s
   const show = search.show.length === 2 ? 'Owned + missing' : search.show[0] === 'owned' ? 'Owned only' : search.show[0] === 'missing' ? 'Missing only' : 'Nothing shown';
 
   const parts = [
-    names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', '),
+    !names.length ? 'All families' : names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', '),
     show,
     search.exclude.length ? typesSummary(search.exclude) : '',
     search.fn.length ? `${search.fn.length} function${search.fn.length > 1 ? 's' : ''}` : '',
-    search.src.length ? `${search.src.length} source${search.src.length > 1 ? 's' : ''}` : '',
   ];
   return parts.filter(Boolean).join(' · ');
 }

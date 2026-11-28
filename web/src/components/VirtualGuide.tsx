@@ -1,10 +1,12 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Chevron } from './Chevron';
+import { Chevron } from './icons/Chevron';
+import { Pressable } from './controls/Pressable';
 import type { GuideCard, GuideGroup } from '../core/guideCard';
 import { CardRow } from './CardRow';
 import { CardInspector } from './CardInspector';
 import { CardTile } from './CardTile';
+import type { Tally } from './TallyControls';
 
 type Density = 'grid' | 'list';
 
@@ -32,12 +34,20 @@ type Props = {
   minCardWidth?: number;
   /** Rendered after the last row, inside the scroll region (e.g. a "Load more" button). */
   footer?: ReactNode;
+  /** Collection: add buttons on every card (see TallyControls); other views pass nothing. */
+  tally?: Tally;
 };
 
 const GAP = 12;
 
+/** A card's pending copies as primitives, so a memoized tile re-renders only when its own numbers change. */
+const pendingOf = (tally: Tally | undefined, card: GuideCard) => {
+  const p = tally?.pending(card);
+  return p ? { pendingNf: p.nonfoil, pendingFo: p.foil } : {};
+};
+
 /** One virtualized scroll region for any grouped card list, in grid or list view. */
-export function VirtualGuide({ sections, density, selected, onToggle, barLabels, label, minCardWidth = 120, footer }: Props) {
+export function VirtualGuide({ sections, density, selected, onToggle, barLabels, label, minCardWidth = 120, footer, tally }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Track the element in state too, so the width observer re-attaches whenever
   // the scroll region remounts (otherwise the grid can stick at one column).
@@ -122,7 +132,7 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
   return (
     <>
     <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
-    <div ref={setRegion} role="region" aria-label={label} tabIndex={0} className="@container h-full min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 focus-visible:outline-offset-[-2px]">
+    <div ref={setRegion} role="region" aria-label={label} tabIndex={0} className="@container h-full min-h-0 overflow-y-auto overscroll-contain px-sheet pb-6 focus-visible:outline-offset-[-2px]">
       <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
         {virt.getVirtualItems().map((vi) => {
           const row = rows[vi.index];
@@ -143,11 +153,11 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
                   onNext={neighbor(vi.index, 1) ? () => jump(vi.index, 1) : undefined}
                 />
               ) : density === 'list' ? (
-                row.items.map((c) => <CardRow key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={setInspecting} barLabels={barLabels} />)
+                row.items.map((c) => <CardRow key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={setInspecting} barLabels={barLabels} tally={tally} {...pendingOf(tally, c)} />)
               ) : (
                 <div className="grid pb-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, columnGap: GAP }}>
                   {row.items.map((c) => (
-                    <CardTile key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={setInspecting} barLabels={barLabels} />
+                    <CardTile key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={setInspecting} barLabels={barLabels} tally={tally} {...pendingOf(tally, c)} />
                   ))}
                 </div>
               )}
@@ -177,20 +187,19 @@ function SectionHead({ row, first = false, onToggle, onPrev, onNext }: { row: He
     >
       <div className="min-w-0">
         <H className="m-0">
-          <button
-            type="button"
+          <Pressable
             aria-expanded={!collapsed}
             onClick={onToggle}
-            className={`group flex cursor-pointer items-center gap-1.5 text-left ${top ? 'text-2xl voice-condensed font-bold uppercase leading-none text-ink' : 'text-sm voice-condensed font-medium uppercase tracking-[0.06em] text-ink-muted hover:text-ink'}`}
+            className={`group flex items-center gap-1.5 ${top ? 'text-2xl voice-condensed font-bold uppercase leading-none' : 'text-sm voice-condensed font-medium uppercase tracking-caps hover:text-ink'}`}
           >
-            <Chevron dir={collapsed ? 'right' : 'down'} className={`shrink-0 text-ink-muted transition-transform group-hover:text-ink ${top ? 'size-5' : 'size-4'}`} />
+            <Chevron dir={collapsed ? 'right' : 'down'} className={`shrink-0 text-ink-muted transition-transform group-hover:text-ink ${top ? 'size-5' : 'size-icon-sm'}`} />
             {s.label}
-          </button>
+          </Pressable>
         </H>
       </div>
       {s.detail}
       <span className={`ml-auto tabular ${top ? 'text-sm text-ink-muted' : 'text-sm'}`}>{s.meta ?? s.items.length}</span>
-      <span className="flex shrink-0 items-center">
+      <span className="flex shrink-0 items-center text-ink-muted">
         <JumpButton dir="up" label={`Previous ${noun}`} onClick={onPrev} />
         <JumpButton dir="down" label={`Next ${noun}`} onClick={onNext} />
       </span>
@@ -200,15 +209,14 @@ function SectionHead({ row, first = false, onToggle, onPrev, onNext }: { row: He
 
 function JumpButton({ dir, label, onClick }: { dir: 'up' | 'down'; label: string; onClick?: () => void }) {
   return (
-    <button
-      type="button"
+    <Pressable
       aria-label={label}
       title={label}
       disabled={!onClick}
       onClick={onClick}
-      className="touch-hit grid size-7 cursor-pointer place-items-center rounded-sm text-ink-muted hover:bg-paper-sunk hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
+      className="touch-hit grid size-7 place-items-center rounded-sm hover:bg-paper-sunk hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
     >
-      <Chevron dir={dir} className="size-4" />
-    </button>
+      <Chevron dir={dir} className="size-icon-sm" />
+    </Pressable>
   );
 }

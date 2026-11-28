@@ -56,6 +56,11 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
+- **Collection's all-families payload:** Collection now opens on every family you own, which
+  sends every catalogued printing of ~37 families (~19 MB uncompressed, ~1.5 s on the owner's
+  data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings
+  when only owned cards are shown, fetching the rest when Missing is switched on.
+
 - **CLI account delete and undo:** `mm auth delete-user` doesn't hold the web undo guard lock
   (the web route does) — a restore in flight could race the delete.
 - **Split paths with spaces/symlinks:** `db._open_split` opens through `file:` URIs; no test covers
@@ -99,6 +104,11 @@ Small PRs, one per item.
   user scopes by its exact `(kind, set_code, name, finish)`; if Deals and Secret Lair ever key the
   same drop under different name spellings, the other spelling keeps pre-refresh totals for ≤30 min
   (unconfirmed — check the two callers' names).
+- **Card tags picker, stale search rows:** `oracleTagsQuery` keeps the previous search's data
+  (`keepPreviousData`), so for the 200 ms debounce (and on reopening the popover) *All Scryfall tags*
+  can list the previous search's rows under the new text; only an empty list says *Searching…*.
+  Rows are real tags, so nothing wrong is saved. Mark or hide placeholder rows while
+  `needle !== text` or the query is placeholder data (`web/src/views/collection/CardTagPicker.tsx`).
 
 - **Card-function catalog, steps 2–4** (`docs/card-functions.md`; step 1 = engine + the
   `sacrifice` family + mine/coverage scripts). Step 2: author the `dies`, `graveyard` (cards leave /
@@ -121,4 +131,5 @@ Agreed not to do now; revisit only when the reason changes.
 | Backup encryption (Litestream `age`) | Needs an off-box key escrow plan first | `docs/webapp-architecture-decision.md` §25.2 |
 | Linux / systemd deploy kit (`deploy/linux/`) | Mac mini is the only host | §26, H7 |
 | Docker vendor move | Same | §26, H7 |
+| Price-freshness cues in the web app (Secret Lair *prices from <date>* / *pricing N…*, History *N sets older than a week* and *prices <date>*, Rankings *read <ago>*) | Removed with the header strip's stats text (owner decision, Nov 2026: no stats in the strip). If staleness should be visible again, show it as an in-sheet status line only when prices are stale, not as a header count. API fields `stale_sets`, `prices_as_of`, `prices_at` are still served. | PR 2 review (strip + copy picker) |
 | Forced provider re-login before account delete | Owner kept the 10-min fresh sign-in + typed confirm (2026-11-03) | `docs/handoff/05-owner.md` |

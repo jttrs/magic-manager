@@ -45,7 +45,6 @@ export function AnalyticsView() {
     <ViewLayout label="Analytics controls" sidebar={sidebar} summary={`Last ${days} days`}>
       <GuideSheet
         title="Analytics"
-        summary={s ? `${s.since} → ${s.until} · errors first, then how the app is used` : 'Errors and usage, from this server’s own event store'}
       >
         {flagOn && !allowed ? (
           <EmptyNote title="Analytics is for admins here">It shows everyone’s activity on this server, so only an admin can open it.</EmptyNote>
@@ -56,9 +55,9 @@ export function AnalyticsView() {
         ) : q.error ? (
           <ErrorNote error={q.error} onRetry={() => void q.refetch()} />
         ) : !s ? (
-          <p role="status" className="px-5 py-6 text-md text-ink-muted">Reading the event store…</p>
+          <p role="status" className="px-sheet py-6 text-md text-ink-muted">Reading the event store…</p>
         ) : (
-          <div className="h-full min-h-0 overflow-y-auto px-5 pb-8">
+          <div className="h-full min-h-0 overflow-y-auto px-sheet pb-8">
             {ref && <Trace refId={ref} onClose={() => void navigate({ search: (prev) => ({ ...prev, ref: undefined }) })} />}
             <Figures s={s} />
             <div className="mt-6 grid gap-x-8 gap-y-8 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -268,7 +267,7 @@ function Jobs({ s }: { s: Summary }) {
       {s.jobs.length ? (
         <table className="mt-1 w-full text-left text-md">
           <thead>
-            <tr className="ruled text-xs voice-semi uppercase tracking-[0.06em] text-ink-muted">
+            <tr className="ruled text-xs voice-semi uppercase tracking-caps text-ink-muted">
               <th className="py-1 font-normal">Job</th>
               <th className="py-1 text-right font-normal">Runs</th>
               <th className="py-1 text-right font-normal">Failed</th>
@@ -327,7 +326,7 @@ function Trace({ refId, onClose }: { refId: string; onClose: () => void }) {
     <section aria-labelledby="trace-h" className="mb-6 rounded-sm bg-paper-sunk px-4 py-3">
       <div className="flex items-baseline gap-3">
         <h2 id="trace-h" className="text-xl voice-condensed font-bold">Ref <span className="tabular">{refId}</span></h2>
-        <button type="button" onClick={onClose} className="ml-auto cursor-pointer text-sm voice-semi text-ink-muted hover:text-ink">Close trace</button>
+        <Button tone="paper" emphasis="link" onClick={onClose} className="ml-auto text-sm voice-semi">Close trace</Button>
       </div>
       {q.error ? (
         <p role="alert" className="mt-1 text-md text-danger">{(q.error as Error).message}</p>

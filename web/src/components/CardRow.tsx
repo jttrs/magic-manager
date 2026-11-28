@@ -5,11 +5,13 @@ import { fmtPct, fmtUsd } from '../core/format';
 import { CardArt, Holdings, InclusionBars, Tags } from './CardFace';
 import { CardHover } from './CardHover';
 import { MarkToggle } from './MarkToggle';
+import { Pressable } from './controls/Pressable';
+import { TallyControls, type Tally } from './TallyControls';
 
-type Props = { card: GuideCard; selected: boolean; onToggle: (key: string) => void; onInspect?: (card: GuideCard) => void; barLabels?: [string, string] };
+type Props = { card: GuideCard; selected: boolean; onToggle: (key: string) => void; onInspect?: (card: GuideCard) => void; barLabels?: [string, string]; tally?: Tally; pendingNf?: number; pendingFo?: number };
 
 /** List view: one ruled line per card — list toggle marks it, the name opens the inspector (hover previews the art). */
-export const CardRow = memo(function CardRow({ card, selected, onToggle, onInspect, barLabels = ['A', 'B'] }: Props) {
+export const CardRow = memo(function CardRow({ card, selected, onToggle, onInspect, barLabels = ['A', 'B'], tally, pendingNf = 0, pendingFo = 0 }: Props) {
   return (
     <div className={`grid min-h-[var(--size-row-h)] grid-cols-[1.75rem_minmax(4rem,1fr)_auto_auto] @[18rem]:grid-cols-[1.75rem_var(--size-thumb)_minmax(5.5rem,1fr)_auto_auto] items-center gap-2 ruled px-1 ${selected ? 'highlighter' : ''}`}>
       <MarkToggle name={card.name} marked={selected} onToggle={() => onToggle(card.key)} size="sm" />
@@ -17,11 +19,10 @@ export const CardRow = memo(function CardRow({ card, selected, onToggle, onInspe
         <CardArt card={card} crop className={card.missing ? 'opacity-55 grayscale-[0.7]' : ''} />
       </span>
       <CardHover card={card}>
-        <button
-          type="button"
+        <Pressable
           onClick={() => onInspect?.(card)}
           aria-label={`Inspect ${card.name}`}
-          className="flex w-fit min-w-0 max-w-full cursor-pointer items-baseline gap-2 text-left text-sm text-ink hover:underline"
+          className="flex w-fit min-w-0 max-w-full items-baseline gap-2 text-sm hover:underline"
         >
           <span className="truncate voice-semi">{card.name}</span>
           <span className="hidden shrink-0 text-2xs tabular text-ink-muted @[30rem]:inline" translate="no">
@@ -30,7 +31,7 @@ export const CardRow = memo(function CardRow({ card, selected, onToggle, onInspe
           </span>
           {card.tags.length > 0 && <span className="hidden min-w-0 @[36rem]:block"><Tags tags={card.tags} /></span>}
           {card.note && <span className="hidden min-w-0 truncate text-2xs text-ink-muted @[24rem]:inline">{card.note}</span>}
-        </button>
+        </Pressable>
       </CardHover>
       <span className="flex items-center justify-end gap-2">
         {card.bars ? (
@@ -43,11 +44,13 @@ export const CardRow = memo(function CardRow({ card, selected, onToggle, onInspe
           </>
         ) : card.pct != null ? (
           <span className="flex items-center gap-1.5">
-            <span className="relative hidden h-[3px] w-12 overflow-hidden rounded-pill bg-rule @[22rem]:block @[30rem]:w-24">
+            <span className="relative hidden h-bar w-12 overflow-hidden rounded-pill bg-rule @[22rem]:block @[30rem]:w-24">
               <span className="absolute inset-y-0 left-0 rounded-pill bg-rule-strong" style={{ width: `${Math.min(100, card.pct)}%` }} />
             </span>
             <span className="w-8 text-right text-2xs tabular text-ink">{fmtPct(card.pct)}</span>
           </span>
+        ) : tally ? (
+          <TallyControls card={card} tally={tally} pendingNf={pendingNf} pendingFo={pendingFo} />
         ) : (
           <Holdings card={card} />
         )}

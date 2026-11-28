@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { jobsQuery } from '../app/queries';
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconTooltip } from './IconTooltip';
+import { Pressable } from './controls/Pressable';
+import { CaretMark, JobsMark } from './icons/marks';
 import { iconActionClass } from './iconActionClass';
 import { applyTheme, readTheme, type ThemePref } from '../app/theme';
 import { useMediaQuery } from '../app/useMediaQuery';
@@ -16,6 +18,7 @@ import { useFeature } from '../app/features';
 import { SettingsButton } from './settings/SettingsDialog';
 import { SettingsChoice, SettingsRow } from './settings/SettingsControls';
 import { SubnavSlot } from './subnavSlot';
+import { SheetHeaderSlots } from './sheetHeaderSlots';
 import { FlagsButton } from './flags/FlagsButton';
 import { AccountButton } from './auth/AccountButton';
 import { useCollectionPrefsSettings } from './settings/CollectionPrefsSettings';
@@ -50,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   to={n.to}
                   className="relative flex items-center px-1.5 text-md voice-condensed sm:px-3 sm:text-xl text-on-chrome-muted no-underline transition-colors ease-guide hover:text-on-chrome
-                             after:absolute after:inset-x-1.5 after:bottom-0 sm:after:inset-x-3 after:h-[3px] after:rounded-pill after:bg-transparent
+                             after:absolute after:inset-x-1.5 after:bottom-0 sm:after:inset-x-3 after:h-underline after:rounded-pill after:bg-transparent
                              data-[status=active]:text-on-chrome data-[status=active]:after:bg-accent"
                 >
                   {n.label}
@@ -81,48 +84,62 @@ function CompanionSlot() {
   return useFeature('companion') ? <span className="contents max-sm:hidden"><CompanionButton /></span> : null;
 }
 
-/** Sidebar (starts below the nav) + main region, with an optional sub-nav strip.
+/** Sidebar (starts below the nav) + main region, under ONE full-width strip.
  *
- *  `subnav` — the section's modes (Collection: Cards · Purchase history; Explore:
- *  Rankings · Cards · Surfer). Pass `<SectionTabs label=… tabs=… />`: inside the
- *  slot it takes the strip's chrome look (quieter than the top nav, amber
- *  underline on the active mode). The strip spans the full width under the top
- *  nav — above BOTH the rail and the sheet, since a mode scopes both — and stays
- *  visible on phones while the rail is collapsed. A section with one mode shows
- *  no strip: `SectionTabs` renders nothing for fewer than two tabs and the empty
- *  strip collapses (`empty:hidden`), so views needn't special-case it. */
+ *  The strip sits under the top nav, above BOTH the rail and the sheet, in chrome
+ *  stock (`surface-chrome` remaps the paper-styled header controls to it): the
+ *  section's mode tabs on the left, then — right-aligned — the icon groups, each
+ *  set off by a divider on its left and hidden (with it) while empty:
+ *  [tabs] … | [arrange] | [buy] | [actions, rightmost]. No stats text.
+ *  - `subnav` fills the tabs section — the section's modes (Collection: Cards ·
+ *    History; Explore: Rankings · Cards · Surfer). Pass `<SectionTabs label=…
+ *    tabs=… />`; it takes the strip's look and renders nothing for fewer than two tabs.
+ *  - arrange / buy / actions are slots: the first `GuideSheet` under the layout
+ *    portals its `arrange`, `buy` and `actions` into them (`SheetHeaderSlots`).
+ *  With nothing in any section the strip collapses to nothing. Below `lg` it wraps:
+ *  tabs on one row, then the icon groups; it stays visible while the rail is collapsed. */
 export function ViewLayout({ sidebar, children, label, summary, startOpen = false, subnav }: { sidebar: ReactNode; children: ReactNode; label: string; summary?: string; startOpen?: boolean; subnav?: ReactNode }) {
   const wide = useMediaQuery('(min-width: 64rem)');
   const [open, setOpen] = useState(startOpen);
   const shown = wide || open;
+  const [arrange, setArrange] = useState<HTMLElement | null>(null);
+  const [buy, setBuy] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const owner = useRef<symbol | null>(null);
+  const slots = useMemo(() => ({ arrange, buy, actions, owner }), [arrange, buy, actions]);
+  const group = 'flex min-h-10 items-center border-l border-chrome-line px-sheet empty:hidden';
   return (
     <div className="flex min-h-0 min-w-0 flex-col lg:h-[calc(100dvh-var(--size-topbar))]">
-      {subnav != null && (
-        <SubnavSlot.Provider value>
-          <div data-subnav="" className="shrink-0 border-b border-chrome-line empty:hidden">{subnav}</div>
-        </SubnavSlot.Provider>
-      )}
+      <div data-subnav="" className="surface-chrome flex shrink-0 flex-wrap items-stretch border-b border-chrome-line bg-chrome text-on-chrome not-has-[>:first-child:not(:empty)]:not-has-[[data-slot]:not(:empty)]:hidden">
+        <div className="w-full max-w-full empty:hidden lg:w-auto">
+          <SubnavSlot.Provider value>{subnav}</SubnavSlot.Provider>
+        </div>
+        <div className="ml-auto flex max-w-full flex-wrap items-stretch justify-end">
+          <div ref={setArrange} data-slot="" className={group} />
+          <div ref={setBuy} data-slot="" className={group} />
+          <div ref={setActions} data-slot="" className={group} />
+        </div>
+      </div>
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-[var(--size-sidebar)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-        <aside aria-label={label} className="relative min-w-0 border-b border-chrome-line px-4 py-3 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-5 lg:py-5">
+        <aside aria-label={label} className="relative min-w-0 border-b border-chrome-line px-4 py-3 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-5 lg:py-3">
           {!wide && (
-            <button
-              type="button"
+            <Pressable
               aria-expanded={open}
               aria-controls="view-controls"
               onClick={() => setOpen((o) => !o)}
-              className="flex w-full cursor-pointer items-center gap-3 py-1 text-left"
+              className="flex w-full items-center gap-3 py-1"
             >
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-md voice-condensed uppercase tracking-[0.06em] text-on-chrome">{label}</span>
+                <span className="text-md voice-condensed uppercase tracking-caps text-on-chrome">{label}</span>
                 {summary && !open && <span className="truncate text-xs text-on-chrome-muted">{summary}</span>}
               </span>
-              <span aria-hidden="true" className={`text-on-chrome transition-transform ease-guide ${open ? 'rotate-180' : ''}`}>▾</span>
-            </button>
+              <CaretMark className={`size-icon-sm text-on-chrome transition-transform ease-guide ${open ? 'rotate-180' : ''}`} />
+            </Pressable>
           )}
-          <div id="view-controls" hidden={!shown} className={`flex-col gap-6 ${shown ? 'flex' : ''} ${wide ? '' : 'pt-3'}`}>{sidebar}</div>
+          <div id="view-controls" hidden={!shown} className={`flex-col gap-3 ${shown ? 'flex' : ''} ${wide ? '' : 'pt-3'}`}>{sidebar}</div>
         </aside>
-        <main id="main" tabIndex={-1} className="min-h-0 min-w-0 p-2 sm:p-3 lg:h-full lg:p-4">
-          {children}
+        <main id="main" tabIndex={-1} className="min-h-0 min-w-0 lg:h-full">
+          <SheetHeaderSlots.Provider value={slots}>{children}</SheetHeaderSlots.Provider>
         </main>
       </div>
     </div>
@@ -168,9 +185,7 @@ function JobsLink() {
         aria-label={label}
         className={`${iconActionClass('chrome')} ${running ? '' : 'max-sm:hidden'}`}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true" className="size-[1.125rem]">
-          <path d="M3 4.5h10M3 8h10M3 11.5h6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
+        <JobsMark className="size-icon-md" />
         {running > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2 animate-pulse rounded-pill bg-accent" />}
       </Link>
     </IconTooltip>
