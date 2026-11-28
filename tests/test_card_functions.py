@@ -426,14 +426,48 @@ def test_coverage_script_exits_1_when_unclean(tmp_path, monkeypatch):
     assert mod.main(["--bulk", str(FIXTURE), "--no-tagger"]) == 1
 
 
+def _truncated_gz(tmp_path) -> Path:
+    p = tmp_path / "cut.jsonl.gz"
+    p.write_bytes(gzip.compress(FIXTURE.read_bytes())[:-20])
+    return p
+
+
+def _corrupt_gz(tmp_path) -> Path:
+    good = gzip.compress(FIXTURE.read_bytes())
+    p = tmp_path / "bad.jsonl.gz"
+    p.write_bytes(good[:20] + bytes(b ^ 0xFF for b in good[20:60]) + good[60:])
+    return p
+
+
 @pytest.mark.parametrize("name, args", [
     ("function_coverage", ["--no-tagger"]),
     ("function_mine", ["--family", "sacrifice"]),
+    ("function_fixture", []),
 ])
-def test_scripts_exit_3_when_the_corpus_is_unreadable(name, args, tmp_path, capsys):
-    rc = _script(name).main([*args, "--bulk", str(tmp_path / "missing.jsonl")])
+@pytest.mark.parametrize("bulk", ["missing", "truncated", "corrupt"])
+def test_scripts_exit_3_when_the_corpus_is_unreadable(name, args, bulk, tmp_path, capsys):
+    path = {"missing": lambda: tmp_path / "missing.jsonl",
+            "truncated": lambda: _truncated_gz(tmp_path),
+            "corrupt": lambda: _corrupt_gz(tmp_path)}[bulk]()
+    rc = _script(name).main([*args, "--bulk", str(path)])
     assert rc == cf.EXIT_SOURCE
     assert "couldn't read" in capsys.readouterr().err
+
+
+def test_coverage_script_exit_3_on_tags_or_scryfall_failure(tmp_path, monkeypatch, capsys):
+    from magic_manager import util
+    monkeypatch.setattr(util, "OUTPUT_ROOT", tmp_path)
+    mod = _script("function_coverage")
+    rc = mod.main(["--bulk", str(FIXTURE), "--tags", str(tmp_path / "missing-tags.jsonl.gz")])
+    assert rc == cf.EXIT_SOURCE
+
+    def down(*a, **k):
+        raise cf.scryfall.ScryfallError("HTTP 503")
+
+    monkeypatch.setattr(cf.scryfall, "search", down)
+    rc = mod.main(["--bulk", str(FIXTURE), "--no-tagger", "--scryfall"])
+    assert rc == cf.EXIT_SOURCE
+    assert "HTTP 503" in capsys.readouterr().err
 
 
 def test_mine_script_json_and_probe(capsys):

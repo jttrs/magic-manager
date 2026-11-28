@@ -27,9 +27,10 @@ import collections
 import json
 import random
 import re
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Iterator
+from typing import Callable, Iterable
 
 from . import config, scryfall
 
@@ -50,9 +51,11 @@ class CatalogError(ValueError):
 
 
 # A data source the scripts read couldn't be fetched or parsed (Scryfall down,
-# a missing or truncated bulk file) — the scripts exit EXIT_SOURCE on these, so
+# a missing, truncated or corrupt bulk file — a cut-off .gz raises EOFError,
+# bad deflate data zlib.error) — the scripts exit EXIT_SOURCE on these, so
 # "couldn't check" is never mistaken for "checked: needs attention".
-SOURCE_ERRORS = (scryfall.ScryfallError, OSError, json.JSONDecodeError)
+SOURCE_ERRORS = (scryfall.ScryfallError, OSError, EOFError, zlib.error,
+                 json.JSONDecodeError, UnicodeDecodeError)
 EXIT_SOURCE = 3
 
 
