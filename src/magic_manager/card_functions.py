@@ -24,7 +24,6 @@ multi-face cards). Everything here is offline once the bulk file is cached.
 from __future__ import annotations
 
 import collections
-import gzip
 import json
 import random
 import re
@@ -32,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
-from . import config
+from . import config, scryfall
 
 CATALOG_FILE = "card_functions.toml"
 SCOPES = ("clause", "sentence", "keyword")
@@ -48,6 +47,13 @@ SCRYFALL_BASE = "game:paper -t:token -t:emblem include:extras"
 
 class CatalogError(ValueError):
     """``config/card_functions.toml`` is malformed (the message names the entry)."""
+
+
+# A data source the scripts read couldn't be fetched or parsed (Scryfall down,
+# a missing or truncated bulk file) — the scripts exit EXIT_SOURCE on these, so
+# "couldn't check" is never mistaken for "checked: needs attention".
+SOURCE_ERRORS = (scryfall.ScryfallError, OSError, json.JSONDecodeError)
+EXIT_SOURCE = 3
 
 
 # ---------------------------------------------------------------- the catalog
@@ -269,31 +275,13 @@ def card_from_scryfall(row: dict) -> Card | None:
     )
 
 
-def _rows(path: Path) -> Iterator[dict]:
-    """Stream rows of a Scryfall bulk file (gzip'd or plain JSONL, or a JSON array)."""
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rt", encoding="utf-8") as f:
-        first = f.read(1)
-        while first and first.isspace():
-            first = f.read(1)
-        if first == "[":
-            yield from json.loads(first + f.read())
-            return
-        head = first + f.readline()
-        for line in (head, *f):
-            line = line.strip().rstrip(",")
-            if line and line not in "[]":
-                yield json.loads(line)
-
-
 def corpus(path: Path | None = None, *, paper_only: bool = True) -> list[Card]:
     """Every deck card in the ``oracle_cards`` bulk file (fetched + cached via
     ``scryfall.bulk_file`` when ``path`` is not given)."""
     if path is None:
-        from . import scryfall
         path = scryfall.bulk_file("oracle_cards")
     out = []
-    for row in _rows(path):
+    for row in scryfall.iter_bulk(path):
         if paper_only and "paper" not in (row.get("games") or ["paper"]):
             continue
         card = card_from_scryfall(row)
@@ -417,21 +405,30 @@ class Evidence:
     via: str = ""      # the sub-function this tag was propagated from
 
 
-def _units(text: Text, scope: str) -> Iterable[str]:
-    if scope == "clause":
-        return (c for _, c in text.clauses)
-    if scope == "sentence":
-        return text.sentences
-    return text.keywords
+Units = dict[str, list[str]]     # scope → the units a rule of that scope reads
 
 
-def _hit(fn: Function, text: Text) -> Evidence | None:
+def _card_units(text: Text) -> Units:
+    return {"clause": [c for _, c in text.clauses], "sentence": list(text.sentences),
+            "keyword": list(text.keywords)}
+
+
+def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
+    """The ONE match/exclude rule, shared by :func:`tag` and :func:`explain`:
+    the first ``(rule, unit)`` match that no same-scope exclude rejects →
+    ``(rule, unit, None)``; failing that, the first excluded match →
+    ``(rule, unit, exclude)``; no match at all → ``None``."""
+    excluded = None
     for rule in fn.match:
-        for unit in _units(text, rule.scope):
-            if rule.pattern.search(unit) and not any(
-                    x.pattern.search(unit) for x in fn.exclude if x.scope == rule.scope):
-                return Evidence(fn.id, rule.scope, unit, rule.source)
-    return None
+        for unit in units.get(rule.scope, ()):
+            if not rule.pattern.search(unit):
+                continue
+            x = next((x for x in fn.exclude
+                      if x.scope == rule.scope and x.pattern.search(unit)), None)
+            if x is None:
+                return rule, unit, None
+            excluded = excluded or (rule, unit, x)
+    return excluded
 
 
 def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, Evidence]:
@@ -439,12 +436,13 @@ def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, 
     it implies — declared ancestors and ``implies`` targets (``via`` names the
     function it came from)."""
     text = text or normalize(card)
+    units = _card_units(text)
     out: dict[str, Evidence] = {}
     for fn in catalog.functions.values():
         if fn.match:
-            ev = _hit(fn, text)
-            if ev:
-                out[fn.id] = ev
+            j = _judge(fn, units)
+            if j and j[2] is None:
+                out[fn.id] = Evidence(fn.id, j[0].scope, j[1], j[0].source)
     for fid in list(out):
         for anc in catalog.implied(fid):
             out.setdefault(anc, Evidence(anc, out[fid].scope, out[fid].unit, "", via=fid))
@@ -472,10 +470,20 @@ class ProbeHit:
 
 def explain(card: Card, catalog: Catalog, family: str, *,
             text: Text | None = None) -> list[ProbeHit]:
-    """Every sentence the family's probe hits, and what accounts for it."""
+    """Every sentence the family's probe hits, and what accounts for it.
+
+    Each sentence is judged on its own units: its clauses, the sentence, and
+    only the card keywords the sentence names (a card's echo doesn't explain
+    an unrelated sacrifice sentence). ``matched`` = a function tags it;
+    ``excluded`` = only an exclude matched AND the card carries some tag of
+    this family; ``ignored`` = a family ignore; else ``unexplained`` — which
+    includes an exclude-only sentence on a card with no family tag, since the
+    exclude says what the sentence is NOT, not what it is."""
     fam = catalog.families[family]
     text = text or normalize(card)
     fns = [f for f in catalog.in_family(family) if f.match]
+    tags = tag(card, catalog, text=text)
+    family_tagged = any(f.id in tags for f in catalog.in_family(family))
     clauses_of: dict[int, list[str]] = collections.defaultdict(list)
     for i, c in text.clauses:
         clauses_of[i].append(c)
@@ -483,28 +491,28 @@ def explain(card: Card, catalog: Catalog, family: str, *,
     for i, s in enumerate(text.sentences):
         if not fam.probe.search(s):
             continue
-        units = {"sentence": [s], "clause": clauses_of.get(i, []), "keyword": text.keywords}
-        hit = None
+        units: Units = {
+            "sentence": [s], "clause": clauses_of.get(i, []),
+            "keyword": [k for k in text.keywords
+                        if re.search(r"\b" + re.escape(k) + r"\b", s, re.I)]}
+        matched, excluded = None, None
         for fn in fns:
-            for rule in fn.match:
-                for u in units[rule.scope]:
-                    if not rule.pattern.search(u):
-                        continue
-                    x = next((x for x in fn.exclude
-                              if x.scope == rule.scope and x.pattern.search(u)), None)
-                    hit = (ProbeHit(s, "excluded", f"{fn.id}: {x.reason}") if x
-                           else ProbeHit(s, "matched", fn.id))
-                    if hit.status == "matched":
-                        break
-                if hit and hit.status == "matched":
-                    break
-            if hit and hit.status == "matched":
+            j = _judge(fn, units)
+            if j and j[2] is None:
+                matched = fn.id
                 break
-        if hit is None:
-            ig = next((r for r in fam.ignore
-                       if any(r.pattern.search(u) for u in units[r.scope])), None)
-            hit = ProbeHit(s, "ignored", ig.reason) if ig else ProbeHit(s, "unexplained", "")
-        out.append(hit)
+            if j and excluded is None:
+                excluded = f"{fn.id}: {j[2].reason}"
+        ig = None if matched else next(
+            (r for r in fam.ignore if any(r.pattern.search(u) for u in units[r.scope])), None)
+        if matched:
+            out.append(ProbeHit(s, "matched", matched))
+        elif excluded and family_tagged:
+            out.append(ProbeHit(s, "excluded", excluded))
+        elif ig:
+            out.append(ProbeHit(s, "ignored", ig.reason))
+        else:
+            out.append(ProbeHit(s, "unexplained", f"only excluded — {excluded}" if excluded else ""))
     return out
 
 
@@ -633,7 +641,6 @@ def parity(fn: Function, tagged: dict[str, dict[str, Evidence]], cards: dict[str
            search: Callable[..., Iterable[dict]] | None = None, sample: int = 10) -> Parity:
     """Run the function's Scryfall query and compare it with the local tags."""
     if search is None:
-        from . import scryfall
         search = scryfall.search
     q = scryfall_query(fn)
     found: dict[str, str] = {}
@@ -657,10 +664,9 @@ def tagger_index(slugs: Iterable[str], path: Path | None = None) -> dict[str, fr
     if not want:
         return {}
     if path is None:
-        from . import scryfall
         path = scryfall.bulk_file("oracle_tags")
     out: dict[str, frozenset[str]] = {}
-    for row in _rows(path):
+    for row in scryfall.iter_bulk(path):
         if row.get("slug") in want:
             out[row["slug"]] = frozenset(t["oracle_id"] for t in row.get("taggings") or []
                                          if t.get("oracle_id"))
@@ -681,6 +687,7 @@ class FunctionCoverage:
     tagger_extra: int                # caught, not in any of its Tagger slugs
     sample: list[tuple[str, str]]    # (card, evidence unit)
     parity: Parity | None = None
+    tagger_unknown: list[str] = field(default_factory=list)  # listed slugs absent from Tagger
 
 
 @dataclass
@@ -700,7 +707,8 @@ class Coverage:
     @property
     def clean(self) -> bool:
         return all(not (f.must_failed or f.must_not_failed or f.unknown_examples
-                        or f.tagger_missed or (f.parity and f.parity.missing_from_query))
+                        or f.tagger_missed or f.tagger_unknown
+                        or (f.parity and f.parity.missing_from_query))
                    for f in self.functions) and all(not f.unexplained for f in self.families)
 
 
@@ -708,7 +716,12 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
              tagger: dict[str, frozenset[str]] | None = None, sample: int = 8,
              seed: int = 7, search: Callable[..., Iterable[dict]] | None = None,
              scryfall_parity: bool = False) -> Coverage:
-    """The full check behind ``scripts/function_coverage.py``."""
+    """The full check behind ``scripts/function_coverage.py``.
+
+    ``tagger`` is the ``tagger_index`` of the catalog's slugs; ``None`` skips
+    the Tagger cross-check. When given, a slug a function lists that the index
+    lacks (renamed or removed upstream) fails coverage — it would otherwise
+    disable that cross-check silently."""
     fams = list(families or catalog.families)
     for f in fams:
         if f not in catalog.families:
@@ -717,14 +730,19 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
     names = by_name(cards)
     tagged = tag_all(cards, catalog)
     rng = random.Random(seed)
+    checked_tagger = tagger is not None
     tagger = tagger or {}
     # A Tagger slug is usually broader than one function, so each slug is
-    # checked against everything the functions that list it catch together;
-    # its misses are reported once, on the first function that lists it.
+    # checked against everything the functions that list it catch together
+    # (in any family); its misses are reported once, on the first CHECKED
+    # function that lists it.
     slug_fns: dict[str, list[Function]] = collections.defaultdict(list)
+    owner: dict[str, str] = {}
     for fn in catalog.functions.values():
         for slug in fn.tagger:
             slug_fns[slug].append(fn)
+            if fn.family in fams:
+                owner.setdefault(slug, fn.id)
     fcov = []
     for fn in catalog.functions.values():
         if fn.family not in fams:
@@ -738,7 +756,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
         tagged_by_slug = frozenset().union(*(tagger.get(s, frozenset()) for s in fn.tagger))
         missed, explained = [], 0
         for slug in fn.tagger:
-            if slug_fns[slug][0] is not fn:
+            if owner.get(slug) != fn.id:
                 continue
             caught = {o for o, t in tagged.items() if any(f.id in t for f in slug_fns[slug])}
             known = {n for f in slug_fns[slug] for n in f.tagger_known_misses}
@@ -755,7 +773,8 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
             fn, len(hit_ids), must_failed, must_not_failed, unknown, missed, explained,
             len(set(hit_ids) - tagged_by_slug) if fn.tagger else 0,
             [(by_oid[o].name, tagged[o][fn.id].unit) for o in picks],
-            parity(fn, tagged, by_oid, search=search) if scryfall_parity and fn.match else None))
+            parity(fn, tagged, by_oid, search=search) if scryfall_parity and fn.match else None,
+            [s for s in fn.tagger if s not in tagger] if checked_tagger else []))
     famcov = []
     for f in fams:
         status: collections.Counter = collections.Counter()

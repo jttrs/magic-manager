@@ -44,7 +44,9 @@ So every function is authored from the real corpus and measured, not guessed.
   artifact, or land`) or an `, or` chain.
 - **keywords** — Scryfall's `keywords`, lowercased.
 
-A rule names its `scope`: `clause`, `sentence` or `keyword`. An `exclude`
+A rule names its `scope`: `clause`, `sentence` or `keyword` (in the
+wording check a keyword only explains a sentence that names it — a card's echo
+never covers an unrelated sacrifice sentence). An `exclude`
 applies to units of its own scope that it matches, so a card with a self-only trigger *and* a real
 one still gets the tag.
 
@@ -80,7 +82,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 
 | Family | Group | Functions |
 |---|---|---|
-| sacrifice | trigger (payoff) | `you`, `opponent`, `any_player` (implies both), `this_turn` |
+| sacrifice | trigger (payoff) | `you`, `opponent`, `any_player` (implies both), `this_turn`, `self` (when it is sacrificed) |
 | | outlet | `activated` (+ `.free`), `spell_cost`, `optional`, `required` |
 | | forces (enabler) | `each_player` (implies `opponent`), `opponent`, `target_player`, `punisher` |
 | | self (enabler) | `activated` (Treasure-style, fetch lands), `drawback` (end step, upkeep, evoke, echo, blitz …) |
@@ -100,8 +102,12 @@ from), land (landfall, land to graveyard).
    near-misses as `must_not`. Rebuild the offline fixture:
    `uv run python scripts/function_fixture.py`.
 4. **Coverage.** `uv run python scripts/function_coverage.py --family F` until
-   clean: zero unexplained shapes, every golden example right, every Tagger
-   miss fixed or listed in `tagger_known_misses`. A Tagger slug is checked
+   clean (exit 0; 1 = needs attention, 2 = bad catalog/invocation, 3 = a data
+   source couldn't be read, nothing checked): zero unexplained shapes, every
+   golden example right, every Tagger miss fixed or listed in
+   `tagger_known_misses`, every listed Tagger slug still exists. An exclude
+   says what a sentence is *not*; a sentence that only an exclude matched, on a
+   card with no tag in that family, counts as unexplained. A Tagger slug is checked
    against everything the functions that list it catch together (Tagger's tags
    are broader than one function).
 5. **Parity.** `… --scryfall` runs each function's query (rate-limited,

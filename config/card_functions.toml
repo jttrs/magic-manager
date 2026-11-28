@@ -70,6 +70,17 @@ must = ["Mortician Beetle", "Fleshtaker", "Mirkwood Bats", "Esoteric Duplicator"
 must_not = ["Ordeal of Thassa", "Daemogoth Woe-Eater", "Diabolic Edict"]
 
 [[function]]
+id = "sacrifice.trigger.self"
+label = "Triggers when it is sacrificed"
+about = "When you sacrifice this card — a payoff that wants a sacrifice outlet (Ordeals, Daemogoth Woe-Eater, Foul Emissary)."
+match = [{ scope = "clause", pattern = '\byou sacrifice (?:this|CARDNAME|it)\b' }]
+scryfall = ['o:/when(ever)? you sacrifice (this|it)/', 'o:"when you sacrifice ~"', 'o:"whenever you sacrifice ~"']
+pairs_with = ["sacrifice.outlet"]
+[function.examples]
+must = ["Ordeal of Thassa", "Daemogoth Woe-Eater", "Foul Emissary", "Kingpin, Wilson Fisk"]
+must_not = ["Fleshtaker", "Justice"]
+
+[[function]]
 id = "sacrifice.trigger.opponent"
 label = "Triggers when an opponent sacrifices"
 about = "Whenever an opponent sacrifices a permanent — the payoff for edicts and annihilator."
@@ -195,13 +206,13 @@ about = "An effect or upkeep cost that makes you sacrifice one of your other per
 match = [{ scope = "sentence", pattern = '(?:^|[,—•:]\s*|\b(?:then|and|instead|you)\s)sacrifice (?:a|an|another|any number of|one or more|two|three|four|five|x|all|half|each|enchanted|(?:one|two|three|n) of them)\b' }]
 exclude = [
   { scope = "sentence", pattern = '^[^:"]*\bsacrifice\b[^:"]*:', reason = "an activated ability's cost — sacrifice.outlet.activated" },
-  { scope = "sentence", pattern = '\badditional cost to cast\b|^[A-Za-z ]+—\s*sacrifice\b', reason = "a spell's cost — sacrifice.outlet.spell_cost / forces.punisher (ward)" },
+  { scope = "sentence", pattern = '\badditional cost to cast\b|^[A-Z][A-Za-z ]*[a-z]—sacrifice\b', reason = "a keyword cost (Kicker—, Flashback—, Ward—: no space before the dash) or a spell's additional cost — sacrifice.outlet.spell_cost / forces.punisher; Saga chapters ('III — Sacrifice …') stay required" },
 ]
 tagger = ["repeatable-sacrifice-outlet"]
 scryfall = ['o:/(^|[,—•:] *|(then|and|instead|you) )sacrifice (a|an|another|any number of|one or more|two|three|four|five|x|all|half|each|enchanted|(one|two|three) of them) /']
 pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
 [function.examples]
-must = ["Abhorrent Overlord", "Demonic Taskmaster", "Spined Fluke", "Stitcher's Apprentice", "Plunge into Darkness"]
+must = ["Abhorrent Overlord", "Demonic Taskmaster", "Spined Fluke", "Stitcher's Apprentice", "Plunge into Darkness", "The Hunger Tide Rises", "The First Eruption"]
 must_not = ["Diabolic Edict", "Phyrexian Tower"]
 
 # ---- forced sacrifice (edicts): make OTHER players sacrifice
@@ -305,9 +316,10 @@ match = [
   { scope = "sentence", pattern = '\bsacrifice (?:this|CARDNAME|it|them|her|him|that|those|the|each (?:token|creature)s? created)\b(?![^:."]*:)' },
   { scope = "keyword", pattern = '^(?:evoke|echo|fading|vanishing|cumulative upkeep|blitz|decayed)$' },
 ]
+exclude = [{ scope = "sentence", pattern = '\b(?:When|Whenever) you sacrifice (?:this|CARDNAME|it)\b', reason = "a trigger on being sacrificed — sacrifice.trigger.self — not an instruction to sacrifice" }]
 scryfall = ['o:/sacrifice (this|it|them|her|him|that|those|the|each (token|creature)s? created)/', 'o:"sacrifice ~"', 'kw:evoke', 'kw:echo', 'kw:fading', 'kw:vanishing', 'kw:"cumulative upkeep"', 'kw:blitz', 'kw:decayed']
 tagger = ["sacrifice-self", "repeatable-sacrifice-outlet"]
 pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player"]
 [function.examples]
 must = ["Catharsis", "Rot-Curse Rakshasa", "Justice", "Tar Pit Warrior", "Planebound Accomplice", "Sandstorm Crasher", "Diabolical Salvation", "Giant Shark", "Riveteers Overlook", "Minion Reflector", "Whispering Specter"]
-must_not = ["Misty Rainforest", "Phyrexian Tower"]
+must_not = ["Misty Rainforest", "Phyrexian Tower", "Foul Emissary"]

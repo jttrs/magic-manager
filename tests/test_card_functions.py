@@ -295,3 +295,151 @@ def test_coverage_script_writes_report(tmp_path, monkeypatch, capsys):
     reports = list((tmp_path / "card-functions" / "reports").glob("coverage-*.md"))
     assert len(reports) == 1 and "`sacrifice.trigger.you`" in reports[0].read_text()
     assert "Full report:" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ review fixes (red paths)
+
+def test_coverage_fails_on_each_golden_detector(cards):
+    cat = cf.parse_catalog({"family": [{"id": "sacrifice", "probe": "sacrific"}], "function": [{
+        "id": "sacrifice.x", "label": "X", "scryfall": ["o:x"],
+        "match": [{"scope": "clause", "pattern": r"\byou sacrifice another\b"}],
+        "examples": {"must": ["Diabolic Edict", "No Such Card"], "must_not": ["Fleshtaker"]}}]})
+    cov = cf.coverage(cards, cat, sample=0)
+    f = cov.functions[0]
+    assert f.must_failed == ["Diabolic Edict"]
+    assert f.must_not_failed == ["Fleshtaker"]
+    assert f.unknown_examples == ["No Such Card"]
+    assert not cov.clean
+
+
+def test_coverage_fails_on_a_query_recall_gap(catalog, cards):
+    cov = cf.coverage(cards, catalog, families=["sacrifice"], sample=0,
+                      scryfall_parity=True, search=lambda q: [])
+    assert any(f.parity and f.parity.missing_from_query for f in cov.functions)
+    assert not cov.clean
+
+
+def test_coverage_fails_on_an_unknown_tagger_slug(catalog, cards):
+    cov = cf.coverage(cards, catalog, tagger={}, sample=0)
+    unknown = {f.function.id: f.tagger_unknown for f in cov.functions if f.tagger_unknown}
+    assert "your-sacrifice-matters" in unknown["sacrifice.trigger.you"]
+    assert not cov.clean
+    # no index at all = the cross-check was skipped, not failed
+    assert not any(f.tagger_unknown for f in cf.coverage(cards, catalog, sample=0).functions)
+
+
+def test_shared_slug_is_checked_when_its_first_owner_is_filtered_out(cards, named):
+    edict = named["diabolic edict"].oracle_id
+    cat = cf.parse_catalog({
+        "family": [{"id": "a", "probe": "zzz"}, {"id": "b", "probe": "sacrific"}],
+        "function": [
+            {"id": "a.x", "label": "A", "scryfall": ["o:x"], "tagger": ["shared"],
+             "match": [{"pattern": "zzz"}]},
+            {"id": "b.x", "label": "B", "scryfall": ["o:x"], "tagger": ["shared"],
+             "match": [{"pattern": "qqq"}]}]})
+    cov = cf.coverage(cards, cat, families=["b"], tagger={"shared": frozenset({edict})}, sample=0)
+    assert cov.functions[0].tagger_missed == ["Diabolic Edict"]
+
+
+def test_saga_chapter_sacrifice_is_required_not_a_cost(catalog, named):
+    folly = named["the apprentice's folly"]
+    assert "sacrifice.outlet.required" in cf.tag(folly, catalog)
+    assert all(h.status == "matched" for h in cf.explain(folly, catalog, "sacrifice"))
+
+
+def test_exclude_only_sentence_on_an_untagged_card_is_unexplained():
+    cat = cf.parse_catalog({"family": [{"id": "sacrifice", "probe": "sacrific"}], "function": [{
+        "id": "sacrifice.x", "label": "X", "scryfall": ["o:x"],
+        "match": [{"scope": "sentence", "pattern": "sacrific"}],
+        "exclude": [{"scope": "sentence", "pattern": "zorb", "reason": "not this"}]}]})
+    hits = cf.explain(_card("Zorbs sacrifice nothing."), cat, "sacrifice")
+    assert [h.status for h in hits] == ["unexplained"]
+    assert hits[0].by.startswith("only excluded")
+    # with some family tag on the card, the exclude counts as explained
+    both = _card("Zorbs sacrifice nothing.\nSacrifice a land: Draw a card.")
+    assert [h.status for h in cf.explain(both, cat, "sacrifice")] == ["excluded", "matched"]
+
+
+def test_keyword_rules_explain_only_sentences_naming_the_keyword(catalog):
+    text = "You may have your sacrifices count twice for zorbing."
+    assert [h.status for h in cf.explain(_card(text, keywords=("Echo",)), catalog, "sacrifice")] \
+        == ["unexplained"]
+    named_kw = _card("Echo—Sacrifice a land.", keywords=("Echo",))
+    assert "sacrifice.self.drawback" in cf.tag(named_kw, catalog)
+
+
+def test_trigger_on_being_sacrificed_is_not_a_drawback(catalog, named):
+    tags = cf.tag(named["foul emissary"], catalog)
+    assert "sacrifice.trigger.self" in tags and "sacrifice.self.drawback" not in tags
+
+
+# ------------------------------------------------------------------ reading the corpus
+
+def test_iter_bulk_reads_every_shape(tmp_path):
+    from magic_manager import scryfall
+    rows = [{"object": "card", "name": "A"}, {"object": "card", "name": "B"}]
+    arr = tmp_path / "a.json"
+    arr.write_text(json.dumps(rows))
+    jl = tmp_path / "b.jsonl"
+    jl.write_text("[\n" + ",\n".join(json.dumps(r) for r in rows) + "\n]\n")   # line-per-row array
+    gz = tmp_path / "c.jsonl.gz"
+    with gzip.open(gz, "wt", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+    for p in (arr, jl, gz):
+        assert [r["name"] for r in scryfall.iter_bulk(p)] == ["A", "B"], p.name
+
+
+def test_corpus_keeps_paper_deck_cards_with_face_text(tmp_path):
+    rows = [
+        {"name": "Kept", "oracle_id": "1", "layout": "normal", "oracle_text": "Draw a card.",
+         "games": ["paper", "mtgo"]},
+        {"name": "Digital", "oracle_id": "2", "layout": "normal", "oracle_text": "x", "games": ["arena"]},
+        {"name": "Tok", "oracle_id": "3", "layout": "token", "oracle_text": "x", "games": ["paper"]},
+        {"name": "NoId", "layout": "normal", "oracle_text": "x", "games": ["paper"]},
+        {"name": "Up // Down", "layout": "transform", "games": ["paper"],
+         "card_faces": [{"name": "Up", "oracle_text": "A.", "oracle_id": "4"},
+                        {"name": "Down", "oracle_text": "B."}]},
+    ]
+    p = tmp_path / "bulk.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in rows))
+    got = {c.name: c for c in cf.corpus(p)}
+    assert set(got) == {"Kept", "Up // Down"}
+    assert got["Up // Down"].oracle_id == "4"
+    assert got["Up // Down"].faces == (("Up", "A."), ("Down", "B."))
+    assert {c.name for c in cf.corpus(p, paper_only=False)} == {"Kept", "Digital", "Up // Down"}
+
+
+# ------------------------------------------------------------------ script exit codes
+
+def test_coverage_script_exits_1_when_unclean(tmp_path, monkeypatch):
+    from magic_manager import util
+    monkeypatch.setattr(util, "OUTPUT_ROOT", tmp_path)
+    mod = _script("function_coverage")
+    real = cf.coverage
+
+    def unclean(*a, **k):
+        cov = real(*a, **k)
+        cov.functions[0].must_failed.append("Somebody")
+        return cov
+
+    monkeypatch.setattr(mod.cf, "coverage", unclean)
+    assert mod.main(["--bulk", str(FIXTURE), "--no-tagger"]) == 1
+
+
+@pytest.mark.parametrize("name, args", [
+    ("function_coverage", ["--no-tagger"]),
+    ("function_mine", ["--family", "sacrifice"]),
+])
+def test_scripts_exit_3_when_the_corpus_is_unreadable(name, args, tmp_path, capsys):
+    rc = _script(name).main([*args, "--bulk", str(tmp_path / "missing.jsonl")])
+    assert rc == cf.EXIT_SOURCE
+    assert "couldn't read" in capsys.readouterr().err
+
+
+def test_mine_script_json_and_probe(capsys):
+    mod = _script("function_mine")
+    assert mod.main(["--probe", "leaves? your graveyard", "--bulk", str(FIXTURE), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["shapes"] and data["shapes"][0]["examples"]
+    assert mod.main(["--family", "sacrifice", "--status", "unexplained", "--bulk", str(FIXTURE)]) == 0
+    assert "0 shapes with `unexplained`" in capsys.readouterr().out

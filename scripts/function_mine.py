@@ -18,11 +18,13 @@ Usage:
 The corpus is the ``oracle_cards`` bulk file (fetched once a day and cached by
 the Scryfall wrapper); ``--bulk PATH`` reads a local copy instead.
 
-Exit codes: 0 ok; 2 bad invocation (unknown family, bad regex, catalog error).
+Exit codes: 0 ok; 2 bad invocation (unknown family, bad regex, catalog error);
+3 the bulk file couldn't be fetched or read.
 """
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import sys
 from pathlib import Path
@@ -60,8 +62,11 @@ def main(argv: list[str] | None = None) -> int:
     except (cf.CatalogError, LookupError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    except cf.SOURCE_ERRORS as e:
+        print(f"error: couldn't read the card corpus: {e}", file=sys.stderr)
+        return cf.EXIT_SOURCE
     total = sum(s.count for s in shapes)
-    status = sum((s.status for s in shapes), start=__import__("collections").Counter())
+    status = sum((s.status for s in shapes), start=collections.Counter())
     if a.status:
         shapes = [s for s in shapes if s.status.get(a.status)]
     shown = shapes if a.limit == 0 else shapes[:a.limit]

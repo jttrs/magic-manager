@@ -23,8 +23,9 @@ Usage:
     uv run python scripts/function_coverage.py --family sacrifice --scryfall
 
 Exit codes: 0 clean; 1 something needs attention (failed golden example,
-unexplained Tagger miss, unexplained probe shape, query recall gap);
-2 bad invocation or catalog error.
+unexplained Tagger miss, unknown Tagger slug, unexplained probe shape, query
+recall gap); 2 bad invocation or catalog error; 3 a data source couldn't be
+read (Scryfall unreachable, missing or unreadable bulk file) — nothing checked.
 """
 from __future__ import annotations
 
@@ -51,7 +52,8 @@ def render(cov: cf.Coverage) -> str:
     for f in cov.functions:
         golden = "ok" if not (f.must_failed or f.must_not_failed or f.unknown_examples) else "FAIL"
         gap = "—" if f.parity is None else str(len(f.parity.missing_from_query))
-        tag = "—" if not f.function.tagger else str(len(f.tagger_missed))
+        tag = "—" if not f.function.tagger else str(len(f.tagger_missed)) + (
+            f" + {len(f.tagger_unknown)} unknown slug" if f.tagger_unknown else "")
         out.append(f"| `{f.function.id}` | {f.hits} | {golden} | {tag} | "
                    f"{f.tagger_explained if f.function.tagger else '—'} | "
                    f"{f.tagger_extra if f.function.tagger else '—'} | {gap} |")
@@ -72,7 +74,8 @@ def render(cov: cf.Coverage) -> str:
         for label, names in (("Golden `must` NOT tagged", f.must_failed),
                              ("Golden `must_not` tagged", f.must_not_failed),
                              ("Golden examples not in the corpus", f.unknown_examples),
-                             ("Tagger-tagged, missed, unexplained", f.tagger_missed)):
+                             ("Tagger-tagged, missed, unexplained", f.tagger_missed),
+                             ("Tagger slugs not found (renamed or removed?)", f.tagger_unknown)):
             if names:
                 out += [f"**{label}** ({len(names)}): " + "; ".join(names), ""]
         if f.parity:
@@ -105,12 +108,15 @@ def main(argv: list[str] | None = None) -> int:
         catalog = cf.load_catalog()
         cards = cf.corpus(a.bulk)
         slugs = set() if a.no_tagger else {s for f in catalog.functions.values() for s in f.tagger}
-        tagger = cf.tagger_index(slugs, a.tags) if slugs else {}
+        tagger = cf.tagger_index(slugs, a.tags) if slugs else None
         cov = cf.coverage(cards, catalog, families=a.family, tagger=tagger, sample=a.sample,
                           scryfall_parity=a.scryfall)
     except (cf.CatalogError, LookupError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    except cf.SOURCE_ERRORS as e:
+        print(f"error: couldn't read a data source: {e}", file=sys.stderr)
+        return cf.EXIT_SOURCE
     report = render(cov)
     path = util.output_dir("card-functions", "reports") / (
         f"coverage-{datetime.now(UTC).strftime('%Y-%m-%d-%H%M%S')}.md")

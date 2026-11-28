@@ -18,7 +18,6 @@ it (:func:`roll_up`). :func:`card_summaries` is the ONE batched lookup consumers
 """
 from __future__ import annotations
 
-import gzip
 import json
 import re
 import sqlite3
@@ -110,14 +109,9 @@ def _bulk_timestamp(path: Path) -> str | None:
 
 def load_bulk(path: Path) -> list[dict]:
     """Parse a bulk tags file: gzip'd JSONL (current format), plain JSONL, or a
-    JSON array (Scryfall's legacy ``download_uri`` shape)."""
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rt", encoding="utf-8") as f:
-        text = f.read()
-    stripped = text.lstrip()
-    if stripped.startswith("["):
-        return list(json.loads(stripped))
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    JSON array (Scryfall's legacy ``download_uri`` shape) — via the shared
+    :func:`scryfall.iter_bulk`."""
+    return list(scryfall.iter_bulk(path))
 
 
 def ingest(rows: Iterable[dict], *, source: str, updated_at: str | None,

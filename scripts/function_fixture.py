@@ -8,7 +8,8 @@ example in ``config/card_functions.toml`` plus the normalization-trap cards in
 Usage:
     uv run python scripts/function_fixture.py [--bulk PATH]
 
-Exit codes: 0 written; 2 a named card is not in the bulk file.
+Exit codes: 0 written; 2 catalog error, or a named card is not in the bulk file;
+3 the bulk file couldn't be fetched or read.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from magic_manager import card_functions as cf  # noqa: E402
+from magic_manager import card_functions as cf, scryfall  # noqa: E402
 
 OUT = ROOT / "tests" / "fixtures" / "card_functions" / "corpus_sample.jsonl"
 
@@ -34,6 +35,7 @@ TRAPS = (
     "Bala Ged Recovery // Bala Ged Sanctuary",   # modal DFC: face text only
     "Mijo, the Bull",                  # nested double quotes in Scryfall text
     "Prized Amalgam",                  # "enters the battlefield" folding target
+    "The Apprentice's Folly",          # Saga chapter "III — Sacrifice …" (not a keyword cost)
 )
 KEEP = ("object", "oracle_id", "name", "layout", "oracle_text", "type_line", "keywords",
         "color_identity", "cmc", "games", "edhrec_rank")
@@ -53,22 +55,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bulk", type=Path, help="a local oracle_cards bulk file")
     a = ap.parse_args(argv)
-    catalog = cf.load_catalog()
+    try:
+        catalog = cf.load_catalog()
+    except cf.CatalogError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     want = {n.lower() for f in catalog.functions.values() for n in (*f.must, *f.must_not)}
     want |= {n.lower() for n in TRAPS}
-    if a.bulk is None:
-        from magic_manager import scryfall
-        a.bulk = scryfall.bulk_file("oracle_cards")
-    rows = {}
-    for row in cf._rows(a.bulk):
-        if "paper" not in (row.get("games") or ["paper"]):
-            continue
-        names = {row.get("name", "").lower(), *(f.get("name", "").lower()
-                                                 for f in row.get("card_faces") or [])}
-        hit = names & want
-        if hit and cf.card_from_scryfall(row):
-            rows.setdefault(row["name"], _trim(row))
-            want -= hit
+    try:
+        rows = _collect(a.bulk or scryfall.bulk_file("oracle_cards"), want)
+    except cf.SOURCE_ERRORS as e:
+        print(f"error: couldn't read the card corpus: {e}", file=sys.stderr)
+        return cf.EXIT_SOURCE
     if want:
         print("error: not in the bulk file: " + "; ".join(sorted(want)), file=sys.stderr)
         return 2
@@ -78,6 +76,21 @@ def main(argv: list[str] | None = None) -> int:
             f.write(json.dumps(rows[name], ensure_ascii=False, sort_keys=True) + "\n")
     print(f"wrote {len(rows)} cards to {OUT.relative_to(ROOT)}")
     return 0
+
+
+def _collect(bulk: Path, want: set[str]) -> dict[str, dict]:
+    """Trimmed rows for every wanted name (removed from ``want`` as found)."""
+    rows: dict[str, dict] = {}
+    for row in scryfall.iter_bulk(bulk):
+        if "paper" not in (row.get("games") or ["paper"]):
+            continue
+        names = {row.get("name", "").lower(), *(f.get("name", "").lower()
+                                                 for f in row.get("card_faces") or [])}
+        hit = names & want
+        if hit and cf.card_from_scryfall(row):
+            rows.setdefault(row["name"], _trim(row))
+            want -= hit
+    return rows
 
 
 if __name__ == "__main__":
