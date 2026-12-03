@@ -113,7 +113,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
-recursion. Step 3's commander report follows these edges.
+recursion. The commander report (§6) follows these edges.
 
 ## 4. Method: authoring or extending a function
 
@@ -162,3 +162,35 @@ recursion. Step 3's commander report follows these edges.
   supported; `or` inside `/…/` is literal text.
 - Prefer broad terms (`o:/opponents? sacrifices?/`): the local matchers are
   the precision side.
+
+## 6. Use cases
+
+All offline (the cached `oracle_cards` bulk file) and available as
+`mm functions <sub> …`, a pure relay to `scripts/function_<sub>.py` (argparse
+there owns the options; `--json` prints only JSON, `--bulk PATH` reads a local
+corpus). Each writes markdown + JSON to `output/card-functions/reports/`. The
+engine helpers are `load_tagged`, `search`, `similar` and `commander_interest`
+in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
+
+- **List the catalog** — `uv run mm functions list`: every function, its role
+  and how many cards it tags (the ids `search` takes).
+- **What does a card do** — `uv run mm functions tag "Tergrid, God of Fright"`:
+  direct functions (with the matching clause) first, then inherited ones
+  (`via <id>`).
+- **Find cards by function** — `uv run mm functions search dies.trigger.opponent --ci b --limit 20 --scryfall`.
+  ALL listed functions, or `--any`; `--ci`, `--commander-legal`, `--mv-max`,
+  `--type`; most played (EDHREC rank) first; `--scryfall` appends each
+  function's Scryfall query and link.
+- **Similar cards** — `uv run mm functions similar "Viscera Seer" --limit 15`.
+  Score = weighted Jaccard over the two cards' functions: a function the
+  card's own text earns weighs 1.0, one it only inherits (a group, or an
+  `implies` target) 0.5, so sharing a leaf beats sharing only its group.
+  `Shares` / `Lacks` are the target's direct functions the card has / lacks.
+- **A commander's cards of interest** — `uv run mm functions commander "Squall, SeeD Mercenary" --per-function 10`.
+  One section per function the commander performs (**same** — more of what it
+  does) and per function linked by `pairs_with` in *either* direction
+  (**payoff** — pays off what it does; **enabler** — feeds what it does; an
+  edge to a group covers its members). Cards are limited to the commander's
+  colour identity and Commander-legal (plus `--mv-max` / `--type`). A card in
+  several sections is listed first, a group and its member counting once.
+
