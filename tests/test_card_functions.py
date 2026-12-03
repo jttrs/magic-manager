@@ -582,6 +582,31 @@ def test_parity_names_a_term_scryfall_ignores(catalog, cards):
     assert not cov.clean
 
 
+def test_parity_finds_an_ignored_regex_inside_a_compound_term():
+    # AND'd with t:land, a dropped regex only widens the term to every land —
+    # far under the whole-corpus total — so each regex is counted on its own
+    term = "(t:land o:/too-complex/)"
+    fn = cf.parse_catalog(_base(scryfall=["o:/good/", term])).functions["sacrifice.x"]
+    counted = []
+
+    def count(q):
+        counted.append(q)
+        if "t:land" in q and "too-complex" in q:
+            return 3000            # what Scryfall would answer with the regex dropped
+        return 33000 if "too-complex" in q else 3
+
+    p = cf.parity(fn, {}, {}, search=lambda q: [], count=count)
+    assert p.ignored_terms == (term,)
+    assert cf._query(["o:/too-complex/"]) in counted
+    assert p.query == cf._query(["o:/good/"])          # the batches that ran
+
+
+def test_regex_ending_in_a_colon_counts_once():
+    assert cf._regex_count('o:/sacrifice [^:".]*:/') == 1
+    assert cf._regex_count("(t:land o:/a: b/ -o:/c\\/d/)") == 2
+    assert cf._regex_count('o:"sacrifice ~:"') == 0
+
+
 def test_tokens_in_any_layout_are_not_deck_cards():
     role = {"object": "card", "layout": "flip", "oracle_id": "r", "name": "Wicked // Cursed",
             "type_line": "Token Enchantment — Aura Role // Token Enchantment — Aura Role",

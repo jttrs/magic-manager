@@ -81,7 +81,8 @@ def render(cov: cf.Coverage) -> str:
                 out += [f"**{label}** ({len(names)}): " + "; ".join(names), ""]
         if f.parity:
             p = f.parity
-            out += [f"Scryfall: `{p.query}`", "",
+            out += ["Scryfall (each line one search; results unioned):", "",
+                    *(f"- `{_cell(q)}`" for q in p.query.splitlines()), "",
                     f"Query {p.query_total} · local {p.local_total} · "
                     f"missing from query {len(p.missing_from_query)} · query-only {p.query_only}", ""]
             if p.ignored_terms:

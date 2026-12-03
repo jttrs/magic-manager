@@ -118,6 +118,9 @@ Small PRs, one per item.
   `card-functions-drift` / `card-functions-author` skills. Later: store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
+  Review leftover (step 2): `coverage()` counts a Tagger miss as explained when every probe hit on
+  the card is a family `ignore` (`_ignored_only`), so a miss whose function wording never hits the
+  probe stays hidden — list those cards separately in the report instead.
 
 ## 4. Deferred by decision
 

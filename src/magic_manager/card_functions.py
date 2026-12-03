@@ -675,11 +675,17 @@ MAX_QUERY_TERMS_CHARS = 500
 # real result comes near this total, so parity counts each term alone first
 # and reports the ones above it instead of searching with them.
 IGNORED_QUERY_TOTAL = 15000
-_REGEX_TERM = re.compile(r":/")
+# One Scryfall regex atom: a keyword, ``:``, then ``/…/`` (escaped slashes
+# kept). Counting atoms, not ``:/`` pairs, so a regex ending in ``:`` counts once.
+_REGEX_ATOM = re.compile(r"-?\b[a-z]+:/(?:\\.|[^/\\])*/")
+
+
+def _regex_atoms(term: str) -> list[str]:
+    return _REGEX_ATOM.findall(term)
 
 
 def _regex_count(term: str) -> int:
-    return len(_REGEX_TERM.findall(term))
+    return len(_regex_atoms(term))
 
 
 def scryfall_query(fn: Function) -> str:
@@ -739,16 +745,16 @@ def parity(fn: Function, tagged: dict[str, dict[str, Evidence]], cards: dict[str
     """Run the function's Scryfall query (in ``scryfall_queries`` batches)
     and compare the union with the local tags.
 
-    ``count`` (a query's total, one page) guards against a term Scryfall
-    silently ignores: each term is counted alone first, and one whose total
-    passes ``IGNORED_QUERY_TOTAL`` is reported, not searched (OR'd, it would
-    quietly add nothing). It defaults to ``scryfall.search_total`` when
+    ``count`` (a query's total, one page) guards against a regex Scryfall
+    silently ignores: each regex atom of each term is counted alone first, and
+    a term holding one whose total passes ``IGNORED_QUERY_TOTAL`` is reported,
+    not searched (OR'd, it would quietly add nothing; AND'd inside a compound
+    term, it would quietly widen the term). ``query`` is the batches that ran. It defaults to ``scryfall.search_total`` when
     ``search`` is the real search too; an injected ``search`` without
     ``count`` skips the guard."""
     if search is None:
         search = scryfall.search
         count = count or scryfall.search_total
-    q = scryfall_query(fn)
     found: dict[str, str] = {}
     ignored: list[str] = []
 
@@ -760,10 +766,19 @@ def parity(fn: Function, tagged: dict[str, dict[str, Evidence]], cards: dict[str
 
     terms = list(fn.scryfall)
     if count is not None:
-        ignored = [t for t in terms if count(_query([t])) > IGNORED_QUERY_TOTAL]
+        totals: dict[str, int] = {}
+
+        def too_broad(atom: str) -> bool:
+            if atom not in totals:
+                totals[atom] = count(_query([atom.lstrip("-")]))
+            return totals[atom] > IGNORED_QUERY_TOTAL
+
+        ignored = [t for t in terms if any(too_broad(a) for a in _regex_atoms(t) or [t])]
         terms = [t for t in terms if t not in ignored]
-    for batch in _term_batches(terms):
-        run(_query(batch))
+    queries = [_query(b) for b in _term_batches(terms)]
+    for query in queries:
+        run(query)
+    q = "\n".join(queries)
     local = {oid for oid, t in tagged.items() if fn.id in t and not t[fn.id].via}
     missing = sorted(cards[o].name for o in local - found.keys() if o in cards)
     only = sorted(found[o] for o in found.keys() - local)
