@@ -36,9 +36,9 @@ RELATION_WORDS = {"same": "Same as the commander", "payoff": "Pays off what it d
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("commander", metavar="COMMANDER", help="a card name (or a unique part of one)")
-    ap.add_argument("--per-function", type=int, default=15, metavar="N",
+    ap.add_argument("--per-function", type=fc.count, default=15, metavar="N",
                     help="cards per section (0 = all)")
-    ap.add_argument("--overlap", type=int, default=25, metavar="N",
+    ap.add_argument("--overlap", type=fc.count, default=25, metavar="N",
                     help="rows in the several-sections table")
     ap.add_argument("--mv-max", type=float, metavar="N", help="mana value at most N")
     ap.add_argument("--type", dest="type_contains", metavar="TEXT",

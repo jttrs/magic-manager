@@ -311,10 +311,12 @@ def corpus(path: Path | None = None, *, paper_only: bool = True) -> list[Card]:
 
 
 def by_name(cards: Iterable[Card]) -> dict[str, Card]:
-    """Card lookup by full name and by each face name, case-insensitive."""
-    out: dict[str, Card] = {}
+    """Card lookup by full name and by each face name, case-insensitive. A full
+    name always beats another card's face of that name (Replenish, not
+    Eiganjo Dynastorian // Replenish); among faces the first card wins."""
+    cards = list(cards)
+    out: dict[str, Card] = {c.name.lower(): c for c in reversed(cards)}   # full names win
     for c in cards:
-        out.setdefault(c.name.lower(), c)
         for face, _ in c.faces:
             out.setdefault(face.lower(), c)
     return out
@@ -953,13 +955,22 @@ def load_tagged(path: Path | None = None, *, catalog: Catalog | None = None) -> 
 
 
 def find_card(ref: str, cards: Iterable[Card]) -> Card:
-    """One card by name: exact (full or face name, any case), else the only
-    name containing ``ref``. ``LookupError`` names the candidates otherwise."""
+    """One card by name: exact full name, else exact face name (refused when
+    several cards share that face), else the only name containing ``ref``
+    (any case). ``LookupError`` names the candidates otherwise."""
     cards = list(cards)
     index = by_name(cards)
     key = ref.strip().lower()
-    if key in index:
-        return index[key]
+    if not key:
+        raise LookupError("no card name given")
+    full = [c for c in cards if c.name.lower() == key]
+    if full:
+        return full[0]
+    faces = sorted({c.name for c in cards if any(f.lower() == key for f, _ in c.faces)})
+    if len(faces) > 1:
+        raise LookupError(f"{ref!r} is a face of several cards: {'; '.join(faces)}")
+    if faces:
+        return index[faces[0].lower()]
     hits = sorted({c.name for c in cards if key and key in c.name.lower()})
     if len(hits) == 1:
         return index[hits[0].lower()]
@@ -1116,6 +1127,12 @@ def function_role(fn_id: str, catalog: Catalog) -> str:
     return kids.most_common(1)[0][0] if kids else "group"
 
 
+def _edge_targets(ref: str, catalog: Catalog) -> list[str]:
+    """A ``pairs_with`` ref as function ids: an exact id stays one (a group's
+    tag already covers its members); a family id or ``x.*`` expands."""
+    return [ref] if ref in catalog.functions else catalog.resolve(ref)
+
+
 @dataclass(frozen=True)
 class Section:
     function: str                      # the function these cards have
@@ -1154,10 +1171,11 @@ def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
         because[f].append(f)
     for f in direct:
         reach = {f, *catalog.implied(f)}
-        for g in catalog.functions[f].pairs_with:          # what f pairs with
-            because[g].append(f)
+        for ref in catalog.functions[f].pairs_with:        # what f pairs with
+            for g in _edge_targets(ref, catalog):
+                because[g].append(f)
         for other in catalog.functions.values():           # what pairs with f
-            if reach & set(other.pairs_with):
+            if any(reach & set(_edge_targets(ref, catalog)) for ref in other.pairs_with):
                 because[other.id].append(f)
     sections = []
     seen: dict[str, list[str]] = collections.defaultdict(list)
@@ -1169,9 +1187,9 @@ def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
         sections.append(Section(g, rel, tuple(dict.fromkeys(because[g])), hits))
         for h in hits:
             seen[h.card.oracle_id].append(g)
-    # a card in a group's section and its member's counts once: keep the most
-    # specific functions only
-    specific = {o: tuple(f for f in fs if not any(g.startswith(f + ".") for g in fs))
+    # one fact counts once: drop a function another of the card's sections
+    # implies (a group of its member, `forces.opponent` of `each_player`, …)
+    specific = {o: tuple(f for f in fs if not any(f in catalog.implied(g) for g in fs if g != f))
                 for o, fs in seen.items()}
     overlap = sorted(((cards[o], fs) for o, fs in specific.items() if len(fs) > 1),
                      key=lambda cf_: (-len(cf_[1]), *rank_key(cf_[0])))

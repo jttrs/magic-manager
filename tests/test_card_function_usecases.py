@@ -294,3 +294,50 @@ def test_functions_cli_lists_subcommands():
     assert res.exit_code == 0
     for sub in ("list", "tag", "search", "similar", "commander", "mine", "coverage"):
         assert sub in res.output
+
+
+def _multi(name, faces=None):
+    faces = faces or [name]
+    return cf.Card(f"oid-{name}", name, tuple((f, "") for f in faces), "Sorcery", (), (), 1.0,
+                   True, None, None)
+
+
+def test_a_full_name_beats_another_cards_face():
+    omen = _multi("Eiganjo Dynastorian // Replenish", ["Eiganjo Dynastorian", "Replenish"])
+    real = _multi("Replenish")
+    for order in ([omen, real], [real, omen]):
+        assert cf.find_card("replenish", order) is real
+        assert cf.by_name(order)["replenish"] is real
+
+
+def test_a_face_shared_by_several_cards_is_refused():
+    cards = [_multi("Start // Fire", ["Start", "Fire"]), _multi("Fire // Ice", ["Fire", "Ice"])]
+    with pytest.raises(LookupError, match="face of several cards"):
+        cf.find_card("Fire", cards)
+    assert cf.find_card("ice", cards).name == "Fire // Ice"
+    with pytest.raises(LookupError):
+        cf.find_card("  ", cards)
+
+
+def test_overlap_counts_an_implied_function_once(t):
+    # an each-player edict also tags forces.opponent (implies): one fact, one count
+    cat = t.catalog
+    edicts = [o for o, tags in t.tags.items() if "sacrifice.forces.each_player" in tags
+              and tags.get("sacrifice.forces.opponent") and tags["sacrifice.forces.opponent"].via]
+    assert edicts, "fixture needs an each-player edict"
+    fs = ("sacrifice.forces.each_player", "sacrifice.forces.opponent", "sacrifice.forces")
+    kept = tuple(f for f in fs if not any(f in cat.implied(g) for g in fs if g != f))
+    assert kept == ("sacrifice.forces.each_player",)
+    commander = next(c for c in t.cards if c.name.startswith("Syr Konrad"))
+    ci = cf.commander_interest(commander, t.tags, t.by_oid, cat)
+    for card, functions in ci.overlap:
+        assert not any(f in cat.implied(g) for f in functions for g in functions if g != f), card.name
+
+
+def test_negative_row_counts_are_refused():
+    import argparse as _ap
+    _script("function_search")
+    fc = sys.modules["function_common"]
+    assert fc.count("0") == 0
+    with pytest.raises(_ap.ArgumentTypeError):
+        fc.count("-1")

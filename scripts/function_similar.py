@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     fc.add_filter_args(ap)
     ap.add_argument("--min-score", type=float, default=0.0, metavar="F",
                     help="drop cards scoring below F (0–1)")
-    ap.add_argument("--limit", type=int, default=25, help="rows to list (0 = all)")
+    ap.add_argument("--limit", type=fc.count, default=25, help="rows to list (0 = all)")
     ap.add_argument("--bulk", type=Path, help="a local oracle_cards bulk file")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of markdown")
     a = ap.parse_args(argv)

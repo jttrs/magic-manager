@@ -23,6 +23,14 @@ from magic_manager import util  # noqa: E402
 NO_FUNCTION = "No catalogued function (families: sacrifice, dies, graveyard, land)."
 
 
+def count(value: str) -> int:
+    """argparse type: a row count, 0 or more (0 = all)."""
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {n}")
+    return n
+
+
 def add_filter_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--ci", metavar="WUBRG",
                     help="colour identity within these colours (c = colorless)")
@@ -96,7 +104,8 @@ def scryfall_url(query: str) -> str:
 
 
 def card_link(card: cf.Card) -> str:
-    return f"[{card.name}]({scryfall_url(f'!\"{card.name}\"')})"
+    # by oracle id: a name with quotes or slashes can't break the search
+    return f"[{card.name}]({scryfall_url(f'oracleid:{card.oracle_id}')})"
 
 
 def rank_cell(card: cf.Card) -> str:
@@ -112,8 +121,12 @@ def slug(text: str) -> str:
 
 
 def write_report(kind: str, subject: str, markdown: str, data: dict) -> Path:
-    stem = f"{kind}-{slug(subject)}-{datetime.now():%Y-%m-%d-%H%M%S}"
     out = util.output_dir("card-functions", "reports")
+    base = f"{kind}-{slug(subject)}-{datetime.now():%Y-%m-%d-%H%M%S}"
+    stem, n = base, 1
+    while (out / f"{stem}.md").exists() or (out / f"{stem}.json").exists():
+        n += 1
+        stem = f"{base}-{n}"       # two runs in one second never overwrite
     md = out / f"{stem}.md"
     md.write_text(markdown if markdown.endswith("\n") else markdown + "\n", encoding="utf-8")
     (out / f"{stem}.json").write_text(

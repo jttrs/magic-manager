@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--any", action="store_true",
                     help="cards with ANY listed function (default: ALL)")
     fc.add_filter_args(ap)
-    ap.add_argument("--limit", type=int, default=50, help="rows to list (0 = all)")
+    ap.add_argument("--limit", type=fc.count, default=50, help="rows to list (0 = all)")
     ap.add_argument("--scryfall", action="store_true",
                     help="add each function's Scryfall search terms")
     ap.add_argument("--list", action="store_true", help="list the catalog's functions")
