@@ -24,7 +24,7 @@ Usage:
 
 Exit codes: 0 clean; 1 something needs attention (failed golden example,
 unexplained Tagger miss, unknown Tagger slug, unexplained probe shape, query
-recall gap); 2 bad invocation or catalog error; 3 a data source couldn't be
+recall gap, a query term Scryfall ignored); 2 bad invocation or catalog error; 3 a data source couldn't be
 read (Scryfall unreachable, missing or unreadable bulk file) — nothing checked.
 """
 from __future__ import annotations
@@ -51,7 +51,8 @@ def render(cov: cf.Coverage) -> str:
            "|---|---|---|---|---|---|---|"]
     for f in cov.functions:
         golden = "ok" if not (f.must_failed or f.must_not_failed or f.unknown_examples) else "FAIL"
-        gap = "—" if f.parity is None else str(len(f.parity.missing_from_query))
+        gap = "—" if f.parity is None else str(len(f.parity.missing_from_query)) + (
+            f" + {len(f.parity.ignored_terms)} ignored term" if f.parity.ignored_terms else "")
         tag = "—" if not f.function.tagger else str(len(f.tagger_missed)) + (
             f" + {len(f.tagger_unknown)} unknown slug" if f.tagger_unknown else "")
         out.append(f"| `{f.function.id}` | {f.hits} | {golden} | {tag} | "
@@ -83,6 +84,9 @@ def render(cov: cf.Coverage) -> str:
             out += [f"Scryfall: `{p.query}`", "",
                     f"Query {p.query_total} · local {p.local_total} · "
                     f"missing from query {len(p.missing_from_query)} · query-only {p.query_only}", ""]
+            if p.ignored_terms:
+                out += ["**Terms Scryfall ignored (matched every card — simplify or split):** "
+                        + "; ".join(f"`{_cell(t)}`" for t in p.ignored_terms), ""]
             if p.missing_from_query:
                 out += ["**Missing from the query:** " + "; ".join(p.missing_from_query), ""]
             if p.query_only_sample:

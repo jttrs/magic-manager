@@ -36,6 +36,9 @@ TRAPS = (
     "Mijo, the Bull",                  # nested double quotes in Scryfall text
     "Prized Amalgam",                  # "enters the battlefield" folding target
     "The Apprentice's Folly",          # Saga chapter "III — Sacrifice …" (not a keyword cost)
+    "Ghouls' Night Out",               # text scope: a follow-up sentence returns "them"
+    "Celebrate the Harvest",           # text scope: search, then "Put those cards onto …"
+    "Mortician Beetle",                # a Tagger known miss from the [tagger_known_misses] table
 )
 KEEP = ("object", "oracle_id", "name", "layout", "oracle_text", "type_line", "keywords",
         "color_identity", "cmc", "games", "edhrec_rank")

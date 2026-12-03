@@ -110,11 +110,8 @@ Small PRs, one per item.
   Rows are real tags, so nothing wrong is saved. Mark or hide placeholder rows while
   `needle !== text` or the query is placeholder data (`web/src/views/collection/CardTagPicker.tsx`).
 
-- **Card-function catalog, steps 2–4** (`docs/card-functions.md`; step 1 = engine + the
-  `sacrifice` family + mine/coverage scripts). Step 2: author the `dies`, `graveyard` (cards leave /
-  enter from a graveyard, return-to-battlefield enablers) and `land` (landfall incl. subtypes and
-  this-turn conditions, land to graveyard, fetch) families by the method, coverage clean + Scryfall
-  parity, and restore their `pairs_with` edges (edicts → dies, self-sacrifice → graveyard). Step 3:
+- **Card-function catalog, steps 3–4** (`docs/card-functions.md`; steps 1–2 = engine + the
+  `sacrifice`, `dies`, `graveyard` and `land` families + mine/coverage scripts). Step 3:
   `scripts/function_{search,tag,similar,commander}.py`, the `mm functions …` CLI group and one
   thin skill per use case. Step 4: `scripts/function_drift.py` + a committed baseline
   (`reference/card-functions/`) to flag new wording and errata when Scryfall's corpus changes, and

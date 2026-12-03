@@ -79,6 +79,7 @@ def _base(**fn) -> dict:
     (_base(id="dies.x"), "family 'dies' is not declared"),
     (_base(role="booster"), "role must be"),
     (_base(scryfall=[]), "needs 'scryfall' terms"),
+    (_base(scryfall=["(" + " ".join(f"o:/{i}/" for i in range(7)) + ")"]), "more than 6 regexes"),
     (_base(pairs_with=["sacrifice.nope"]), "names nothing"),
     (_base(implies=["sacrifice.nope"]), "is not another function"),
     (_base(match=[]), "no 'match' rules and no sub-functions"),
@@ -187,8 +188,9 @@ def test_explain_statuses(catalog, named):
     assert [h.status for h in cf.explain(odd, catalog, "sacrifice")] == ["unexplained"]
 
 
-def test_fixture_has_no_unexplained_sacrifice_wording(catalog, cards):
-    shapes = cf.mine(cards, catalog, "sacrifice")
+@pytest.mark.parametrize("family", ["sacrifice", "dies", "graveyard", "land"])
+def test_fixture_has_no_unexplained_wording(catalog, cards, family):
+    shapes = cf.mine(cards, catalog, family)
     assert not [s.shape for s in shapes if s.status.get("unexplained")]
 
 
@@ -477,3 +479,112 @@ def test_mine_script_json_and_probe(capsys):
     assert data["shapes"] and data["shapes"][0]["examples"]
     assert mod.main(["--family", "sacrifice", "--status", "unexplained", "--bulk", str(FIXTURE)]) == 0
     assert "0 shapes with `unexplained`" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ step 2: text scope, tables, triggers
+
+def test_lowercase_trigger_starts_a_clause():
+    text = cf.normalize(_card('Equipped creature has "Sacrifice a creature: Draw a card." '
+                              "and whenever a creature you control dies, you gain 1 life."))
+    assert any(c.startswith("whenever a creature you control dies") for _, c in text.clauses)
+
+
+def test_adjective_run_stays_one_clause():
+    text = cf.normalize(_card("Whenever another nontoken, nonartifact creature you control "
+                              "dies, draw a card."))
+    assert text.clauses[0][1] == ("Whenever another nontoken, nonartifact creature you "
+                                  "control dies")
+
+
+def test_text_scope_reads_across_sentences(catalog, named):
+    tags = cf.tag(named["celebrate the harvest"], catalog)
+    ev = tags["land.put.search"]
+    assert ev.scope == "text" and "\nPut those cards onto the battlefield" in ev.unit
+    # one sentence alone isn't the function
+    lone = _card("Search your library for up to two basic land cards.")
+    assert "land.put.search" not in cf.tag(lone, catalog)
+
+
+def test_text_rule_explains_only_the_sentences_it_overlaps(catalog):
+    # the follow-up rules reach back at most three sentences; this one is further
+    card = _card("You may look at cards from your graveyard any time.\nFlying\nVigilance\n"
+                 "Draw a card.\nChoose a creature card in your graveyard.\n"
+                 "Put it onto the battlefield.")
+    assert "graveyard.return.battlefield" in cf.tag(card, catalog)
+    hits = {h.sentence: h.status for h in cf.explain(card, catalog, "graveyard")}
+    assert hits["You may look at cards from your graveyard any time."] == "unexplained"
+
+
+def test_known_misses_table_merges_and_validates():
+    data = _base()
+    data["tagger_known_misses"] = {"sacrifice.x": {"Some Card": "why it isn't"}}
+    assert cf.parse_catalog(data).functions["sacrifice.x"].tagger_known_misses == {
+        "Some Card": "why it isn't"}
+    with pytest.raises(cf.CatalogError, match="is not a function"):
+        cf.parse_catalog({**_base(), "tagger_known_misses": {"sacrifice.nope": {"A": "b"}}})
+    with pytest.raises(cf.CatalogError, match="needs"):
+        cf.parse_catalog({**_base(), "tagger_known_misses": {"sacrifice.x": {"A": ""}}})
+
+
+def test_shipped_known_misses_table_is_read(catalog):
+    # [tagger_known_misses."land.landfall.yours"] at the bottom of the catalog
+    assert "Null Profusion" in catalog.functions["land.landfall.yours"].tagger_known_misses
+
+
+def test_a_miss_only_ignored_wording_explains_is_not_a_gap(cards, named):
+    beetle = named["mortician beetle"]
+    ghouls = named["ghouls' night out"]
+    cat = cf.parse_catalog({
+        "family": [{"id": "dies", "probe": "\\bsacrifices\\b",
+                    "ignore": [{"pattern": "sacrifices a creature", "reason": "test"}]}],
+        "function": [{"id": "dies.x", "label": "X", "scryfall": ["o:x"], "tagger": ["t"],
+                      "match": [{"pattern": "qqq"}]}]})
+    cov = cf.coverage(cards, cat, tagger={"t": frozenset({beetle.oracle_id, ghouls.oracle_id})},
+                      sample=0)
+    assert cov.functions[0].tagger_missed == ["Ghouls' Night Out"]
+
+
+def test_play_a_land_is_not_landfall(catalog, named):
+    tags = cf.tag(named["burgeoning"], catalog)
+    assert "land.play_trigger" in tags and "land.landfall.yours" not in tags
+
+
+def test_lander_token_is_land_search(catalog):
+    assert "land.put.search" in cf.tag(_card("When this creature enters, create a Lander token."),
+                                       catalog)
+
+
+def test_long_queries_run_in_batches():
+    fn = cf.parse_catalog(_base(scryfall=["o:/" + "a" * 300 + "/", "o:/" + "b" * 300 + "/",
+                                          "o:/c/"])).functions["sacrifice.x"]
+    qs = cf.scryfall_queries(fn)
+    assert len(qs) == 2 and all(q.endswith(cf.SCRYFALL_BASE) for q in qs)
+    assert "o:/c/" in qs[1] and " or " in qs[1]
+    seen = []
+    cf.parity(fn, {}, {}, search=lambda q: seen.append(q) or [])
+    assert seen == qs
+    # Scryfall refuses a 7th regex in one query, however short
+    many = cf.parse_catalog(_base(scryfall=[f"o:/{i}/" for i in range(8)])).functions["sacrifice.x"]
+    assert [q.count(":/") for q in cf.scryfall_queries(many)] == [6, 2]
+
+
+def test_parity_names_a_term_scryfall_ignores(catalog, cards):
+    fn = cf.parse_catalog(_base(scryfall=["o:/good/", "o:/too-complex/"])).functions["sacrifice.x"]
+    fetched = []
+
+    def count(q):          # Scryfall drops the complex regex: that query matches everything
+        return 33000 if "too-complex" in q else 3
+
+    p = cf.parity(fn, {}, {}, search=lambda q: fetched.append(q) or [], count=count)
+    assert p.ignored_terms == ("o:/too-complex/",)
+    assert fetched == [cf._query(["o:/good/"])]          # the dropped term is never fetched
+    cov = cf.Coverage(1, [cf.FunctionCoverage(fn, 0, [], [], [], [], 0, 0, [], p, [])], [])
+    assert not cov.clean
+
+
+def test_tokens_in_any_layout_are_not_deck_cards():
+    role = {"object": "card", "layout": "flip", "oracle_id": "r", "name": "Wicked // Cursed",
+            "type_line": "Token Enchantment — Aura Role // Token Enchantment — Aura Role",
+            "card_faces": [{"name": "Wicked", "oracle_text": "Enchant creature"},
+                           {"name": "Cursed", "oracle_text": "Enchant creature"}]}
+    assert cf.card_from_scryfall(role) is None
