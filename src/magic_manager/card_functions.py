@@ -35,7 +35,7 @@ from typing import Callable, Iterable
 from . import config, scryfall
 
 CATALOG_FILE = "card_functions.toml"
-SCOPES = ("clause", "sentence", "keyword")
+SCOPES = ("clause", "sentence", "keyword", "text")
 ROLES = ("payoff", "enabler", "outlet", "group")
 
 # Layouts that are not cards you put in a deck.
@@ -214,12 +214,24 @@ def parse_catalog(data: dict) -> Catalog:
             pairs_with=tuple(fn.get("pairs_with") or ()),
             implies=tuple(fn.get("implies") or ()),
         )
+    # Known Tagger misses can also live in one readable table per function:
+    # [tagger_known_misses."<function id>"] with "Card" = "reason" lines.
+    for fid, misses in (data.get("tagger_known_misses") or {}).items():
+        if fid not in functions:
+            raise CatalogError(f"tagger_known_misses: {fid!r} is not a function")
+        if not isinstance(misses, dict) or not all(isinstance(v, str) and v for v in misses.values()):
+            raise CatalogError(f"tagger_known_misses.{fid}: needs \"Card\" = \"reason\" entries")
+        functions[fid].tagger_known_misses.update({str(k): v for k, v in misses.items()})
     cat = Catalog(int(data.get("version") or 1), families, functions)
     for f in functions.values():
         if not f.match and not any(o.startswith(f.id + ".") for o in functions):
             raise CatalogError(f"function {f.id}: has no 'match' rules and no sub-functions")
         if f.match and not f.scryfall:
             raise CatalogError(f"function {f.id}: needs 'scryfall' terms (the search side)")
+        for t in f.scryfall:
+            if _regex_count(t) > MAX_QUERY_REGEXES:
+                raise CatalogError(f"function {f.id}: scryfall term {t!r} has more than "
+                                   f"{MAX_QUERY_REGEXES} regexes (Scryfall refuses it)")
         for ref in f.pairs_with:
             try:
                 cat.resolve(ref)
@@ -252,6 +264,9 @@ class Card:
     usd: str | None
 
 
+_TOKEN_TYPE = re.compile(r"\b(?:Token|Emblem)\b")
+
+
 def card_from_scryfall(row: dict) -> Card | None:
     """One Scryfall card object → :class:`Card` (``None`` for non-deck objects)."""
     if row.get("object", "card") != "card" or row.get("layout") in SKIP_LAYOUTS:
@@ -267,6 +282,8 @@ def card_from_scryfall(row: dict) -> Card | None:
     else:
         texts = tuple((f.get("name") or "", f.get("oracle_text") or "") for f in faces)
     type_line = row.get("type_line") or " // ".join(f.get("type_line") or "" for f in faces)
+    if _TOKEN_TYPE.search(type_line):
+        return None             # a token or emblem in any layout (Roles are 'flip'): -t:token -t:emblem
     return Card(
         oracle_id=oid, name=row.get("name") or "", faces=texts, type_line=type_line,
         keywords=tuple(row.get("keywords") or ()),
@@ -315,19 +332,37 @@ class Text:
     clauses: tuple[tuple[int, str], ...]
     keywords: tuple[str, ...]
 
+    @property
+    def full(self) -> str:
+        """Every sentence, one per line — the unit a ``text``-scope rule reads,
+        for a function stated across sentences ("Choose a creature card in a
+        graveyard. Put it onto the battlefield.")."""
+        return "\n".join(self.sentences)
+
+    def spans(self) -> list[tuple[int, int]]:
+        """Each sentence's ``(start, end)`` offset in :attr:`full`."""
+        out, at = [], 0
+        for s in self.sentences:
+            out.append((at, at + len(s)))
+            at += len(s) + 1
+        return out
+
 
 _REMINDER = re.compile(r"\s*\([^()]*\)")
 _QUOTED = re.compile(r'"([^"]+)"')
 # A granted ability in single quotes inside a quoted one ('{T}: Add {G}') — only
 # when it opens like an ability, so apostrophes in words never split.
 _SQUOTED = re.compile(r"(?:(?<=\s)|^)'((?:\{|Whenever |When |At )[^']*)'")
-_TRIGGER = re.compile(r"\b(?:Whenever|When|At the beginning of|At)\b")
+# Triggers also start mid-sentence in lowercase ("Until end of turn, whenever …").
+_TRIGGER = re.compile(r"\b(?:[Ww]henever|[Ww]hen|At the beginning of|At)\b")
 _ETB = ((re.compile(r"\benters the battlefield\b", re.I), "enters"),
         (re.compile(r"\benter the battlefield\b", re.I), "enter"),
         (re.compile(r"\bentered the battlefield\b", re.I), "entered"),
         (re.compile(r"\bentering the battlefield\b", re.I), "entering"))
 _LIST_TAIL = re.compile(r"\s(?:and/or|and|or)\s")
 _LIST_MID = re.compile(r"\s[^,.:\"]{1,40},\s(?:and/or|and|or)\s")
+# an adjective run before the noun: "a nontoken, non-Angel creature"
+_ADJ_LIST = re.compile(r"\snon-?[A-Za-z]+\b")
 
 
 def _names(card: Card) -> list[str]:
@@ -336,7 +371,7 @@ def _names(card: Card) -> list[str]:
         if face:
             names.add(face)
             short = face.split(",")[0].strip()
-            if short != face and len(short) >= 4:
+            if short != face and len(short) >= 2:
                 names.add(short)
     names.discard("")
     return sorted(names, key=len, reverse=True)
@@ -354,7 +389,7 @@ def _clause_end(s: str, start: int) -> int:
         if j == -1 or j > stop:
             return stop
         rest = s[j + 1:]
-        if _LIST_TAIL.match(rest) or _LIST_MID.match(rest):
+        if _LIST_TAIL.match(rest) or _LIST_MID.match(rest) or _ADJ_LIST.match(rest):
             i = j + 1
             continue
         return j
@@ -413,7 +448,7 @@ Units = dict[str, list[str]]     # scope → the units a rule of that scope read
 
 def _card_units(text: Text) -> Units:
     return {"clause": [c for _, c in text.clauses], "sentence": list(text.sentences),
-            "keyword": list(text.keywords)}
+            "keyword": list(text.keywords), "text": [text.full]}
 
 
 def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
@@ -490,22 +525,31 @@ def explain(card: Card, catalog: Catalog, family: str, *,
     clauses_of: dict[int, list[str]] = collections.defaultdict(list)
     for i, c in text.clauses:
         clauses_of[i].append(c)
+    full, spans = text.full, text.spans()
+
+    def overlaps(rules: Iterable[Rule], a: int, b: int) -> bool:
+        return any(m.start() < b and a < m.end()
+                   for r in rules if r.scope == "text" for m in r.pattern.finditer(full))
+
     out = []
     for i, s in enumerate(text.sentences):
         if not fam.probe.search(s):
             continue
+        a, b = spans[i]
         units: Units = {
             "sentence": [s], "clause": clauses_of.get(i, []),
             "keyword": [k for k in text.keywords
                         if re.search(r"\b" + re.escape(k) + r"\b", s, re.I)]}
         matched, excluded = None, None
         for fn in fns:
-            j = _judge(fn, units)
+            # a text-scope rule speaks for this sentence only where its match spans it
+            j = _judge(fn, {**units, "text": [full] if overlaps((*fn.match, *fn.exclude), a, b) else []})
             if j and j[2] is None:
                 matched = fn.id
                 break
             if j and excluded is None:
                 excluded = f"{fn.id}: {j[2].reason}"
+        units["text"] = [full] if overlaps(fam.ignore, a, b) else []
         ig = None if matched else next(
             (r for r in fam.ignore if any(r.pattern.search(u) for u in units[r.scope])), None)
         if matched:
@@ -618,10 +662,64 @@ def mine_probe(cards: Iterable[Card], probe: str, *, examples: int = 3) -> list[
 
 # ---------------------------------------------------------------- the Scryfall side
 
+# Scryfall answers 400 to a query holding more than 6 regexes (measured
+# 2026-12: 6 `o:/…/` pass, 7 fail, at any length), so a function's terms are
+# run in batches of at most MAX_QUERY_REGEXES regexes and MAX_QUERY_TERMS_CHARS
+# characters, and one term may hold at most MAX_QUERY_REGEXES (a catalog error).
+MAX_QUERY_REGEXES = 6
+MAX_QUERY_TERMS_CHARS = 500
+# A regex too complex for Scryfall is IGNORED, not refused (measured 2026-12 —
+# a 166-character alternation-heavy regex, a 258-character one; a
+# 190-character simple one was fine). Alone, such a term matches every card
+# (~33k paper cards); OR'd with others it silently adds nothing. No function's
+# real result comes near this total, so parity counts each term alone first
+# and reports the ones above it instead of searching with them.
+IGNORED_QUERY_TOTAL = 15000
+# One Scryfall regex atom: a keyword, ``:``, then ``/…/`` (escaped slashes
+# kept). Counting atoms, not ``:/`` pairs, so a regex ending in ``:`` counts once.
+_REGEX_ATOM = re.compile(r"-?\b[a-z]+:/(?:\\.|[^/\\])*/")
+
+
+def _regex_atoms(term: str) -> list[str]:
+    return _REGEX_ATOM.findall(term)
+
+
+def _regex_count(term: str) -> int:
+    return len(_regex_atoms(term))
+
+
 def scryfall_query(fn: Function) -> str:
     """The Scryfall search for a function: its terms OR'd, over the corpus base."""
     terms = " or ".join(fn.scryfall)
     return f"({terms}) {SCRYFALL_BASE}"
+
+
+def _query(terms: Iterable[str]) -> str:
+    return f"({' or '.join(terms)}) {SCRYFALL_BASE}"
+
+
+def _term_batches(terms: Iterable[str], limit: int = MAX_QUERY_TERMS_CHARS,
+                  regexes: int = MAX_QUERY_REGEXES) -> list[list[str]]:
+    batches: list[list[str]] = []
+    size = count = 0
+    for t in terms:
+        n = _regex_count(t)
+        if batches and size + len(t) + 4 <= limit and count + n <= regexes:
+            batches[-1].append(t)
+            size += len(t) + 4
+            count += n
+        else:
+            batches.append([t])
+            size, count = len(t), n
+    return batches
+
+
+def scryfall_queries(fn: Function, limit: int = MAX_QUERY_TERMS_CHARS,
+                     regexes: int = MAX_QUERY_REGEXES) -> list[str]:
+    """``scryfall_query`` split into batches Scryfall accepts: each ORs whole
+    terms up to ``regexes`` regexes and ``limit`` characters (a longer single
+    term runs alone). The union of their results is the function's result."""
+    return [_query(b) for b in _term_batches(fn.scryfall, limit, regexes)]
 
 
 def _row_oid(row: dict) -> str | None:
@@ -638,24 +736,54 @@ class Parity:
     missing_from_query: tuple[str, ...]    # names the local tagger finds, Scryfall doesn't
     query_only: int                        # Scryfall finds, local tagger doesn't (expected noise)
     query_only_sample: tuple[str, ...]
+    ignored_terms: tuple[str, ...] = ()    # terms Scryfall silently dropped (matched everything)
 
 
 def parity(fn: Function, tagged: dict[str, dict[str, Evidence]], cards: dict[str, Card], *,
-           search: Callable[..., Iterable[dict]] | None = None, sample: int = 10) -> Parity:
-    """Run the function's Scryfall query and compare it with the local tags."""
+           search: Callable[..., Iterable[dict]] | None = None,
+           count: Callable[[str], int] | None = None, sample: int = 10) -> Parity:
+    """Run the function's Scryfall query (in ``scryfall_queries`` batches)
+    and compare the union with the local tags.
+
+    ``count`` (a query's total, one page) guards against a regex Scryfall
+    silently ignores: each regex atom of each term is counted alone first, and
+    a term holding one whose total passes ``IGNORED_QUERY_TOTAL`` is reported,
+    not searched (OR'd, it would quietly add nothing; AND'd inside a compound
+    term, it would quietly widen the term). ``query`` is the batches that ran. It defaults to ``scryfall.search_total`` when
+    ``search`` is the real search too; an injected ``search`` without
+    ``count`` skips the guard."""
     if search is None:
         search = scryfall.search
-    q = scryfall_query(fn)
+        count = count or scryfall.search_total
     found: dict[str, str] = {}
-    for row in search(q):
-        oid = _row_oid(row)
-        if oid:
-            found[oid] = row.get("name") or oid
+    ignored: list[str] = []
+
+    def run(query: str) -> None:
+        for row in search(query):
+            oid = _row_oid(row)
+            if oid:
+                found[oid] = row.get("name") or oid
+
+    terms = list(fn.scryfall)
+    if count is not None:
+        totals: dict[str, int] = {}
+
+        def too_broad(atom: str) -> bool:
+            if atom not in totals:
+                totals[atom] = count(_query([atom.lstrip("-")]))
+            return totals[atom] > IGNORED_QUERY_TOTAL
+
+        ignored = [t for t in terms if any(too_broad(a) for a in _regex_atoms(t) or [t])]
+        terms = [t for t in terms if t not in ignored]
+    queries = [_query(b) for b in _term_batches(terms)]
+    for query in queries:
+        run(query)
+    q = "\n".join(queries)
     local = {oid for oid, t in tagged.items() if fn.id in t and not t[fn.id].via}
     missing = sorted(cards[o].name for o in local - found.keys() if o in cards)
     only = sorted(found[o] for o in found.keys() - local)
     return Parity(fn.id, q, len(found), len(local), tuple(missing), len(only),
-                  tuple(only[:sample]))
+                  tuple(only[:sample]), tuple(ignored))
 
 
 # ---------------------------------------------------------------- Tagger cross-check
@@ -711,13 +839,23 @@ class Coverage:
     def clean(self) -> bool:
         return all(not (f.must_failed or f.must_not_failed or f.unknown_examples
                         or f.tagger_missed or f.tagger_unknown
-                        or (f.parity and f.parity.missing_from_query))
+                        or (f.parity and (f.parity.missing_from_query
+                                          or f.parity.ignored_terms)))
                    for f in self.functions) and all(not f.unexplained for f in self.families)
+
+
+def _ignored_only(card: Card, catalog: Catalog, family: str) -> bool:
+    """A Tagger miss the family already accounts for: every sentence its probe
+    hits on the card is covered by a family ``ignore`` (with its reason) — a
+    delayed trigger on a targeted creature, a replacement effect, …"""
+    hits = explain(card, catalog, family)
+    return bool(hits) and all(h.status == "ignored" for h in hits)
 
 
 def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | None = None,
              tagger: dict[str, frozenset[str]] | None = None, sample: int = 8,
              seed: int = 7, search: Callable[..., Iterable[dict]] | None = None,
+             count: Callable[[str], int] | None = None,
              scryfall_parity: bool = False) -> Coverage:
     """The full check behind ``scripts/function_coverage.py``.
 
@@ -767,7 +905,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
                               key=lambda o: by_oid[o].name if o in by_oid else o):
                 if oid not in by_oid:
                     continue            # not a paper deck card
-                if by_oid[oid].name in known:
+                if by_oid[oid].name in known or _ignored_only(by_oid[oid], catalog, fn.family):
                     explained += 1
                 elif by_oid[oid].name not in missed:
                     missed.append(by_oid[oid].name)
@@ -776,7 +914,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
             fn, len(hit_ids), must_failed, must_not_failed, unknown, missed, explained,
             len(set(hit_ids) - tagged_by_slug) if fn.tagger else 0,
             [(by_oid[o].name, tagged[o][fn.id].unit) for o in picks],
-            parity(fn, tagged, by_oid, search=search) if scryfall_parity and fn.match else None,
+            parity(fn, tagged, by_oid, search=search, count=count) if scryfall_parity and fn.match else None,
             [s for s in fn.tagger if s not in tagger] if checked_tagger else []))
     famcov = []
     for f in fams:

@@ -29,7 +29,11 @@ started this found every one of these traps:
 | Self-only triggers | Ordeal: `When you sacrifice this Aura` | per-function `exclude` with a reason; `this … or another` is kept |
 | Old and new templates | `enters the battlefield` vs `enters` | folded to `enters` |
 | Keyword-only behaviour | evoke, annihilator, casualty | `keyword` scope, plus the keyword word in a sentence (granted: `has casualty 2`) |
-| Rules nuance | "Whenever you **play** a land" doesn't fire when a card is *put* onto the battlefield | recorded as an exclude or ignore with its reason |
+| Rules nuance | "Whenever you **play** a land" doesn't fire when a card is *put* onto the battlefield | a separate function (`land.play_trigger`), not landfall |
+| One function, two sentences | Ghouls' Night Out: `…cards in graveyards…` then `Put them onto the battlefield` | `text` scope: the whole card, one sentence per line |
+| Land types, not "land" | Farseek: `a Plains, Island, Swamp, or Mountain card`; Baru: `Whenever a Forest enters` | name the basic and common land types beside `land` |
+| Lowercase triggers | `has "…" and whenever a creature you control dies, …` | `whenever` / `when` start a clause in any case |
+| Adjective runs | `another nontoken, nonartifact creature you control dies` | a comma before `non-…` stays inside the condition |
 
 So every function is authored from the real corpus and measured, not guessed.
 
@@ -40,13 +44,16 @@ So every function is authored from the real corpus and measured, not guessed.
 - **sentences** — every sentence of every face, quoted abilities split out (the
   host keeps a `"ABILITY"` placeholder).
 - **clauses** — `(sentence, condition)` for each `Whenever` / `When` / `At`
-  trigger, cut at the first comma not inside a serial list (`a creature,
-  artifact, or land`) or an `, or` chain.
+  trigger (any case), cut at the first comma not inside a serial list (`a
+  creature, artifact, or land`), an `, or` chain or a `non-…` adjective run.
+- **text** — the whole card, one sentence per line, for a function stated
+  across sentences (`[^\n]*\n` steps one sentence).
 - **keywords** — Scryfall's `keywords`, lowercased.
 
-A rule names its `scope`: `clause`, `sentence` or `keyword` (in the
+A rule names its `scope`: `clause`, `sentence`, `keyword` or `text` (in the
 wording check a keyword only explains a sentence that names it — a card's echo
-never covers an unrelated sacrifice sentence). An `exclude`
+never covers an unrelated sacrifice sentence — and a `text` match only explains
+the sentences it spans). An `exclude`
 applies to units of its own scope that it matches, so a card with a self-only trigger *and* a real
 one still gets the tag.
 
@@ -67,11 +74,19 @@ exclude = [{ scope = "clause", pattern = '…', reason = "…" }]
 implies = ["…"]                  # a tag here also means these
 scryfall = ['o:/opponents? sacrifices?/']   # OR'd; the search side
 tagger = ["opponent-sacrifice-matters"]     # Tagger slugs to cross-check
-tagger_known_misses = { "Card" = "why it is not this function" }
+tagger_known_misses = { "Card" = "why it is not this function" }   # or a table, below
 pairs_with = ["sacrifice.forces"]           # synergy edges (enabler ↔ payoff)
 [function.examples]
 must = ["…"]                     # golden: must be tagged
 must_not = ["…"]                 # golden: must not be tagged
+```
+
+Long lists of known misses go in one table per function at the end of the
+file, each reason quoting the card's wording:
+
+```toml
+[tagger_known_misses."land.put.search"]
+"Growth Charm" = "its modes name other cards (\"• Rampant Growth\") — no searchable wording of its own"
 ```
 
 A tag also tags its declared ancestors and its `implies` targets (a "whenever a
@@ -86,9 +101,19 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | outlet | `activated` (+ `.free`), `spell_cost`, `optional`, `required` |
 | | forces (enabler) | `each_player` (implies `opponent`), `opponent`, `target_player`, `punisher` |
 | | self (enabler) | `activated` (Treasure-style, fetch lands), `drawback` (end step, upkeep, evoke, echo, blitz …) |
+| dies | trigger (payoff) | `yours`, `opponent`, `any` (implies both), `self` (+ undying, persist, modular, afterlife …), `attached`, `damaged` (a creature dealt damage this turn), `this_turn` (morbid), `doubler` |
+| graveyard | leave (payoff) | `yours`, `opponent`, `this_turn`, `enters_from`, `cast_from` |
+| | return (enabler) | `battlefield` (+ `.small`, mana value ≤ N — Squall), `hand`, `library`, `search` |
+| | self | `return` (unearth, dredge …), `cast` (flashback, escape …), `ability` (works while in the graveyard) |
+| | other | `cast_from`, `exile.cost` (delve, escape), `exile.yours`, `exile.hate`, `copy` |
+| land | landfall (payoff) | `yours`, `opponent`, `any` (implies both), `this_turn`, `doubler` |
+| | play | `play_trigger` (*plays* a land — not landfall), `play.extra`, `play.from_graveyard`, `play.from_elsewhere` |
+| | put (enabler) | `from_hand`, `search` (+ `.fetch`; Lander tokens count), `from_graveyard`, `revealed` |
+| | to graveyard | `to_graveyard` |
 
-Next families (see docs/future-work.md): dies, graveyard (leave / enter
-from), land (landfall, land to graveyard).
+`pairs_with` links enablers to payoffs across families: outlets and edicts →
+dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
+recursion. Step 3's commander report follows these edges.
 
 ## 4. Method: authoring or extending a function
 
@@ -123,5 +148,17 @@ from), land (landfall, land to graveyard).
   corpus `corpus()` reads).
 - Scryfall regex `o:/…/` matches oracle text including reminder text; `~`
   stands for the card's name in `o:"…"` (use a quoted term for that).
+- Scryfall refuses (HTTP 400) a query with more than **6 regexes**, at any
+  length, so parity runs a function's terms in batches of ≤ 6 regexes and ≤ 500
+  characters (`scryfall_queries`) and unions the results. One term may hold at
+  most 6 regexes (a catalog error otherwise).
+- A regex too complex for Scryfall (long alternations such as
+  `(your|a|an opponent's|…|defending player's)`) is **silently ignored**:
+  alone it matches every card, OR'd with other terms it adds nothing. Parity
+  counts each term alone first; a total above `IGNORED_QUERY_TOTAL` is reported
+  as an ignored term and fails coverage. Write `[^.]*` instead of long
+  determiner lists — the local matchers are the precision side.
+- Scryfall regexes are case-insensitive, `[a-z]` included; `\s` is not
+  supported; `or` inside `/…/` is literal text.
 - Prefer broad terms (`o:/opponents? sacrifices?/`): the local matchers are
   the precision side.
