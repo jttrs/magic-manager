@@ -68,16 +68,43 @@ Small PRs, one per item.
 - **Flaky earmark migration test:** confirm
   `tests/test_card_earmarks.py::test_v37_migration_single_and_split` is stable in CI history
   (reported order-dependent before #196).
-- **Set-doc owner decisions:** every paper family now has a `docs/sets/<anchor>.md` (#232). Each
-  keep/exclude tier there is "kept (default) — pending owner review". The proposals are now in
-  `config/families.toml`: the empty or fancy-foil `[dupe_foil]` entries are configured (they only
-  let `mm query missing-set` run for those families), and the exclusion proposals are
-  `[[unobtainable.<anchor>.rules]]` entries with `enabled = false` (`selectors.FAMILY_PROPOSED_RULES`).
-  Each rule, active or proposed, now has a per-user Count / Chase / Hide switch (`collection_prefs.set_family_rule`,
-  `mm prefs rule`, `/api/preferences/collection/families`); the shipped state is the default. Still open:
-  the sync gaps the docs found (Scryfall `variation` prints and non-English-only sets are never synced;
-  finish-split core sets 7ed–10e; rarity `special` sheets) and the code-fix rows (`ktk` Arena `Ny`
-  prints, `m15` prerelease alt art, `pusg`, `pptk`).
+- **Set-doc owner decisions:** every paper family has a `docs/sets/<anchor>.md` (#232); each
+  keep/exclude tier there is "kept (default) — pending owner review". The 127 exclusion proposals
+  are `enabled = false` rules in `config/families.toml` (#235) that each user can already switch on
+  under Settings → What counts → Customize by family (#236). Owner to decide:
+  - which proposals become shipped defaults (delete the rule's `enabled = false` line);
+  - whole families to track or skip outright (hho, psal, phuk, cst, rqs, sum, …) — today a family
+    can only be thinned rule by rule;
+  - `trk` 327–331 crew foils: which product they ship in is unconfirmed (`docs/sets/trk.md`);
+  - `bro` `brr` schematic-art row: described in the doc, not encoded as a rule.
+  Some docs still say "proposed" in prose where the rule now exists; the event-promo rules infer
+  promo types from the docs' row text; `prix` keeps a 5-of-6 choice; `soi`'s `psoi` rule matches 5
+  prints vs the doc's 6 (one print isn't in the local catalog).
+- **Set-doc sync gaps** (found while characterizing; prints the app never sees):
+  - Scryfall `variation` prints are never synced — 95 across 33 sets, incl. `fin` Kuja ×4, `mkm`
+    ×11, `soi` ×5, `ons` 200★ (its own art), `pulg` 122†, `arn` ×14, `trk` 450†.
+  - Non-English-only sets/prints can't be synced: `rin`, `ren`, `bchr`, `fbb`, `4bb`, `ps11`,
+    `psal`, `pjud`, `ptor`, the `inv`/`pls`/`apc`/`ody` novelty-language prereleases, the
+    `schinesealtart` zhs prints in `5ed`/`6ed`/`7ed`/`usg`/`inv`/`por`, `mir` 120†.
+  - Finish-split core sets `7ed`–`10e`; rarity `special` sheets (`tsb`, `mps`, `mp2`, `tsr`) are
+    selectable via the `missing_rarities` preference but off by default.
+- **Set-doc code fixes:** `ktk` Arena `Ny` prints aren't detected as digital; `jmp`'s `ajmp`
+  (a `set_codes` proposal exists); `pusg`, `pptk`. The datestamped drop
+  (`missing.drop_datestamped_with_sibling`) matches name + treatment, not art, so alt-art
+  prereleases are hidden with their sibling (`m15` `pm15`, the Kaldra cycle) — the `datestamped`
+  preference turns the drop off globally, but a per-art match would fix it.
+- **Set-doc refreshes due:** re-characterize `nau` after its 2027-02-05 release (then add its
+  `[dupe_foil]` entry) and `mdd` after 2027-04-09; read `trc` 132–177's source decks from MTGJSON.
+  (`pf27`/`pw27` annual promo roots are left undocumented by design.)
+- **Per-family rule switches, leftovers** (#236 review): the Serialized kind's Include is vetoed by
+  shipped hard rules matching serialized prints while *Customize by family* is off; family rules
+  apply to Collection and missing lists but not to generated checklists (`mm set master-list`);
+  `set_targets.include_variants` stores only the group switch, not per-kind choices; scene-panel
+  prints ignore Hide in Collection; a hand-typed cross-family `treatment=preferred` selector refuses
+  more often. Tests missing: hosted cross-user Collection/missing output, `FamilyRulesSettings`
+  rollback and failure paths, the `db.user_scope()` memo per env var, scene panel + serialized.
+  Next step from the original idea: switches for the product rules (`config/precon.toml`,
+  `config/product_priority.toml`).
 - **Flag reads when auth.db is unreadable:** once `auth.db` exists, every `features.enabled()`
   reads it (`features.instance_flags`), and the first `auth.store.connect()` per process writes
   its schema. A corrupt, locked or foreign-owned file (e.g. an `mm …` CLI run on the mini as a
@@ -99,7 +126,8 @@ Small PRs, one per item.
   wrap both in one `BEGIN IMMEDIATE`; a `get()` that started before an `update()` can put the old
   value back in the cache for up to 30 s (a generation counter bumped by `clear_cache` fixes it);
   `mm prefs set` from a terminal reaches a running `mm serve` only after its 30 s cache expires;
-  a forget function that raises after the write commits turns a saved PUT into a 500.
+  a forget function that raises after the write commits turns a saved PUT into a 500. The same
+  lost-update race applies to `collection.family_rules` / `collection.variant_kinds` (#236).
 - **Product-cost memo spellings:** `market._forget_product` clears a refreshed product's memo across
   user scopes by its exact `(kind, set_code, name, finish)`; if Deals and Secret Lair ever key the
   same drop under different name spellings, the other spelling keeps pre-refresh totals for ≤30 min
