@@ -311,10 +311,12 @@ def corpus(path: Path | None = None, *, paper_only: bool = True) -> list[Card]:
 
 
 def by_name(cards: Iterable[Card]) -> dict[str, Card]:
-    """Card lookup by full name and by each face name, case-insensitive."""
-    out: dict[str, Card] = {}
+    """Card lookup by full name and by each face name, case-insensitive. A full
+    name always beats another card's face of that name (Replenish, not
+    Eiganjo Dynastorian // Replenish); among faces the first card wins."""
+    cards = list(cards)
+    out: dict[str, Card] = {c.name.lower(): c for c in reversed(cards)}   # full names win
     for c in cards:
-        out.setdefault(c.name.lower(), c)
         for face, _ in c.faces:
             out.setdefault(face.lower(), c)
     return out
@@ -925,3 +927,270 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
         famcov.append(FamilyCoverage(catalog.families[f], sum(status.values()), status,
                                      [s for s in shapes if s.status.get("unexplained")]))
     return Coverage(len(cards), fcov, famcov)
+
+
+# ---------------------------------------------------------------- use cases: search, similar, commander
+#
+# Read-side helpers over ``tag_all``'s result, shared by the function_* scripts
+# (and later the web app). All offline: the corpus and the catalog are the input.
+
+COLORS = "WUBRG"
+
+
+@dataclass(frozen=True)
+class Tagged:
+    """The corpus, tagged once: what every use case reads."""
+    catalog: Catalog
+    cards: list[Card]
+    by_oid: dict[str, Card]
+    tags: dict[str, dict[str, Evidence]]      # tag_all's result
+
+
+def load_tagged(path: Path | None = None, *, catalog: Catalog | None = None) -> Tagged:
+    """Read the corpus (``path`` or the cached bulk file) and tag every card
+    (~8 s on the full corpus)."""
+    catalog = catalog or load_catalog()
+    cards = corpus(path)
+    return Tagged(catalog, cards, {c.oracle_id: c for c in cards}, tag_all(cards, catalog))
+
+
+def find_card(ref: str, cards: Iterable[Card]) -> Card:
+    """One card by name: exact full name, else exact face name (refused when
+    several cards share that face), else the only name containing ``ref``
+    (any case). ``LookupError`` names the candidates otherwise."""
+    cards = list(cards)
+    index = by_name(cards)
+    key = ref.strip().lower()
+    if not key:
+        raise LookupError("no card name given")
+    full = [c for c in cards if c.name.lower() == key]
+    if full:
+        return full[0]
+    faces = sorted({c.name for c in cards if any(f.lower() == key for f, _ in c.faces)})
+    if len(faces) > 1:
+        raise LookupError(f"{ref!r} is a face of several cards: {'; '.join(faces)}")
+    if faces:
+        return index[faces[0].lower()]
+    hits = sorted({c.name for c in cards if key and key in c.name.lower()})
+    if len(hits) == 1:
+        return index[hits[0].lower()]
+    if hits:
+        more = f" (+{len(hits) - 8} more)" if len(hits) > 8 else ""
+        raise LookupError(f"{ref!r} matches several cards: {'; '.join(hits[:8])}{more}")
+    import difflib
+    close = difflib.get_close_matches(key, list(index), n=5, cutoff=0.6)
+    hint = f" — did you mean: {'; '.join(index[c].name for c in close)}?" if close else ""
+    raise LookupError(f"no card named {ref!r}{hint}")
+
+
+def resolve_functions(refs: Iterable[str], catalog: Catalog) -> list[str]:
+    """Function ids from user input (exact ids, group ids included).
+    ``LookupError`` suggests close ids, or a family's groups for a family id."""
+    out: list[str] = []
+    for ref in refs:
+        ref = ref.strip()
+        if ref in catalog.functions:
+            if ref not in out:
+                out.append(ref)
+            continue
+        if ref in catalog.families:
+            groups = [f.id for f in catalog.in_family(ref) if f.id.count(".") == 1]
+            raise LookupError(f"{ref!r} is a family — name one of its groups or functions: "
+                              + ", ".join(groups))
+        import difflib
+        close = difflib.get_close_matches(ref, list(catalog.functions), n=5, cutoff=0.5)
+        hint = f" — did you mean: {', '.join(close)}?" if close else ""
+        raise LookupError(f"no card function {ref!r}{hint}")
+    return out
+
+
+def parse_colors(value: str) -> frozenset[str]:
+    """``'wb'`` → {W, B}; ``'c'`` (or empty) = colorless."""
+    v = value.strip().upper()
+    if v in ("", "C"):
+        return frozenset()
+    bad = sorted(set(v) - set(COLORS))
+    if bad:
+        raise ValueError(f"colour identity {value!r}: use WUBRG letters or C (bad: {''.join(bad)})")
+    return frozenset(v)
+
+
+@dataclass(frozen=True)
+class Filters:
+    """Which cards a listing keeps. ``colors`` = colour identity within these
+    (None: any)."""
+    colors: frozenset[str] | None = None
+    commander_legal: bool = False
+    mv_max: float | None = None
+    type_contains: str | None = None
+
+    def allows(self, card: Card) -> bool:
+        if self.colors is not None and not set(card.color_identity) <= self.colors:
+            return False
+        if self.commander_legal and not card.commander_legal:
+            return False
+        if self.mv_max is not None and card.mv > self.mv_max:
+            return False
+        if self.type_contains and self.type_contains.lower() not in card.type_line.lower():
+            return False
+        return True
+
+
+def rank_key(card: Card) -> tuple:
+    """Most played first (EDHREC rank; unranked last), then name."""
+    return (card.edhrec_rank is None, card.edhrec_rank or 0, card.name)
+
+
+@dataclass(frozen=True)
+class Hit:
+    card: Card
+    evidence: dict[str, Evidence]      # the requested functions it has → why
+
+
+def search(fn_ids: Iterable[str], tagged: dict[str, dict[str, Evidence]],
+           cards: dict[str, Card], filters: Filters = Filters(), *,
+           match_all: bool = True, exclude: Iterable[str] = ()) -> list[Hit]:
+    """Cards tagged with every (``match_all``) or any of ``fn_ids``, filtered,
+    most played first. ``cards`` is keyed by oracle id; ``exclude`` = oracle ids."""
+    want = list(fn_ids)
+    skip = set(exclude)
+    out = []
+    for oid, tags in tagged.items():
+        have = {f: tags[f] for f in want if f in tags}
+        if not have or (match_all and len(have) < len(want)) or oid in skip:
+            continue
+        card = cards.get(oid)
+        if card and filters.allows(card):
+            out.append(Hit(card, have))
+    return sorted(out, key=lambda h: rank_key(h.card))
+
+
+# A function the card's own text earns counts fully; one it only inherits (a
+# group, or an ``implies`` target) counts half — so two cards that share a leaf
+# are more alike than two that share only its group.
+DIRECT_WEIGHT = 1.0
+INHERITED_WEIGHT = 0.5
+
+
+def function_weights(tags: dict[str, Evidence]) -> dict[str, float]:
+    return {f: INHERITED_WEIGHT if e.via else DIRECT_WEIGHT for f, e in tags.items()}
+
+
+@dataclass(frozen=True)
+class Similar:
+    card: Card
+    score: float                       # weighted Jaccard, 0–1
+    shared: tuple[str, ...]            # functions both cards' text earns directly
+    only_target: tuple[str, ...]       # the target's direct functions this card lacks
+
+
+def similar(target: Card, tagged: dict[str, dict[str, Evidence]], cards: dict[str, Card],
+            catalog: Catalog, filters: Filters = Filters(), *,
+            min_score: float = 0.0) -> list[Similar]:
+    """Cards whose functions overlap the target's, by weighted Jaccard
+    (``function_weights``), best first, then most played. Empty when the
+    target has no catalogued function."""
+    mine_t = tagged.get(target.oracle_id) or tag(target, catalog)
+    if not mine_t:
+        return []
+    wa = function_weights(mine_t)
+    direct_a = {f for f, e in mine_t.items() if not e.via}
+    out = []
+    for oid, tags in tagged.items():
+        if oid == target.oracle_id:
+            continue
+        card = cards.get(oid)
+        if not card or not filters.allows(card):
+            continue
+        wb = function_weights(tags)
+        common = wa.keys() & wb.keys()
+        if not common:
+            continue
+        inter = sum(min(wa[f], wb[f]) for f in common)
+        union = sum(max(wa.get(f, 0.0), wb.get(f, 0.0)) for f in wa.keys() | wb.keys())
+        score = inter / union
+        if score <= 0 or score < min_score:
+            continue
+        direct_b = {f for f, e in tags.items() if not e.via}
+        out.append(Similar(card, round(score, 3), tuple(sorted(direct_a & direct_b)),
+                           tuple(sorted(direct_a - direct_b))))
+    return sorted(out, key=lambda s: (-s.score, *rank_key(s.card)))
+
+
+def function_role(fn_id: str, catalog: Catalog) -> str:
+    """A function's role; a group takes its children's most common role."""
+    fn = catalog.functions[fn_id]
+    if fn.role != "group":
+        return fn.role
+    kids = collections.Counter(f.role for f in catalog.functions.values()
+                               if f.id.startswith(fn_id + ".") and f.role != "group")
+    return kids.most_common(1)[0][0] if kids else "group"
+
+
+def _edge_targets(ref: str, catalog: Catalog) -> list[str]:
+    """A ``pairs_with`` ref as function ids: an exact id stays one (a group's
+    tag already covers its members); a family id or ``x.*`` expands."""
+    return [ref] if ref in catalog.functions else catalog.resolve(ref)
+
+
+@dataclass(frozen=True)
+class Section:
+    function: str                      # the function these cards have
+    relation: str                      # same | payoff | enabler (relative to the commander)
+    because: tuple[str, ...]           # the commander's functions that lead here
+    hits: tuple[Hit, ...]
+
+
+@dataclass(frozen=True)
+class CommanderInterest:
+    commander: Card
+    functions: tuple[str, ...]         # the commander's own (direct) functions
+    filters: Filters
+    sections: tuple[Section, ...]
+    overlap: tuple[tuple[Card, tuple[str, ...]], ...]   # cards in ≥ 2 sections
+
+
+def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
+                       cards: dict[str, Card], catalog: Catalog, *,
+                       filters: Filters | None = None) -> CommanderInterest:
+    """Cards of interest for a commander, one section per function:
+
+    * **same** — the commander's own functions (more of what it does);
+    * **pairs** — every function linked by ``pairs_with`` to one of them, in
+      either direction (an edge to a group covers its members). The section's
+      ``relation`` is that function's role: ``payoff`` (pays off what the
+      commander does) or ``enabler`` (feeds the commander's payoff; outlets too).
+
+    ``filters`` defaults to the commander's colour identity + Commander-legal."""
+    own = tagged.get(commander.oracle_id) or tag(commander, catalog)
+    direct = sorted(f for f, e in own.items() if not e.via)
+    if filters is None:
+        filters = Filters(colors=frozenset(commander.color_identity), commander_legal=True)
+    because: dict[str, list[str]] = collections.defaultdict(list)
+    for f in direct:
+        because[f].append(f)
+    for f in direct:
+        reach = {f, *catalog.implied(f)}
+        for ref in catalog.functions[f].pairs_with:        # what f pairs with
+            for g in _edge_targets(ref, catalog):
+                because[g].append(f)
+        for other in catalog.functions.values():           # what pairs with f
+            if any(reach & set(_edge_targets(ref, catalog)) for ref in other.pairs_with):
+                because[other.id].append(f)
+    sections = []
+    seen: dict[str, list[str]] = collections.defaultdict(list)
+    order = sorted(because, key=lambda g: (g not in direct, g))
+    for g in order:
+        hits = tuple(search([g], tagged, cards, filters, exclude=[commander.oracle_id]))
+        rel = "same" if g in direct else (
+            "payoff" if function_role(g, catalog) == "payoff" else "enabler")
+        sections.append(Section(g, rel, tuple(dict.fromkeys(because[g])), hits))
+        for h in hits:
+            seen[h.card.oracle_id].append(g)
+    # one fact counts once: drop a function another of the card's sections
+    # implies (a group of its member, `forces.opponent` of `each_player`, …)
+    specific = {o: tuple(f for f in fs if not any(f in catalog.implied(g) for g in fs if g != f))
+                for o, fs in seen.items()}
+    overlap = sorted(((cards[o], fs) for o, fs in specific.items() if len(fs) > 1),
+                     key=lambda cf_: (-len(cf_[1]), *rank_key(cf_[0])))
+    return CommanderInterest(commander, tuple(direct), filters, tuple(sections), tuple(overlap))

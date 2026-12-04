@@ -74,6 +74,10 @@ earmark_app = typer.Typer(no_args_is_help=True,
                           help="Watchlist of sealed products across storefronts.")
 edhrec_app = typer.Typer(no_args_is_help=True,
                          help="EDHREC community signal: commander/card inclusion + rankings.")
+functions_app = typer.Typer(
+    no_args_is_help=True,
+    help="Card-function catalog: tag cards by what their text does, find cards by function, "
+         "similar cards, a commander's cards of interest (docs/card-functions.md).")
 collection_app = typer.Typer(no_args_is_help=True,
                              help="Import/export the collection (inventory) to/from external "
                                   "services via CSV, with a diff-review-and-approve step.")
@@ -94,6 +98,7 @@ earmark_card_app = typer.Typer(no_args_is_help=True,
                                help="Earmarked cards: singles you're interested in (to collect, or a deck idea).")
 earmark_app.add_typer(earmark_card_app, name="card")
 app.add_typer(edhrec_app, name="edhrec")
+app.add_typer(functions_app, name="functions")
 app.add_typer(collection_app, name="collection")
 
 
@@ -5931,6 +5936,34 @@ def _run_edhrec_report(report_args: list[str]) -> None:
     script = Path(__file__).resolve().parent.parent.parent / "scripts" / "edhrec_report.py"
     proc = subprocess.run(["uv", "run", "python", str(script), *report_args])
     raise typer.Exit(proc.returncode)
+
+
+# ---- mm functions: pure relays to scripts/function_*.py (argparse there is the
+# single source of truth for options, so --help and every flag pass straight through)
+_PASSTHROUGH = {"allow_extra_args": True, "ignore_unknown_options": True,
+                "help_option_names": []}
+
+
+def _run_function_script(name: str, args: list[str]) -> None:
+    import subprocess
+    script = Path(__file__).resolve().parents[2] / "scripts" / name
+    raise typer.Exit(subprocess.run(["uv", "run", "python", str(script), *args]).returncode)
+
+
+def _function_relay(sub: str, script: str, help_: str, *, prefix: tuple[str, ...] = ()) -> None:
+    @functions_app.command(sub, help=help_, context_settings=_PASSTHROUGH)
+    def _cmd(ctx: typer.Context) -> None:
+        _run_function_script(script, [*prefix, *ctx.args])
+
+
+_function_relay("list", "function_search.py", "List the catalog's functions and how many cards each tags.",
+                prefix=("--list",))
+_function_relay("tag", "function_tag.py", "What a card does: its functions with the matching text.")
+_function_relay("search", "function_search.py", "Find cards by function (all, or --any).")
+_function_relay("similar", "function_similar.py", "Cards that do the same things as a card.")
+_function_relay("commander", "function_commander.py", "Cards of interest for a commander, by function.")
+_function_relay("mine", "function_mine.py", "Mine the wording behind a function from the corpus.")
+_function_relay("coverage", "function_coverage.py", "Check a family's coverage, golden examples and Scryfall parity.")
 
 
 @edhrec_app.command("commander")
