@@ -435,6 +435,18 @@ must = ["Blood Cultist", "Madame Vastra", "Scythe of the Wretched", "Shelob, Chi
 must_not = ["Ogre Slumlord"]
 
 [[function]]
+id = "dies.trigger.delayed"
+label = "Pays off when a creature it marks dies"
+about = "A one-shot trigger on a creature the card targets or affects: 'When that creature dies this turn, …'. Sacrifice your own marked creature in response to cash it in (Desperate Measures, Rushed Rebirth); on an opponent's creature it's a removal follow-up (Searing Blood)."
+match = [{ scope = "clause", pattern = '^(?:When|Whenever) (?:that|those|the chosen|the exiled|target) [a-z]+(?: [a-z]+)? (?:dies|die|is put into)|^(?:When|Whenever) (?:it|they)(?:.s| is| are)? (?:dies|die|put into)\b' }]
+scryfall = ['o:/when(ever)? (that|those|the chosen|the exiled|target) [a-z]+( [a-z]+)? (dies|die|is put into)/', 'o:/when(ever)? (it|they)(.s| is| are)? (dies|die|put into)/']
+tagger = ["death-trigger", "death-trigger-opponent"]
+pairs_with = ["sacrifice.outlet"]
+[function.examples]
+must = ["Desperate Measures", "Rushed Rebirth", "Searing Blood", "Dr. Leonard \"Bones\" McCoy", "Saffi Eriksdotter", "Melira, the Living Cure", "Tatsumasa, the Dragon's Fang"]
+must_not = ["Kalitas, Bloodchief of Ghet", "Endling", "Ogre Slumlord"]
+
+[[function]]
 id = "dies.trigger.this_turn"
 label = "Cares what died this turn"
 about = "A condition, count or cost reduction based on creatures that died this turn (morbid and friends)."
@@ -1197,13 +1209,18 @@ match = [
   { scope = "keyword", pattern = '^(?:amass|afterlife|fabricate|living weapon|mobilize|job select|for mirrodin!|recruit|endure)$' },
   { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:recruit|afterlife \d|fabricate \d|amass|living weapon|mobilize)\b' },
   { scope = "sentence", pattern = '\bendures? (?:\d+|x)\b' },
+  # a symmetric effect that can give YOU the tokens, like 'each player creates' above:
+  # any player's trigger (Combat Calligrapher, Greener Pastures) or a condition you can meet (Gor Muldrak)
+  { scope = "sentence", pattern = '^(?:whenever|at the beginning of) (?:a player|each player)\b[^.]*\b(?:that (?:attacking )?player|the player)\b[^.]*\bcreates?\b[^.]*\bcreature\b(?: [\w-]+){0,4} tokens?\b' },
+  { scope = "sentence", pattern = '\beach player who\b[^.]*\bcreates?\b[^.]*\bcreature\b(?: [\w-]+){0,4} tokens?\b' },
+  { scope = "text", pattern = '(?m)^(?:whenever|at the beginning of) (?:a player|each player)\b[^\n]*\n(?:then )?that player creates\b[^\n]*\bcreature\b(?: [\w-]+){0,4} tokens?\b' },
 ]
 exclude = [{ scope = "sentence", pattern = '\b(?:damage to (?:a player|an opponent|target player|target opponent)|each opponent.s)\b[^.]*\bthat player (?:may |can )?creates\b', reason = "a gift: the opponent the trigger names gets the tokens (Varchild, Goblin Spymaster)" }]
 # Smelt // Herd // Saw (cmb2 playtest): Scryfall doesn't index its third face's text, so no o: term finds it
-scryfall = ['o:/create[^.]*creature[^.]*tokens?/', 'kw:amass', 'kw:afterlife', 'kw:fabricate', 'kw:"living weapon"', 'kw:mobilize', 'o:/job select/', 'kw:"for mirrodin!"', 'kw:recruit', 'kw:endure', 'o:/endures? ([0-9]+|x)/', 'o:/(have|has|gains?|with)[^.—]*(recruit|afterlife [0-9]|fabricate [0-9]|amass|living weapon|mobilize)/', 'o:/put[^.]*creature[^.]*tokens? onto the battlefield/', 'o:/creates[^.]*creature[^.]*tokens?/', 'oracleid:5db492f2-21c0-4eee-843a-509fa0d3a327']
+scryfall = ['o:/create[^.]*creature[^.]*tokens?/', 'kw:amass', 'kw:afterlife', 'kw:fabricate', 'kw:"living weapon"', 'kw:mobilize', 'o:/job select/', 'kw:"for mirrodin!"', 'kw:recruit', 'kw:endure', 'o:/endures? ([0-9]+|x)/', 'o:/(have|has|gains?|with)[^.—]*(recruit|afterlife [0-9]|fabricate [0-9]|amass|living weapon|mobilize)/', 'o:/put[^.]*creature[^.]*tokens? onto the battlefield/', 'o:/creates[^.]*creature[^.]*tokens?/', 'oracleid:5db492f2-21c0-4eee-843a-509fa0d3a327', 'o:/(whenever|at the beginning of) (a|each) player[^.]*(that|the|that attacking) player creates?[^.]*creature[^.]*tokens?/', 'o:/each player who[^.]*creates?[^.]*creature[^.]*tokens?/', 'o:/(whenever|at the beginning of) (a|each) player[^.]*\. (then )?that player creates[^.]*creature[^.]*tokens?/']
 pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double", "sacrifice.outlet", "sacrifice.trigger.you", "dies.trigger.yours"]
 [function.examples]
-must = ["Elspeth, Sun's Champion", "Rhonas's Last Stand", "Seasoned Pyromancer", "Sporemound", "Bitterblossom", "Seed the Land", "Krenko, Mob Boss"]
+must = ["Elspeth, Sun's Champion", "Rhonas's Last Stand", "Seasoned Pyromancer", "Sporemound", "Bitterblossom", "Seed the Land", "Krenko, Mob Boss", "Combat Calligrapher", "Greener Pastures", "Gor Muldrak, Amphinologist", "Dovescape"]
 must_not = ["Beast Within", "Replication Technique", "Doubling Season", "Akroan Horse", "Varchild, Betrayer of Kjeldor", "Goblin Spymaster"]
 
 [[function]]
