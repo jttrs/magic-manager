@@ -194,3 +194,30 @@ in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
   colour identity and Commander-legal (plus `--mv-max` / `--type`). A card in
   several sections is listed first, a group and its member counting once.
 
+## 7. Drift: new sets and errata
+
+A committed baseline, `reference/card-functions/baseline.json.gz`, records what
+the catalog saw in one corpus: the catalog's fingerprint, every card it tags
+or a family probe hits (name, a hash of the text the tagger reads, its own
+functions) and the wording shapes mined per family. `uv run mm functions drift`
+compares today's `oracle_cards` bulk file with it and lists:
+
+- **New cards** — tracked now, not in the baseline (a new set).
+- **Errata** — the text changed (including a card that is no longer tracked).
+- **Retagged** — same text, different functions: expected after a catalog edit,
+  otherwise a normalizer change.
+- **Gone from the corpus** — baseline cards no longer printed.
+- **New wording** — per family, shapes the baseline never saw. Only
+  *unexplained* never-seen shapes count; a new shape the catalog already
+  explains or ignores is fine.
+
+Exit codes: 0 no drift; 1 something to review; 2 bad invocation or no/old
+baseline; 3 the corpus couldn't be read. `--json` prints the full, untruncated
+lists; `--limit N` caps rows per section in the markdown.
+
+Workflow: run drift, review each item (`mm functions tag`, `mine --family F
+--status unexplained`), change the catalog (§4), run coverage (with
+`--scryfall`), then `uv run mm functions drift --update-baseline`. Never
+update the baseline just to make drift pass. The baseline changes whenever the
+catalog changes (the fingerprint is in it), so a catalog PR refreshes it in the
+same PR. Skills: `card-functions-drift` and `card-functions-author`.

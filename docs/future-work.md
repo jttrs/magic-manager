@@ -110,12 +110,7 @@ Small PRs, one per item.
   Rows are real tags, so nothing wrong is saved. Mark or hide placeholder rows while
   `needle !== text` or the query is placeholder data (`web/src/views/collection/CardTagPicker.tsx`).
 
-- **Card-function catalog, step 4** (`docs/card-functions.md`; steps 1–3 = engine, the
-  `sacrifice`, `dies`, `graveyard` and `land` families, mine/coverage scripts, and the
-  search/tag/similar/commander scripts + `mm functions` + skills). Step 4:
-  `scripts/function_drift.py` + a committed baseline
-  (`reference/card-functions/`) to flag new wording and errata when Scryfall's corpus changes, and
-  `card-functions-drift` / `card-functions-author` skills. Later: store tags in a catalog table and
+- **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
   Review leftover (step 2): `coverage()` counts a Tagger miss as explained when every probe hit on

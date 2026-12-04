@@ -292,7 +292,7 @@ def test_functions_cli_lists_subcommands():
     from magic_manager.cli import app
     res = CliRunner().invoke(app, ["functions", "--help"])
     assert res.exit_code == 0
-    for sub in ("list", "tag", "search", "similar", "commander", "mine", "coverage"):
+    for sub in ("list", "tag", "search", "similar", "commander", "mine", "coverage", "drift"):
         assert sub in res.output
 
 
