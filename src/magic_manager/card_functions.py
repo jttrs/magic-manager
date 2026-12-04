@@ -1194,3 +1194,180 @@ def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
     overlap = sorted(((cards[o], fs) for o, fs in specific.items() if len(fs) > 1),
                      key=lambda cf_: (-len(cf_[1]), *rank_key(cf_[0])))
     return CommanderInterest(commander, tuple(direct), filters, tuple(sections), tuple(overlap))
+
+
+# ---------------------------------------------------------------- drift: new cards, errata, new wording
+#
+# A committed baseline (``reference/card-functions/baseline.json.gz``) records
+# what the catalog saw in one corpus: every card it tags or a family probe
+# hits (name, a hash of its text, its own functions) and every wording shape
+# per family. ``drift`` compares today's corpus with it, so a new set or an
+# errata shows up as a short review list instead of silently changing results.
+
+BASELINE_VERSION = 2
+BASELINE_PATH = Path(__file__).resolve().parents[2] / "reference" / "card-functions" / "baseline.json.gz"
+
+
+def text_hash(card: Card) -> str:
+    """A short fingerprint of everything the tagger reads on a card."""
+    raw = "\x1f".join([card.type_line, *(f"{n}\x1e{t}" for n, t in card.faces),
+                       ",".join(card.keywords)])
+    return f"{zlib.crc32(raw.encode()):08x}"
+
+
+def catalog_fingerprint(catalog: Catalog) -> str:
+    """Changes whenever a function, a rule, a family probe or ignore changes."""
+    parts = []
+    for fam in sorted(catalog.families.values(), key=lambda f: f.id):
+        parts.append(f"F {fam.id} {fam.probe.pattern} "
+                     + " ".join(f"{r.scope}:{r.pattern.pattern}" for r in fam.ignore))
+    for fn in sorted(catalog.functions.values(), key=lambda f: f.id):
+        parts.append(f"f {fn.id} " + " ".join(
+            f"{r.scope}:{r.pattern.pattern}" for r in (*fn.match, *fn.exclude))
+            + " > " + ",".join(fn.implies))
+    return f"{zlib.crc32(chr(10).join(parts).encode()):08x}"
+
+
+def _probe_hit(card: Card, catalog: Catalog) -> bool:
+    # line by line: a probe may anchor on ^ (``^Landfall``)
+    lines = [ln for _, t in card.faces for ln in t.splitlines()]
+    return any(f.probe.search(ln) for f in catalog.families.values() for ln in lines)
+
+
+def _mined(t: Tagged, examples: int) -> dict[str, list[Shape]]:
+    return {fam: mine(t.cards, t.catalog, fam, examples=examples)
+            for fam in sorted(t.catalog.families)}
+
+
+def snapshot(t: Tagged, *, source: str = "",
+             mined: dict[str, list[Shape]] | None = None) -> dict:
+    """The baseline record of one tagged corpus (JSON-ready). ``mined`` reuses
+    a ``mine`` pass over every family (the slow part)."""
+    mined = mined if mined is not None else _mined(t, 0)
+    cards = {}
+    for c in t.cards:
+        tags = t.tags.get(c.oracle_id, {})
+        if tags or _probe_hit(c, t.catalog):
+            cards[c.oracle_id] = [c.name, text_hash(c),
+                                  sorted(f for f, e in tags.items() if not e.via)]
+    return {
+        "version": BASELINE_VERSION,
+        "source": source,
+        "catalog": catalog_fingerprint(t.catalog),
+        "cards": cards,
+        # only the wording nothing explains: a shape that becomes unexplained
+        # later (new card, catalog edit) is then new wording
+        "unexplained": {fam: sorted(s.shape for s in shapes if s.status.get("unexplained"))
+                        for fam, shapes in mined.items()},
+    }
+
+
+def write_baseline(snap: dict, path: Path = BASELINE_PATH) -> Path:
+    """Write a baseline reproducibly (sorted keys, fixed gzip time)."""
+    import gzip
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(snap, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if path.exists():
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                if fh.read() == data:
+                    return path     # same content: keep the bytes (another zlib may differ)
+        except (OSError, EOFError, zlib.error, UnicodeDecodeError):
+            pass
+    with open(path, "wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz:
+        gz.write(data.encode())
+    return path
+
+
+def read_baseline(path: Path = BASELINE_PATH) -> dict:
+    """The committed baseline. ``LookupError`` when there is none or it is
+    from another baseline version (write one with ``--update-baseline``)."""
+    import gzip
+    if not path.exists():
+        raise LookupError(f"no card-function baseline at {path} — write one with --update-baseline")
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            snap = json.load(fh)
+    except (OSError, EOFError, zlib.error, UnicodeDecodeError, ValueError) as e:
+        raise LookupError(f"baseline {path} is unreadable ({e}) — restore it from git "
+                          "or rewrite it with --update-baseline") from None
+    if not isinstance(snap, dict):
+        raise LookupError(f"baseline {path} is not a baseline snapshot — restore it from git "
+                          "or rewrite it with --update-baseline")
+    if snap.get("version") != BASELINE_VERSION:
+        raise LookupError(f"baseline {path} is version {snap.get('version')}, "
+                          f"this code reads {BASELINE_VERSION} — rewrite it with --update-baseline")
+    if not isinstance(snap.get("cards"), dict) or not isinstance(snap.get("unexplained"), dict):
+        raise LookupError(f"baseline {path} has no cards/unexplained sections — rewrite it "
+                          "with --update-baseline")
+    return snap
+
+
+@dataclass(frozen=True)
+class CardChange:
+    card: Card
+    before: tuple[str, ...]            # its own functions in the baseline
+    after: tuple[str, ...]             # … and now
+
+
+@dataclass
+class Drift:
+    source_before: str
+    source_after: str
+    catalog_changed: bool              # the catalog was edited since the baseline
+    new_cards: list[CardChange]        # tracked now, not in the baseline (before = ())
+    errata: list[CardChange]           # text changed
+    retagged: list[CardChange]         # same text, different functions (catalog or code change)
+    gone: list[str]                    # baseline cards no longer in the corpus (names)
+    new_shapes: dict[str, list[Shape]]  # family → unexplained shapes the baseline didn't have
+    snapshot: dict = field(default_factory=dict, repr=False)   # today's, ready to write
+
+    @property
+    def unreviewed(self) -> bool:
+        """Drift that came from the corpus, not from a catalog edit: new
+        cards, errata, gone cards, new wording (retagged rows are what a
+        catalog edit is expected to cause)."""
+        return bool(self.new_cards or self.errata or self.gone
+                    or any(self.new_shapes.values()))
+
+    @property
+    def needs_review(self) -> bool:
+        return bool(self.new_cards or self.errata or self.retagged or self.gone
+                    or any(self.new_shapes.values()))
+
+
+def drift(baseline: dict, t: Tagged, *, source: str = "", examples: int = 2) -> Drift:
+    """Compare a tagged corpus with a baseline (see ``snapshot``)."""
+    mined = _mined(t, examples)
+    now = snapshot(t, source=source, mined=mined)
+    before, after = baseline["cards"], now["cards"]
+    new, errata, retagged = [], [], []
+    for oid, (name, h, fns) in after.items():
+        card = t.by_oid[oid]
+        if oid not in before:
+            new.append(CardChange(card, (), tuple(fns)))
+            continue
+        _, h0, fns0 = before[oid]
+        change = CardChange(card, tuple(fns0), tuple(fns))
+        if h != h0:
+            errata.append(change)
+        elif fns != fns0:
+            retagged.append(change)
+    gone = sorted(before[o][0] for o in before.keys() - after.keys() if o not in t.by_oid)
+    # a tracked card that dropped out of tracking (no tag, no probe hit) but is
+    # still printed: its text or the catalog changed — report it as such
+    for oid in before.keys() - after.keys():
+        if oid in t.by_oid:
+            card = t.by_oid[oid]
+            change = CardChange(card, tuple(before[oid][2]), ())
+            (errata if text_hash(card) != before[oid][1] else retagged).append(change)
+    shapes = {}
+    for fam, mined_shapes in mined.items():
+        seen = set(baseline["unexplained"].get(fam, ()))
+        shapes[fam] = [s for s in mined_shapes
+                       if s.status.get("unexplained") and s.shape not in seen]
+    by_name = lambda c: c.card.name  # noqa: E731
+    return Drift(baseline.get("source", ""), source,
+                 baseline.get("catalog") != now["catalog"],
+                 sorted(new, key=by_name), sorted(errata, key=by_name),
+                 sorted(retagged, key=by_name), gone, shapes, now)

@@ -5964,6 +5964,7 @@ _function_relay("similar", "function_similar.py", "Cards that do the same things
 _function_relay("commander", "function_commander.py", "Cards of interest for a commander, by function.")
 _function_relay("mine", "function_mine.py", "Mine the wording behind a function from the corpus.")
 _function_relay("coverage", "function_coverage.py", "Check a family's coverage, golden examples and Scryfall parity.")
+_function_relay("drift", "function_drift.py", "Compare today's card data with the baseline: new cards, errata, new wording.")
 
 
 @edhrec_app.command("commander")
