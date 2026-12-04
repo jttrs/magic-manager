@@ -141,6 +141,11 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
+  More families, authored the same way (`card-functions-author`): the six so far cover about a
+  third of Commander cards; next by EDHREC weight are removal, card draw, ramp, counterspells and
+  protection.
+  Review leftover (step 5): no test checks that each `exclude` is reached by a golden example —
+  add a catalog test that drops each exclude in turn and requires some `must_not` to flip.
   Review leftover (step 2): `coverage()` counts a Tagger miss as explained when every probe hit on
   the card is a family `ignore` (`_ignored_only`), so a miss whose function wording never hits the
   probe stays hidden — list those cards separately in the report instead.

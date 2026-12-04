@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     res = cf.commander_interest(cmd, t.tags, t.by_oid, t.catalog, filters=filters)
     lines = [f"## Cards of interest for {cmd.name}", ""]
     if not res.functions:
-        lines.append(fc.NO_FUNCTION)
+        lines.append(fc.no_function(t.catalog))
         data = {"commander": fc.card_json(cmd), "functions": [],
                 "filters": fc.filters_json(filters), "overlap": [], "sections": []}
         fc.emit("commander", cmd.name, "\n".join(lines), data, a.json)

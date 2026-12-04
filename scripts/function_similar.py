@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     shown = sims if a.limit == 0 else sims[:a.limit]
     lines = [f"## Cards like {card.name}", ""]
     if not own:
-        lines.append(fc.NO_FUNCTION)
+        lines.append(fc.no_function(t.catalog))
     else:
         lines += ["Functions: " + ", ".join(f"`{f}`" for f in direct),
                   f"Filters: {fc.filters_words(filters)}",

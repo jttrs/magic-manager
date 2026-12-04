@@ -110,10 +110,25 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | play | `play_trigger` (*plays* a land — not landfall), `play.extra`, `play.from_graveyard`, `play.from_elsewhere` |
 | | put (enabler) | `from_hand`, `search` (+ `.fetch`; Lander tokens count), `from_graveyard`, `revealed` |
 | | to graveyard | `to_graveyard` |
+| tokens | create (enabler) | `creature` (+ amass, afterlife, fabricate, mobilize, recruit, endure, living weapon …), `noncreature` (Treasure, Clue, Food, Role … + investigate, incubate), `copy` (+ populate, embalm, encore, myriad, offspring …) |
+| | trigger (payoff) | `created` (a token enters / you create one), `leaves` |
+| | matters (payoff) | `anthem`, `count`, `affects` (targets, untaps, replaces or triggers on your tokens) |
+| | doubler | `double` (twice / plus one / copy each token) |
+| counters | place (enabler) | `self` (+ adapt, evolve, outlast, explore, connive, endure, undying …), `others` (+ bolster, backup, mentor, support, amass, incubate, Mutagen tokens …) |
+| | payoff | `trigger` (counters are put on), `matters` (with counters on it, for each counter) |
+| | outlet / other | `remove` (a cost), `move`, `double`, `proliferate` (+ "another counter of each kind") |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
-recursion. The commander report (§6) follows these edges.
+recursion, token makers → token payoffs and sacrifice outlets, counter
+placement → counter payoffs, doublers and proliferate. The commander report
+(§6) follows these edges.
+
+Tagger cross-check for tokens and counters: Tagger's tags span several of our
+leaves (`gains-pp-counters` = "this creature gets counters", including "each
+creature you control"), so their slugs sit on the group (`tokens.create`,
+`counters.place`) or on every function they span. `synergy-token` is not
+used: it mixes populate, Clue/Food payoffs and nontoken wipes.
 
 ## 4. Method: authoring or extending a function
 
@@ -162,6 +177,8 @@ recursion. The commander report (§6) follows these edges.
   supported; `or` inside `/…/` is literal text.
 - Prefer broad terms (`o:/opponents? sacrifices?/`): the local matchers are
   the precision side.
+- `kw:` takes a word or a quoted phrase (`kw:"living weapon"`), never a
+  regex: `kw:/…/` is silently ignored.
 
 ## 6. Use cases
 

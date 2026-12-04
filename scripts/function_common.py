@@ -20,7 +20,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from magic_manager import card_functions as cf  # noqa: E402
 from magic_manager import util  # noqa: E402
 
-NO_FUNCTION = "No catalogued function (families: sacrifice, dies, graveyard, land)."
+def no_function(catalog: cf.Catalog) -> str:
+    """The line printed when a card has no catalogued function, naming the
+    families the catalog covers (read from it, so it never goes stale)."""
+    return f"No catalogued function (families: {', '.join(catalog.families)})."
 
 
 def count(value: str) -> int:

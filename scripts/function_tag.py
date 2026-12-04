@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
              ""]
     ordered = sorted(tags.values(), key=lambda e: (bool(e.via), e.function))
     if not ordered:
-        lines.append(fc.NO_FUNCTION)
+        lines.append(fc.no_function(t.catalog))
     else:
         lines += ["| Function | Label | Role | How | Evidence |", "|---|---|---|---|---|"]
         for e in ordered:
