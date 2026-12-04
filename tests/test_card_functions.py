@@ -285,6 +285,9 @@ def test_coverage_lists_misses_explained_only_by_an_ignore(catalog, cards, named
     assert create.tagger_missed == []
     assert create.tagger_explained == 1
     assert create.tagger_ignored == ["Akroan Horse"]
+    report = _script("function_coverage").render(cov)
+    assert "explained only by a family ignore" in report
+    assert "(1): Akroan Horse" in report
 
 
 def test_coverage_is_clean_on_the_fixture(catalog, cards):
