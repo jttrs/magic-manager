@@ -4,6 +4,7 @@ over real ``oracle_cards`` rows (tests/fixtures/card_functions, rebuilt by
 ``scripts/function_fixture.py``)."""
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import json
 import re
@@ -64,6 +65,20 @@ def test_golden_examples(fid, catalog, named):
         assert fid in cf.tag(named[n.lower()], catalog), f"{fid} should tag {n}"
     for n in fn.must_not:
         assert fid not in cf.tag(named[n.lower()], catalog), f"{fid} should not tag {n}"
+
+
+@pytest.mark.parametrize("fid", [f.id for f in cf.load_catalog().functions.values() if f.exclude])
+def test_every_exclude_is_pinned_by_a_golden(fid, catalog, named):
+    """Each exclude has a ``must_not`` golden that it alone keeps out: drop the
+    exclude and that card gets tagged. So a regex edit that stops an exclude
+    working fails a test, and an exclude no real card reaches (dead) can't stay."""
+    fn = catalog.functions[fid]
+    for i, x in enumerate(fn.exclude):
+        without = dataclasses.replace(fn, exclude=fn.exclude[:i] + fn.exclude[i + 1:])
+        cat = dataclasses.replace(catalog, functions={**catalog.functions, fid: without})
+        assert any(fid in cf.tag(named[n.lower()], cat) for n in fn.must_not), (
+            f"{fid}: no must_not golden is kept out by exclude {i} ({x.reason!r}) — "
+            "add a card it excludes, or delete the exclude if no real card reaches it")
 
 
 def _base(**fn) -> dict:
@@ -258,6 +273,18 @@ def test_coverage_cross_checks_shared_slugs(catalog, cards, named):
     assert by_id["sacrifice.trigger.you"].tagger_missed == ["Diabolic Edict"]
     assert by_id["sacrifice.trigger.any_player"].tagger_missed == []
     assert not cov.clean
+
+
+def test_coverage_lists_misses_explained_only_by_an_ignore(catalog, cards, named):
+    # Akroan Horse's token sentence ("each opponent creates …") is a family
+    # ignore, so a Tagger miss on it is explained — but named, not hidden.
+    horse = named["akroan horse"]
+    cov = cf.coverage(cards, catalog, families=["tokens"], sample=0,
+                      tagger={"repeatable-creature-tokens": frozenset({horse.oracle_id})})
+    create = next(f for f in cov.functions if f.function.id == "tokens.create")
+    assert create.tagger_missed == []
+    assert create.tagger_explained == 1
+    assert create.tagger_ignored == ["Akroan Horse"]
 
 
 def test_coverage_is_clean_on_the_fixture(catalog, cards):

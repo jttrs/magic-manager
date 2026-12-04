@@ -76,7 +76,9 @@ def render(cov: cf.Coverage) -> str:
                              ("Golden `must_not` tagged", f.must_not_failed),
                              ("Golden examples not in the corpus", f.unknown_examples),
                              ("Tagger-tagged, missed, unexplained", f.tagger_missed),
-                             ("Tagger slugs not found (renamed or removed?)", f.tagger_unknown)):
+                             ("Tagger slugs not found (renamed or removed?)", f.tagger_unknown),
+                             ("Tagger-tagged, missed, explained only by a family ignore "
+                              "(check its wording isn't outside the probe)", f.tagger_ignored)):
             if names:
                 out += [f"**{label}** ({len(names)}): " + "; ".join(names), ""]
         if f.parity:

@@ -67,7 +67,7 @@ tagger_known_misses = { "Slobad, Actually Just Fine" = "rules modifier, not a tr
 pairs_with = ["sacrifice.outlet", "sacrifice.forces.each_player", "sacrifice.self"]
 [function.examples]
 must = ["Mortician Beetle", "Fleshtaker", "Mirkwood Bats", "Esoteric Duplicator", "Kingpin, Wilson Fisk", "Smothering Abomination", "Ashnod the Uncaring"]
-must_not = ["Ordeal of Thassa", "Daemogoth Woe-Eater", "Diabolic Edict"]
+must_not = ["Ordeal of Thassa", "Daemogoth Woe-Eater", "Diabolic Edict", "Ravenous Rotbelly"]
 
 [[function]]
 id = "sacrifice.trigger.self"
@@ -213,7 +213,7 @@ scryfall = ['o:/(^|[,—•:."] *|(then|and|instead|you) )sacrifice [a-z]/']
 pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player", "dies.trigger.yours", "dies.trigger.any"]
 [function.examples]
 must = ["Abhorrent Overlord", "Demonic Taskmaster", "Spined Fluke", "Stitcher's Apprentice", "Plunge into Darkness", "The Hunger Tide Rises", "The First Eruption"]
-must_not = ["Diabolic Edict", "Phyrexian Tower"]
+must_not = ["Diabolic Edict", "Phyrexian Tower", "Deadly Dispute"]
 
 # ---- forced sacrifice (edicts): make OTHER players sacrifice
 
@@ -363,7 +363,7 @@ tagger_known_misses = { "Mortician Beetle" = "a sacrifice trigger — sacrifice.
 pairs_with = ["sacrifice.outlet", "sacrifice.forces.each_player"]
 [function.examples]
 must = ["Aetherworks Marvel", "Grim Harvest", "Valkyrie's Call", "Waltz of Rage", "South Wind Avatar", "Remembrance", "Skyclave Shadowcat", "Scavenger's Talent", "Wicked Visitor", "Bridge from Below", "Crossway Troublemakers"]
-must_not = ["Kamber, the Plunderer", "Munitions Enthusiast"]
+must_not = ["Kamber, the Plunderer", "Munitions Enthusiast", "Endling"]
 
 [[function]]
 id = "dies.trigger.opponent"
@@ -404,7 +404,6 @@ match = [
   { scope = "keyword", pattern = "^(?:modular|undying|persist|soulshift|afterlife|haunt)$" },
   { scope = "sentence", pattern = "(?:^|:\\s*)(?:This [a-z]+|CARDNAME) (?:gains|has)\\b[^.]*\\b(?:undying|persist|modular|afterlife|soulshift)\\b|^(?:[A-Za-z]+ )?(?:Modular|Undying|Persist|Soulshift|Afterlife|Oildying)\\b(?: (?:\\d+|X))?$" },
 ]
-exclude = [{ scope = "clause", pattern = "\\bhaunts dies\\b", reason = "the haunted creature dying — dies.trigger.attached" }]
 scryfall = ['o:/when(ever)? ~[^.]*(dies|die)/', 'o:/enters or dies/', 'o:/(modular|undying|persist|soulshift|afterlife|oildying)/', 'kw:modular', 'kw:undying', 'kw:persist', 'kw:soulshift', 'kw:afterlife', 'kw:haunt', 'o:/when(ever)? this [a-z]+[^.]*(dies|die|is put into (a|your|its owner.s) graveyard)/', 'o:"when ~ dies"', 'o:"whenever ~ dies"', 'o:/when ~ (enters or )?(dies|is put into)/', 'o:/~ or another[^.]*dies/']
 tagger = ["death-trigger-self", "death-trigger", "death-trigger-opponent"]
 pairs_with = ["sacrifice.outlet", "graveyard.return.battlefield"]
@@ -590,7 +589,7 @@ tagger_known_misses = { "Kaervek, the Punisher" = "copies a graveyard card (exil
 pairs_with = ["graveyard.leave.yours", "graveyard.leave.enters_from", "dies.trigger.self"]
 [function.examples]
 must = ["Lim-Dûl the Necromancer", "Dredge the Mire", "Tariel, Reckoner of Souls", "The War in Heaven", "Colossal Grave-Reaver", "Avatar Destiny", "Victimize", "Shallow Grave", "Second Sunrise", "Moira, Urborg Haunt", "Living Death", "Living End", "Boneyard Parley", "Ghouls' Night Out", "Grim Return", "Danse Macabre", "Missy", "Aberrant Return", "Myojin of Grim Betrayal", "Ghost Vacuum", "Gyruda, Doom of Depths", "Call from the Grave", "Borg Queen, Perfection Manifest", "Rakshasa Debaser", "Bruna, Light of Alabaster", "Reanimate", "Animate Dead", "Squall, SeeD Mercenary", "Vat Emergence", "Splendid Reclamation", "Liliana's Talent", "Unforgiving One"]
-must_not = ["Bloodghast", "Raise Dead"]
+must_not = ["Bloodghast", "Raise Dead", "Not Dead After All", "Vincent Valentine // Galian Beast"]
 
 [[function]]
 id = "graveyard.return.battlefield.small"
@@ -604,7 +603,7 @@ tagger = ["reanimate"]
 pairs_with = ["graveyard.leave.yours", "graveyard.leave.enters_from", "dies.trigger.self", "sacrifice.self"]
 [function.examples]
 must = ["Squall, SeeD Mercenary", "Sun Titan", "Unforgiving One", "Patch Up", "Postmortem Lunge"]
-must_not = ["Reanimate", "Animate Dead"]
+must_not = ["Reanimate", "Animate Dead", "Dragon Shadow"]
 
 [[function]]
 id = "graveyard.return.hand"
@@ -631,7 +630,7 @@ tagger = ["regrowth", "regrowth-creature", "regrowth-any", "regrowth-permanent"]
 pairs_with = ["graveyard.leave.yours"]
 [function.examples]
 must = ["Shrouded Lore", "Gleancrawler", "Soulquake", "Revivify", "Storrev, Devkarin Lich", "Kami of the Honored Dead", "Tamiyo, the Moon Sage", "Infernal Caretaker", "Rise // Fall", "Raise Dead", "Road of Return", "Sanguine Indulgence", "Izzet Chronarch", "Dig Up the Body", "Revive the Fallen"]
-must_not = ["Reanimate", "Bloodghast"]
+must_not = ["Reanimate", "Bloodghast", "Jarad, Golgari Lich Lord", "Rancor"]
 
 [[function]]
 id = "graveyard.return.library"
@@ -650,7 +649,7 @@ scryfall = ['o:/from [^.]*graveyards?[^.]*on (the bottom|top) of (their owner.s|
 pairs_with = ["graveyard.leave.yours"]
 [function.examples]
 must = ["Jötun Grunt", "Endless Detour", "Serene Remembrance", "Mystic Sanctuary", "Not Forgotten", "Chrome Companion", "Hua Tuo, Honored Physician", "Barkform Harvester", "Dwell on the Past", "Footbottom Feast"]
-must_not = ["Reanimate"]
+must_not = ["Reanimate", "Gate Colossus"]
 
 # ---- the card itself comes back / acts from the graveyard
 
@@ -689,7 +688,6 @@ match = [
   { scope = "keyword", pattern = "^(?:flashback|escape|jump-start|retrace|aftermath|disturb|harmonize|mayhem|beam me up)$" },
   { scope = "sentence", pattern = "\\b(?:cast|play) (?:this [a-z]+|CARDNAME|it)\\b[^.]*\\bfrom (?:your|a) graveyard\\b" },
 ]
-exclude = [{ scope = "sentence", pattern = "\\bif (?:this spell|it|you) (?:was|were)?\\s*cast\\b[^.]*\\bfrom (?:your|a) graveyard,|\\bif you cast (?:it|this card) this way and\\b", reason = "a bonus or rider when cast from a graveyard — the casting permission is tagged by its keyword" }]
 scryfall = ['kw:"beam me up"', 'kw:flashback', 'kw:escape', 'kw:jump-start', 'kw:retrace', 'kw:aftermath', 'kw:disturb', 'kw:harmonize', 'kw:mayhem', 'o:/(cast|play) (this [a-z]+|~|it)[^.]*from (your|a) graveyard/']
 tagger = ["castable-from-graveyard", "reanimate-self", "regrowth-self", "reanimate", "reanimate-from-any", "reanimate-creature", "mass-reanimation"]
 pairs_with = ["graveyard.leave.yours", "graveyard.leave.cast_from"]
@@ -730,7 +728,6 @@ match = [
   { scope = "sentence", pattern = "\\bfrom among (?:the )?cards in (?:your|a) graveyard\\b" },
   { scope = "text", pattern = "\\bcards? in (?:your|a) graveyard\\b[^\\n]*\\n[^\\n]*\\byou may (?:cast|play) (?:that card|it|them)\\b|\\bmills?\\b[^\\n]*\\n[^\\n]*\\bcast [^\\n]*\\bfrom among (?:them|the milled cards)\\b" },
 ]
-exclude = [{ scope = "sentence", pattern = "^(?:This card|CARDNAME) (?:has|gains)\\b", reason = "grants it to itself — graveyard.self.cast" }]
 scryfall = ['o:/cards? in your graveyard[^.]*(gains?|has|have)/', 'o:/from among (the )?cards in (your|a) graveyard/', '(o:/cards? in (your|a) graveyard/ o:/you may (cast|play) (that card|it|them)/)', '(o:/mills?/ o:/from among (them|the milled cards)/)', 'o:/cast target[^.]*card in (your|a) graveyard/', 'o:/cards? in your graveyard (gain|has|have)/', 'o:/from the top of your graveyard/', 'o:/card in your graveyard gains/', 'o:/cast (up to [a-z]+ |any number of |target |a |an )[^.]*from (your|a|an opponent.s|their|any|that player.s|defending player.s|target player.s) graveyards?/', 'o:/you may (cast|play)[^.]*from (your|a|an opponent.s|their|any) graveyards?/', 'o:/(gains?|has|have)[^.]*(flashback|escape|jump-start|retrace)/']
 tagger = ["gives-castable-from-graveyard", "reanimate", "reanimate-from-any", "reanimate-creature", "mass-reanimation", "regrowth", "regrowth-creature", "regrowth-any", "regrowth-permanent", "hate-graveyard"]
 tagger_known_misses = { "Oskar, Rubbish Reclaimer" = "'cast it from your graveyard' about the discarded card — the pronoun can't be told from self-casting by text alone", "Shaman's Trance" = "also stops others casting from graveyards — graveyard.exile.hate" }
@@ -774,7 +771,7 @@ scryfall = ['o:/exiles?[^.]*from your graveyard/']
 pairs_with = ["graveyard.leave.yours"]
 [function.examples]
 must = ["Kishla Trawlers", "Containment Construct", "Tlincalli Hunter // Retrieve Prey", "Midnight Ritual"]
-must_not = ["Crypt Creeper"]
+must_not = ["Crypt Creeper", "Psychic Frog"]
 
 [[function]]
 id = "graveyard.exile.hate"
@@ -987,7 +984,7 @@ tagger = ["landfall", "landfall-other"]
 pairs_with = ["land.put"]
 [function.examples]
 must = ["Baru, Fist of Krosa", "Zo-Zu the Punisher", "Thelon's Chant"]
-must_not = ["Steppe Lynx", "Polluted Bonds"]
+must_not = ["Steppe Lynx", "Polluted Bonds", "Locus Cobra"]
 
 [[function]]
 id = "land.landfall.this_turn"
@@ -1201,11 +1198,7 @@ match = [
   { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:recruit|afterlife \d|fabricate \d|amass|living weapon|mobilize)\b' },
   { scope = "sentence", pattern = '\bendures? (?:\d+|x)\b' },
 ]
-exclude = [
-  { scope = "sentence", pattern = '\b(?:each opponent|target opponent|an opponent|opponents|each other player) (?:may |can )?creates?\b|\bthat player (?:may |can )?create\b', reason = "an opponent or another player creates the tokens" },
-  { scope = "sentence", pattern = '\b(?:damage to (?:a player|an opponent|target player|target opponent)|each opponent.s)\b[^.]*\bthat player (?:may |can )?creates\b', reason = "a gift: the opponent the trigger names gets the tokens (Varchild, Goblin Spymaster)" },
-  { scope = "sentence", pattern = '^(?:whenever|when)\b[^,.]*\bcreates?\b[^,.]*,(?![^.]*\bcreates?\b)', reason = "creating a token is the trigger, not the effect — a payoff, tagged tokens.trigger.created" },
-]
+exclude = [{ scope = "sentence", pattern = '\b(?:damage to (?:a player|an opponent|target player|target opponent)|each opponent.s)\b[^.]*\bthat player (?:may |can )?creates\b', reason = "a gift: the opponent the trigger names gets the tokens (Varchild, Goblin Spymaster)" }]
 # Smelt // Herd // Saw (cmb2 playtest): Scryfall doesn't index its third face's text, so no o: term finds it
 scryfall = ['o:/create[^.]*creature[^.]*tokens?/', 'kw:amass', 'kw:afterlife', 'kw:fabricate', 'kw:"living weapon"', 'kw:mobilize', 'o:/job select/', 'kw:"for mirrodin!"', 'kw:recruit', 'kw:endure', 'o:/endures? ([0-9]+|x)/', 'o:/(have|has|gains?|with)[^.—]*(recruit|afterlife [0-9]|fabricate [0-9]|amass|living weapon|mobilize)/', 'o:/put[^.]*creature[^.]*tokens? onto the battlefield/', 'o:/creates[^.]*creature[^.]*tokens?/', 'oracleid:5db492f2-21c0-4eee-843a-509fa0d3a327']
 pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double", "sacrifice.outlet", "sacrifice.trigger.you", "dies.trigger.yours"]
@@ -1225,11 +1218,7 @@ match = [
   { scope = "keyword", pattern = '^(?:investigate|incubate|empower jace)$' },
   { scope = "sentence", pattern = '\bempower jace\b' },
 ]
-exclude = [
-  { scope = "sentence", pattern = '\b(?:each opponent|target opponent|an opponent|opponents|each other player) (?:may |can )?creates?\b|\bthat player (?:may |can )?create\b', reason = "an opponent or another player creates the tokens" },
-  { scope = "sentence", pattern = '\b(?:damage to (?:a player|an opponent|target player|target opponent)|each opponent.s)\b[^.]*\bthat player (?:may |can )?creates\b', reason = "a gift: the opponent the trigger names gets the tokens (Varchild, Goblin Spymaster)" },
-  { scope = "sentence", pattern = '^(?:whenever|when)\b[^,.]*\bcreates?\b[^,.]*,(?![^.]*\bcreates?\b)', reason = "creating a token is the trigger, not the effect — a payoff, tagged tokens.trigger.created" },
-]
+exclude = [{ scope = "sentence", pattern = '^(?:whenever|when)\b[^,.]*\bcreates?\b[^,.]*,(?![^.]*\bcreates?\b)', reason = "creating a token is the trigger, not the effect — a payoff, tagged tokens.trigger.created" }]
 scryfall = ['o:/creates?[^.]*tokens?/', 'o:/put[^.]*tokens? onto the battlefield/', 'kw:investigate', 'kw:incubate', 'o:/empower jace/']
 pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double", "sacrifice.outlet", "sacrifice.trigger.you"]
 [function.examples]
@@ -1246,11 +1235,6 @@ match = [
   { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:embalm|eternalize|encore|myriad|squad|offspring)\b' },
   { scope = "sentence", pattern = '\bpopulate\b' },
   { scope = "keyword", pattern = '^(?:populate|embalm|eternalize|encore|myriad|squad|offspring)$' },
-]
-exclude = [
-  { scope = "sentence", pattern = '\b(?:each opponent|target opponent|an opponent|opponents|each other player) (?:may |can )?creates?\b|\bthat player (?:may |can )?create\b', reason = "an opponent or another player creates the tokens" },
-  { scope = "sentence", pattern = '\b(?:damage to (?:a player|an opponent|target player|target opponent)|each opponent.s)\b[^.]*\bthat player (?:may |can )?creates\b', reason = "a gift: the opponent the trigger names gets the tokens (Varchild, Goblin Spymaster)" },
-  { scope = "sentence", pattern = '^(?:whenever|when)\b[^,.]*\bcreates?\b[^,.]*,(?![^.]*\bcreates?\b)', reason = "creating a token is the trigger, not the effect — a payoff, tagged tokens.trigger.created" },
 ]
 scryfall = ['o:/creates?[^.]*tokens?[^.]*cop(y|ies) of/', 'o:/(have|has|gains?|with)[^.—]*(embalm|eternalize|encore|myriad|squad|offspring)/', 'o:populate', 'kw:populate', 'kw:embalm', 'kw:eternalize', 'kw:encore', 'kw:myriad', 'kw:squad', 'kw:offspring']
 pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double"]
@@ -1275,7 +1259,7 @@ scryfall = ['o:/tokens?[^,.]* enters?/', 'o:/you create[^,.]*tokens?/', 'o:/toke
 pairs_with = ["tokens.create"]
 [function.examples]
 must = ["Belladonna Took", "Kambal, Profiteering Mayor", "Mirkwood Bats", "Rosie Cotton of South Lane", "Caretaker's Talent"]
-must_not = ["Pest Rescuer"]
+must_not = ["Pest Rescuer", "Roxanne, Starfall Savant"]
 
 [[function]]
 id = "tokens.trigger.leaves"
@@ -1377,7 +1361,6 @@ match = [
   { scope = "keyword", pattern = '^(?:explore|connive|endure|adapt|evolve|outlast|monstrosity|megamorph|training|riot|renown|undying|devour|unleash|bloodthirst|ravenous|tribute|sunburst|dethrone|amplify|increment|graft|modular|fabricate)$' },
 ]
 exclude = [
-  { scope = "sentence", pattern = '\bwould be put\b|\bwould put\b', reason = "a counter doubler, tagged counters.double" },
   { scope = "sentence", pattern = '^(?![^.]*\b(?:this|CARDNAME)\b[^.]*\bon (?:it|him|her)\b)[^.]*\b(?:a|an|another|target|each|that|other|up to one) (?:[\w-]+ ){0,3}?(?:creature|permanent|artifact|Vehicle|token|land)s?\b[^.]*\bputs? (?!on\b)[^.]*\+1/\+1(?:, [a-z0-9 ,/+]{0,60}?)? counters?\b[^.]*\bon (?:it|him|her)\b', reason = "'it' is the other creature the sentence names — tagged counters.place.others" },
   { scope = "sentence", pattern = '\b(?:creatures|permanents|artifacts)\b[^.]*\b(?:have|gain)\b[^.—]*\b(?:dethrone|undying|devour \d|evolve|outlast|training|riot|renown|bloodthirst \d|connive|explore|sunburst)\b', reason = "a keyword granted to a group of creatures — tagged counters.place.others" },
 ]
@@ -1407,7 +1390,7 @@ scryfall = ['o:/puts?[^.]*\+1\/\+1[^.]*counters?[^.]*on /', 'o:/(enters?|escapes
 pairs_with = ["counters.trigger", "counters.matters", "counters.double", "counters.proliferate"]
 [function.examples]
 must = ["Cathars' Crusade", "Ozolith, the Shattered Spire", "Rishkar, Peema Renegade", "Archangel of Thune", "Rite of Passage", "Rhythm of the Wild"]
-must_not = ["Hardened Scales"]
+must_not = ["Hardened Scales", "Zabaz, the Glimmerwasp"]
 
 [[function]]
 id = "counters.trigger"
