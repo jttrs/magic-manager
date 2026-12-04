@@ -1165,3 +1165,342 @@ must_not = ["Steppe Lynx"]
 
 [tagger_known_misses."land.landfall.yours"]
 "Null Profusion" = "\"Whenever you play a card\" — a land is a card you play; too general to tag as a land trigger"
+
+# ===================================================================== tokens
+
+[[family]]
+id = "tokens"
+label = "Tokens"
+about = "Tokens: effects that create them (creatures, artifacts and other noncreature tokens, copies), payoffs that trigger on tokens entering or leaving, static effects that care how many you have, and doublers."
+probe = '\bcreates?\b[^.]*\btokens?\b|\bput\b[^.]*\btokens? onto the battlefield\b|\btokens?\b[^.]*\b(?:would be created|enters?|entered|dies|die|leaves?)\b|\btokens? you control\b|^(?:creature )?tokens (?:get|have|gain)\b|\b(?:for each|number of)\b[^.]*\btokens?\b|\bpopulate\b'
+ignore = [
+  { scope = "sentence", pattern = '\b(?:this|that|the|those|each such) tokens?\b(?![^.]*\b(?:create|tokens? you control)\b)', reason = "the token's own text, or a back-reference to a token the card already made" },
+  { scope = "sentence", pattern = '^(?!(?:whenever|when|at the beginning)\b)[^.]*\b(?:its (?:controller|owner)|that (?:permanent|creature).s controller|that player)\b(?: or that player)? creates\b|\b(?:target|each|an) opponents? creates?\b|\bopponents? (?:may )?create\b', reason = "tokens for another player: a removal drawback (Beast Within) or a gift to opponents" },
+  { scope = "sentence", pattern = '\b(?:another target player|each player other than|each player who|each friend|the player|that attacking player)\b[^.]*\bcreates?\b', reason = "tokens for a player picked by a condition or vote, usually not you" },
+  { scope = "sentence", pattern = '\bsacrifice any number of\b[^.]*\btokens\b', reason = "tokens as sacrifice fodder, not a token function (Lich-Knights' Conquest)" },
+  { scope = "sentence", pattern = '\bopponent would create\b', reason = "a hate effect on an opponent's tokens (Halving Season, Dockbreacher)" },
+  { scope = "sentence", pattern = '\bcreates\b', reason = "another player creates the tokens (a removal drawback, a gift, a symmetric effect, or a card that 'creates a token' as a search condition) — your own creation is matched by the create rules first" },
+]
+
+[[function]]
+id = "tokens.create"
+label = "Creates tokens"
+role = "group"
+about = "Enablers: effects and keywords that create tokens for you."
+tagger = ["repeatable-creature-tokens", "repeatable-noncreature-tokens", "repeatable-artifact-tokens", "copy-token"]
+
+[[function]]
+id = "tokens.create.creature"
+label = "Creates creature tokens"
+role = "enabler"
+about = "Creates creature tokens for you (incl. amass, afterlife, fabricate, living weapon, mobilize, For Mirrodin!-style keywords)."
+match = [
+  { scope = "sentence", pattern = '(?:\bcreate\b|\byou create\b|\b(?:each|target) player creates\b|^(?:whenever|when|at the beginning)\b[^.]*\b(?:its (?:controller|owner)|that (?:player|creature.s controller|permanent.s controller|land.s controller)) creates\b)(?:(?!\bcopy\b|\bcopies\b)[^.])*\bcreature\b(?: [\w-]+){0,4} tokens?\b' },
+  { scope = "sentence", pattern = '\bput\b(?:(?!\bcopy\b|\bcopies\b)[^.])*\bcreature\b(?: [\w-]+){0,4} tokens? onto the battlefield\b' },
+  { scope = "keyword", pattern = '^(?:amass|afterlife|fabricate|living weapon|mobilize|job select|for mirrodin!|recruit|endure)$' },
+  { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:recruit|afterlife \d|fabricate \d|amass|living weapon|mobilize)\b' },
+  { scope = "sentence", pattern = '\bendures? (?:\d+|x)\b' },
+]
+exclude = [{ scope = "sentence", pattern = '\b(?:each opponent|target opponent|an opponent|opponents|each other player|that player) (?:may |can )?create\b', reason = "an opponent or another player creates the tokens" }]
+# Smelt // Herd // Saw (cmb2 playtest): Scryfall doesn't index its third face's text, so no o: term finds it
+scryfall = ['o:/create[^.]*creature[^.]*tokens?/', 'kw:amass', 'kw:afterlife', 'kw:fabricate', 'kw:"living weapon"', 'kw:mobilize', 'o:/job select/', 'kw:"for mirrodin!"', 'kw:recruit', 'kw:endure', 'o:/endures? ([0-9]+|x)/', 'o:/(have|has|gains?|with)[^.—]*(recruit|afterlife [0-9]|fabricate [0-9]|amass|living weapon|mobilize)/', 'o:/put[^.]*creature[^.]*tokens? onto the battlefield/', 'o:/creates[^.]*creature[^.]*tokens?/', 'oracleid:5db492f2-21c0-4eee-843a-509fa0d3a327']
+pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double", "sacrifice.outlet", "sacrifice.trigger.you", "dies.trigger.yours"]
+[function.examples]
+must = ["Elspeth, Sun's Champion", "Rhonas's Last Stand", "Seasoned Pyromancer", "Sporemound", "Bitterblossom", "Seed the Land", "Krenko, Mob Boss"]
+must_not = ["Beast Within", "Replication Technique", "Doubling Season", "Akroan Horse"]
+
+[[function]]
+id = "tokens.create.noncreature"
+label = "Creates noncreature tokens"
+role = "enabler"
+about = "Creates noncreature tokens for you: Treasure, Clue, Food, Blood, Map, Powerstone, Role and other artifact or enchantment tokens (incl. investigate, incubate)."
+match = [
+  { scope = "sentence", pattern = '(?:\bcreate\b|\byou create\b|\b(?:each|target) player creates\b|^(?:whenever|when|at the beginning)\b[^.]*\b(?:its (?:controller|owner)|that (?:player|creature.s controller|permanent.s controller|land.s controller)) creates\b)(?:(?!\bcreature\b|\bcopy\b|\bcopies\b)[^.])*\btokens?\b(?![^.]*\b(?:copy|copies) of\b)' },
+  { scope = "sentence", pattern = '\bput\b(?:(?!\bcreature\b|\bcopy\b|\bcopies\b)[^.])*\btokens? onto the battlefield\b' },
+  { scope = "keyword", pattern = '^(?:investigate|incubate|empower jace)$' },
+  { scope = "sentence", pattern = '\bempower jace\b' },
+]
+exclude = [{ scope = "sentence", pattern = '\b(?:each opponent|target opponent|an opponent|opponents|each other player|that player) (?:may |can )?create\b', reason = "an opponent or another player creates the tokens" }]
+scryfall = ['o:/creates?[^.]*tokens?/', 'o:/put[^.]*tokens? onto the battlefield/', 'kw:investigate', 'kw:incubate', 'o:/empower jace/']
+pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double", "sacrifice.outlet", "sacrifice.trigger.you"]
+[function.examples]
+must = ["Bejeweled Warg", "Topography Tracker", "Gix's Caress", "Tireless Tracker", "Smothering Tithe"]
+must_not = ["Beast Within", "Elspeth, Sun's Champion"]
+
+[[function]]
+id = "tokens.create.copy"
+label = "Creates token copies"
+role = "enabler"
+about = "Creates a token that's a copy of a permanent or card (incl. populate, embalm, eternalize, encore, myriad, squad, offspring)."
+match = [
+  { scope = "sentence", pattern = '(?:\bcreate\b|\byou create\b|\b(?:each|target) player creates\b|^(?:whenever|when|at the beginning)\b[^.]*\b(?:its (?:controller|owner)|that (?:player|creature.s controller|permanent.s controller|land.s controller)) creates\b)[^.]*\btokens?\b[^.]*\b(?:copy|copies) of\b' },
+  { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:embalm|eternalize|encore|myriad|squad|offspring)\b' },
+  { scope = "sentence", pattern = '\bpopulate\b' },
+  { scope = "keyword", pattern = '^(?:populate|embalm|eternalize|encore|myriad|squad|offspring)$' },
+]
+exclude = [{ scope = "sentence", pattern = '\b(?:each opponent|target opponent|an opponent|opponents|each other player|that player) (?:may |can )?create\b', reason = "an opponent or another player creates the tokens" }]
+scryfall = ['o:/creates?[^.]*tokens?[^.]*cop(y|ies) of/', 'o:/(have|has|gains?|with)[^.—]*(embalm|eternalize|encore|myriad|squad|offspring)/', 'o:populate', 'kw:populate', 'kw:embalm', 'kw:eternalize', 'kw:encore', 'kw:myriad', 'kw:squad', 'kw:offspring']
+pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double"]
+[function.examples]
+must = ["Replication Technique", "Saheeli's Artistry", "Season of Weaving", "Coursers' Accord", "Esoteric Duplicator"]
+must_not = ["Rhonas's Last Stand"]
+
+[[function]]
+id = "tokens.trigger"
+label = "Triggers on tokens"
+role = "group"
+about = "Payoffs: triggered abilities on tokens being created, entering or leaving."
+tagger = ["tokenfall"]
+
+[[function]]
+id = "tokens.trigger.created"
+label = "Triggers when tokens enter"
+about = "Whenever you create a token, or a token (of a type) enters under your control."
+match = [{ scope = "clause", pattern = '\btokens?\b[^,]*\benters?\b|\byou create\b[^,]*\btokens?\b|\btokens? (?:are|is) created\b' }]
+exclude = [{ scope = "clause", pattern = '\bthis token\b', reason = "the token's own enters trigger" }]
+scryfall = ['o:/tokens?[^,.]* enters?/', 'o:/you create[^,.]*tokens?/', 'o:/tokens? (are|is) created/']
+pairs_with = ["tokens.create"]
+[function.examples]
+must = ["Belladonna Took", "Kambal, Profiteering Mayor", "Mirkwood Bats", "Rosie Cotton of South Lane", "Caretaker's Talent"]
+must_not = ["Pest Rescuer"]
+
+[[function]]
+id = "tokens.trigger.leaves"
+label = "Triggers when tokens leave"
+about = "Whenever a token you control (or any token) dies or leaves the battlefield."
+match = [{ scope = "clause", pattern = '\btokens?\b[^,]*\b(?:dies|die|leaves|leave|(?:is|are) put into a graveyard)\b' }]
+exclude = [{ scope = "clause", pattern = '\b(?:this|that) tokens?\b', reason = "the token's own leaves trigger, or a delayed trigger on a token the card made" }]
+scryfall = ['o:/tokens?[^,.]*(dies|die|leaves|leave|put into a graveyard)/']
+pairs_with = ["tokens.create", "sacrifice.outlet"]
+[function.examples]
+must = ["Nadier's Nightblade", "Zurgo Stormrender", "Twilight Drover", "Grismold, the Dreadsower"]
+must_not = ["Pest Rescuer", "Ugin, the Ineffable"]
+
+[[function]]
+id = "tokens.matters"
+label = "Cares about your tokens"
+role = "group"
+about = "Static payoffs: anthems for tokens, counts or conditions on how many tokens you control, and other effects on your tokens."
+
+[[function]]
+id = "tokens.matters.anthem"
+label = "Pumps your tokens"
+about = "Tokens (or creature tokens) you control get +N/+N or gain abilities."
+match = [{ scope = "sentence", pattern = '\btokens? you control (?:get|have|gain)\b|\beach (?:creature )?token you control (?:gets|has|gains)\b|^(?:creature )?tokens (?:get|have|gain)\b' }]
+scryfall = ['o:/tokens? you control (get|have|gain)/', 'o:/each (creature )?token you control (gets|has|gains)/', 'o:/tokens (get|have|gain)/']
+pairs_with = ["tokens.create"]
+[function.examples]
+must = ["Pollen-Shield Hare // Hare Raising", "Leyline of the Meek", "Intangible Virtue"]
+must_not = ["Bitterblossom"]
+
+[[function]]
+id = "tokens.matters.count"
+label = "Counts your tokens"
+about = "Scales with, or checks, the number of tokens you control."
+match = [{ scope = "sentence", pattern = '\bfor each (?:(?:other|untapped|tapped|creature|artifact|[A-Z][a-z]+) )*tokens?\b|(?<!create a )\bnumber of (?:(?:other|untapped|tapped|creature|artifact|[A-Z][a-z]+) )*tokens?\b(?! equal)|\bcontrol (?:[a-z]+|\d+) or more (?:[a-z]+ )?tokens\b' }]
+exclude = [{ scope = "sentence", pattern = '\bfor each of (?:those|the|them|these)\b|\btokens? created this way\b|\bnumber of tokens? (?:it|you) (?:would )?create\b', reason = "a back-reference to the tokens the card itself makes" }]
+scryfall = ['o:/(for each|number of) [a-z ]*tokens?/', 'o:/control [a-z0-9]+ or more [a-z ]*tokens/']
+pairs_with = ["tokens.create"]
+[function.examples]
+must = ["Second Harvest", "Magnus the Red", "Poppet Stitcher // Poppet Factory"]
+must_not = ["Liberated Livestock", "Bitterblossom", "Adeline, Resplendent Cathar", "Ancient Copper Dragon"]
+
+[[function]]
+id = "tokens.double"
+label = "Token doubler"
+about = "Replacement effects that create more tokens than an effect would (twice that many, that many plus one, an additional one)."
+match = [
+  { scope = "sentence", pattern = '\btokens? would be created\b[^.]*\b(?:twice that many|three times that many|that many plus|those tokens plus|additional)\b|\bwould create (?:one or more )?tokens?\b[^.]*\b(?:twice that many|three times that many|that many plus|those tokens plus|additional)\b' },
+  { scope = "sentence", pattern = '\bfor each\b[^.]*\btokens?\b[^.]*\bcreates?\b[^.]*\bcop(?:y|ies)\b|\bcreates?\b[^.]*\bcop(?:y|ies) of (?:target |each |that |a |another )?(?:[a-z]+ )?token\b' },
+]
+scryfall = ['o:/tokens? would be created[^.]*(twice that many|three times that many|that many plus|those tokens plus|additional)/', 'o:/would create (one or more )?tokens?[^.]*(twice that many|that many plus|those tokens plus|additional)/', 'o:/for each[^.]*tokens?[^.]*creates?[^.]*cop(y|ies)/', 'o:/creates?[^.]*cop(y|ies) of (target |each |that |a |another )?([a-z]+ )?token/']
+tagger = ["token-doubler", "tokenfall"]
+pairs_with = ["tokens.create"]
+[function.examples]
+must = ["Doubling Season", "Parallel Lives", "Anointed Procession", "Mondrak, Glory Dominus", "Rhys the Redeemed", "Second Harvest", "Ghired, Mirror of the Wilds"]
+must_not = ["Holo-Engineer"]
+
+[[function]]
+id = "tokens.matters.affects"
+label = "Works on your tokens"
+about = "Other effects on tokens you control: targets them, untaps or transforms them, triggers on them attacking or dealing damage, replaces how they are created."
+match = [{ scope = "sentence", pattern = '\btokens? you control\b|\btokens?\b[^.]*\bwould be created under (?:your|an opponent.s) control\b' }]
+scryfall = ['o:/tokens? you control/', 'o:/tokens?[^.]*would be created under (your|an opponent.s) control/']
+pairs_with = ["tokens.create"]
+[function.examples]
+must = ["Divine Visitation", "Brudiclad, Telchor Engineer", "Kaya, Geist Hunter", "Curiosity Crafter"]
+must_not = ["Bitterblossom"]
+
+# ===================================================================== counters
+
+[[family]]
+id = "counters"
+label = "+1/+1 counters"
+about = "+1/+1 counters: effects and keywords that put them on your creatures, payoffs that trigger on them, static effects that care about them, removing or moving them, doublers, and proliferate."
+probe = '\+1/\+1 counters?|\+1/\+1, [a-z0-9 ,/+]{0,60}? counters?\b|\bdouble the number of\b[^.]*\bcounters?\b|\bexplores?\b|\bconnives?\b|\bamass(?:es)?\b|\bincubate\b|\b(?:Mutagen|Young Hero Role) tokens?\b|\banother counter of (?:that|each) kind\b|\bproliferat|\bwould put (?:one or more )?counters\b|\bcounters would be put\b'
+ignore = [
+  { scope = "sentence", pattern = '\bthis way\b', reason = "a back-reference to counters the card already put or moved" },
+  { scope = "sentence", pattern = '\bremove\b[^.]*\+1/\+1 counters?\b', reason = "removes its own counters as a drawback, upkeep cost or damage prevention — not an outlet (costs are matched by counters.remove first)" },
+  { scope = "sentence", pattern = "\\bcan't have \\+1/\\+1 counters\\b|\\bcounters? give\\b|\\bbecomes? an? \\+1/\\+1 counter\\b|\\beach friend\\b|\\bare also \\+1/\\+1 counters\\b|\\bproliferatelink\\b", reason = "a hate effect, or an Un-card rule" },
+]
+
+[[function]]
+id = "counters.place"
+label = "Puts +1/+1 counters"
+role = "group"
+about = "Enablers: put +1/+1 counters on creatures you control, or have them enter with counters."
+tagger = ["gains-pp-counters", "gives-pp-counters", "pp-counters-matter"]
+
+[[function]]
+id = "counters.place.self"
+label = "Grows itself with +1/+1 counters"
+role = "enabler"
+about = "Puts +1/+1 counters on itself or makes it enter with them (incl. adapt, evolve, outlast, monstrosity, training, riot, renown, undying, devour, unleash, …)."
+match = [
+  { scope = "sentence", pattern = '\bputs? (?!on\b)[^.]*\+1/\+1(?:, [a-z0-9 ,/+]{0,60}?)? counters?\b[^.]*\bon (?:this|CARDNAME|it|him|her)\b' },
+  { scope = "sentence", pattern = '\b(?:explores?|connives?)\b' },
+  { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:dethrone|undying|devour \d|evolve|outlast|training|riot|renown|bloodthirst \d|connive|explore|sunburst)\b' },
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:each|other|another|creatures|permanents|that (?:creature|card|permanent)|the token|tokens?|cards?|of them|you control)\b[^.]*\b(?:enters?|escapes)\b)[^.]*\b(?:enters|escapes)\b[^.]*\bwith\b[^.]*\+1/\+1(?:, [a-z0-9 ,/+]{0,60}?)? counters?\b|\breturn (?:CARDNAME|this [a-z]+|it)\b[^.]*\bwith\b[^.]*\+1/\+1 counters?\b' },
+  { scope = "keyword", pattern = '^(?:explore|connive|endure|adapt|evolve|outlast|monstrosity|megamorph|training|riot|renown|undying|devour|unleash|bloodthirst|ravenous|tribute|sunburst|dethrone|amplify|increment|graft|modular|fabricate)$' },
+]
+exclude = [{ scope = "sentence", pattern = '\bwould be put\b|\bwould put\b', reason = "a counter doubler, tagged counters.double" }]
+scryfall = ['o:/puts?[^.]*\+1\/\+1[^.]*counters?[^.]*on (this|~|it|him|her)/', 'o:/(enters|escapes)[^.]*with[^.]*\+1\/\+1[^.]*counter/', 'o:/return[^.]*with[^.]*\+1\/\+1[^.]*counter/', 'kw:explore', 'kw:connive', 'o:/(explores?|connives?)/', 'o:/(have|has|gains?|with)[^.—]*(dethrone|undying|devour [0-9]|evolve|outlast|training|riot|renown|bloodthirst [0-9]|connive|explore|sunburst)/', 'kw:endure', 'kw:adapt', 'kw:evolve', 'kw:outlast', 'kw:monstrosity', 'kw:megamorph', 'kw:training', 'kw:riot', 'kw:renown', 'kw:undying', 'kw:devour', 'kw:unleash', 'kw:bloodthirst', 'kw:ravenous', 'kw:tribute', 'kw:sunburst', 'kw:dethrone', 'kw:amplify', 'kw:increment', 'kw:graft', 'kw:modular', 'kw:fabricate']
+pairs_with = ["counters.trigger", "counters.matters", "counters.double", "counters.proliferate"]
+[function.examples]
+must = ["Walking Ballista", "Managorger Hydra", "Hangarback Walker"]
+must_not = ["Hardened Scales", "Cathars' Crusade"]
+
+[[function]]
+id = "counters.place.others"
+label = "Puts +1/+1 counters on other creatures"
+role = "enabler"
+about = "Puts +1/+1 counters on other or target creatures, or has other creatures enter with them (incl. bolster, backup, mentor, support, reinforce, scavenge, amass, earthbend, awaken)."
+match = [
+  { scope = "sentence", pattern = '\bputs? (?!on\b)[^.]*\+1/\+1(?:, [a-z0-9 ,/+]{0,60}?)? counters?\b[^.]*\bon (?!(?:this|CARDNAME|it|him|her)\b)' },
+  { scope = "sentence", pattern = '\b(?:have|has|gains?|with)\b[^.—]*\b(?:scavenge|bolster \d|support \d|mentor|backup \d|assimilate)\b|\bassimilates?\b|\bamass(?:es)?\b|\bincubate\b' },
+  { scope = "sentence", pattern = '\b(?:create|created)\b[^.]*\b(?:Mutagen|Young Hero Role) tokens?\b' },
+  { scope = "sentence", pattern = '\b(?:each|other|another|creatures|permanents|that (?:creature|card|permanent)|the token|tokens?|cards?|of them|you control)\b[^.]*\b(?:enters?|escapes)\b[^.]*\bwith\b[^.]*\+1/\+1(?:, [a-z0-9 ,/+]{0,60}?)? counters?\b|^(?![^.]*\breturn (?:CARDNAME|this [a-z]+|it)\b)[^.]*\bbattlefield\b[^.]*\bwith\b[^.]*\+1/\+1 counters?\b' },
+  { scope = "sentence", pattern = '\bdistribute\b[^.]*\+1/\+1 counters?\b' },
+  { scope = "keyword", pattern = '^(?:bolster|backup|mentor|support|reinforce|scavenge|amass|earthbend|awaken|assimilate|incubate)$' },
+]
+exclude = [{ scope = "sentence", pattern = '\bwould be put\b|\bwould put\b', reason = "a counter doubler, tagged counters.double" }]
+scryfall = ['o:/puts?[^.]*\+1\/\+1[^.]*counters?[^.]*on /', 'o:/(enters?|escapes|battlefield)[^.]*with[^.]*\+1\/\+1[^.]*counter/', 'o:/distribute[^.]*\+1\/\+1 counter/', 'kw:assimilate', 'o:/(have|has|gains?|with)[^.—]*(scavenge|bolster [0-9]|support [0-9]|mentor|backup [0-9]|assimilate)/', 'o:assimilate', 'o:/amass(es)?/', 'kw:incubate', 'o:incubate', 'o:/created?[^.]*(mutagen|young hero role) tokens?/', 'kw:bolster', 'kw:backup', 'kw:mentor', 'kw:support', 'kw:reinforce', 'kw:scavenge', 'kw:amass', 'kw:earthbend', 'kw:awaken']
+pairs_with = ["counters.trigger", "counters.matters", "counters.double", "counters.proliferate"]
+[function.examples]
+must = ["Cathars' Crusade", "Ozolith, the Shattered Spire", "Rishkar, Peema Renegade", "Archangel of Thune"]
+must_not = ["Hardened Scales"]
+
+[[function]]
+id = "counters.trigger"
+label = "Triggers on +1/+1 counters"
+about = "Whenever one or more +1/+1 counters are put on a creature (yours or any)."
+match = [{ scope = "clause", pattern = '\+1/\+1 counters? (?:is|are) put on\b|\byou put (?:one or more )?\+1/\+1 counters?\b' }]
+scryfall = ['o:/\+1\/\+1 counters? (is|are) put on/', 'o:/you put (one or more )?\+1\/\+1 counters?/']
+tagger = ["pp-counters-matter"]
+pairs_with = ["counters.place", "counters.proliferate"]
+[function.examples]
+must = ["Herd Baloth", "Simic Ascendancy", "Fathom Mage", "Enduring Scalelord", "Chekov and McCoy"]
+must_not = ["Walking Ballista"]
+
+[[function]]
+id = "counters.matters"
+label = "Cares about +1/+1 counters"
+about = "Static payoffs and conditions on creatures with +1/+1 counters, or scaling with how many there are."
+match = [{ scope = "sentence", pattern = '\b(?:with|without|has|have|had|has no|have no) (?:(?:exactly|at least) [a-z]+ |(?:a|an|one or more|[a-z]+ or more|no) )?\+1/\+1 counters? on (?:it|them|him|her)\b|\b(?:for each|number of|amount of)\b[^.]*\+1/\+1 counters?\b|\byou.ve put (?:one or more|[a-z]+ or more|a) \+1/\+1 counters?\b|\beach \+1/\+1 counter on\b' }]
+exclude = [{ scope = "sentence", pattern = '\b(?:enters?|escapes|battlefield)\b[^.]*\bwith\b', reason = "a creature entering with counters — placement, tagged counters.place" }]
+scryfall = ['o:/(with|without|has|have|had)[a-z ]* \+1\/\+1 counters? on (it|them|him|her)/', 'o:/(for each|number of|amount of)[^.]*\+1\/\+1 counter/', 'o:/put (one or more|[a-z]+ or more|a) \+1\/\+1 counters?/', 'o:/each \+1\/\+1 counter on/']
+tagger = ["pp-counters-matter", "repeatable-proliferate"]
+pairs_with = ["counters.place", "counters.proliferate"]
+[function.examples]
+must = ["Abzan Falconer", "Herald of Secret Streams", "Wave Goodbye", "Kid Loki"]
+must_not = ["Cathars' Crusade"]
+
+[[function]]
+id = "counters.remove"
+label = "Removes +1/+1 counters as a cost"
+role = "outlet"
+about = "An activated ability or cost that removes +1/+1 counters from your creatures — spends what the enablers placed."
+match = [{ scope = "sentence", pattern = '^[^:"]*\bremove [^:".]*\+1/\+1 counters?\b[^:"]*:' }]
+scryfall = ['o:/remove [^:.]*\+1\/\+1 counters?[^:]*:/']
+tagger = ["pp-counters-matter"]
+pairs_with = ["counters.place", "counters.proliferate"]
+[function.examples]
+must = ["Pentavus"]
+must_not = ["Cathars' Crusade"]
+
+[[function]]
+id = "counters.move"
+label = "Moves +1/+1 counters"
+about = "Moves +1/+1 counters from one permanent to another."
+match = [{ scope = "sentence", pattern = '\bmove [^.]*\+1/\+1 counters?\b|\bput (?:its|their|those|the|all) \+1/\+1 counters onto\b' }]
+scryfall = ['o:/move [^.]*\+1\/\+1 counters?/', 'o:/put (its|their|those|the|all) \+1\/\+1 counters onto/']
+tagger = ["pp-counters-matter"]
+pairs_with = ["counters.place"]
+[function.examples]
+must = ["Forgotten Ancient", "Bioshift", "Scrounging Bandar"]
+must_not = ["Cathars' Crusade"]
+
+[[function]]
+id = "counters.double"
+label = "Counter doubler"
+about = "Replacement effects that put more +1/+1 counters (or counters of any kind) than an effect would, and effects that double the counters already there."
+match = [
+  { scope = "sentence", pattern = '\b(?:\+1/\+1 counters|counters) would be put\b|\bwould put (?:one or more )?(?:\+1/\+1 )?counters\b' },
+  { scope = "sentence", pattern = '\bdouble the number of\b[^.]*\bcounters?\b|\bfor each \+1/\+1 counter on\b[^.]*\bput (?:another|an additional)\b' },
+]
+scryfall = ['o:/counters would be put/', 'o:/would put (one or more )?(\+1\/\+1 )?counters/', 'o:/double the number of[^.]*counters?/', 'o:/for each \+1\/\+1 counter on[^.]*put (another|an additional)/']
+tagger = ["counter-doubler", "pp-counters-matter", "repeatable-proliferate"]
+pairs_with = ["counters.place"]
+[function.examples]
+must = ["Hardened Scales", "Doubling Season", "Corpsejack Menace", "Branching Evolution"]
+must_not = ["Walking Ballista"]
+
+[[function]]
+id = "counters.proliferate"
+label = "Proliferate"
+role = "enabler"
+about = "Proliferate: add one of each kind of counter already on your permanents."
+match = [{ scope = "sentence", pattern = '\bproliferate\b|\banother counter of (?:that|each) kind\b' }, { scope = "keyword", pattern = '^proliferate$' }]
+scryfall = ['o:proliferate', 'kw:proliferate', 'o:/another counter of (that|each) kind/']
+tagger = ["repeatable-proliferate"]
+pairs_with = ["counters.place", "counters.matters"]
+[function.examples]
+must = ["Atraxa, Praetors' Voice", "Contagion Engine", "Thrummingbird", "Powerful Broker"]
+must_not = ["Hardened Scales"]
+
+# ---- tokens: Tagger misses reviewed 2026-12 (one-off wording)
+[tagger_known_misses."tokens.create"]
+"The Tale of Jimothy" = "\"Create Jimothy, a legendary 2/1 green Raccoon\" — a named token without the word 'token'"
+"Salinae, the Ocean Mother" = "copies a spell (the copy becomes a token) — no token-creating wording"
+"The Urza Finder" = "casts a copy of a random card — no token-creating wording"
+"Draconic Visitor" = "replaces artifact tokens with Dragons — tagged tokens.matters.affects"
+"Stridehangar Automaton" = "adds a Thopter to artifact tokens you'd create — tagged tokens.double"
+"Parallel Evolution" = "every player copies their creature tokens — tagged tokens.double"
+"Euru, Acorn Scrounger" = "sacrifices a token as a cost and conjures a card — creates no token itself"
+
+# ---- counters: Tagger misses reviewed 2026-12 (reminder-text only, or other counter kinds)
+[tagger_known_misses."counters.place"]
+"April O'Neil, Human Element" = "the Mutagen token comes from 'Whenever a player casts …, you create' — tokens only"
+"Mutagen Man, Living Ooze" = "makes Mutagen tokens cheaper to use; creates none itself"
+"Ral and the Implicit Maze" = "the +1/+1 counter is in the Spellgorger Weird token's reminder text only"
+"Kellan, Daring Traveler // Journey On" = "explore is in the Map tokens' reminder text only"
+"Tanazir Quandrix" = "doubles the counters already there — tagged counters.double"
+"Solidarity of Heroes" = "doubles the counters already there — tagged counters.double"
+"Unicycling Automaton" = "Un-card 'Hand Backup' keyword — the counter is in reminder text only"
+"Vuzzle Spaceship" = "Un-card 'Spaceship 6' keyword — the counters are in reminder text only"
+"Loopy Lobster" = "Un-card 'Four-faced' stages — evolve as a stage label"
+"Sawtooth Avenger" = "Un-card 'Megasunburst' — the counters are in reminder text only; its removal cost is tagged counters.remove"
+"Crystalline Giant" = "puts a random kind of counter on itself; +1/+1 is one of ten choices"
+"Arcbound Mamba" = "Poison Modular (Un-style keyword) — the counters are in reminder text only"
+"Kevin, Questing Dragon" = "Un-card: 'devour 2' in a list of joke keywords"
+"Ambiguity" = "Un-card nonsense text about counters"
+
+[tagger_known_misses."counters.matters"]
+"Ambiguity" = "Un-card nonsense text about counters"
+"Clockspinning" = "adds or removes a time counter — not +1/+1"
+"Jhoira's Timebug" = "adds or removes a time counter — not +1/+1"
+
+[tagger_known_misses."counters.double"]
+"Aether Refinery" = "doubles energy counters, not +1/+1"
+"Lt. Cmdr. Geordi La Forge" = "doubles other kinds of counters"
+"Sovereign Okinec Ahau" = "adds counters equal to power above base — tagged counters.place.others"
