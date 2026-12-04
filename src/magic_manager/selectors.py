@@ -13,6 +13,7 @@ Grammar (BNF):
         | 'wishlist' [':' CATEGORY]   — every wishlist entry, optionally one category
         | 'deck:' SLUG                — every card in a named deck
         | 'set:' CODE ['+related']    — every printing in a set/family from cards table
+        | 'ids:' ID[,ID…]             — those exact printings (scryfall_ids) from the cards table
         | 'cards:' SCRYFALL_QUERY     — Scryfall API query, intersected with cards table
         | 'scryfall:' SCRYFALL_QUERY  — live Scryfall API query (qty=1 nonfoil placeholders)
 
@@ -43,7 +44,7 @@ from . import config as _config, db, scryfall, sets as sets_mod, util
 
 # ---------- AST ----------
 
-VALID_TERMS = ("inventory", "free", "wishlist", "deck", "assigned", "set", "cards", "scryfall")
+VALID_TERMS = ("inventory", "free", "wishlist", "deck", "assigned", "set", "ids", "cards", "scryfall")
 VALID_MODIFIERS = (
     "missing", "owned", "available", "assigned",
     "qty", "finish", "rarity", "cn", "value",
@@ -582,6 +583,11 @@ def _parse_term(tok: str) -> Term:
         if not rest or not re.fullmatch(r"[a-zA-Z0-9]+", rest):
             raise SelectorParseError(f"set: code must be alphanumeric, got {rest!r}")
         return Term(kind="set", arg=rest.lower(), include_related=include_related)
+    if low.startswith("ids:"):
+        ids = [i.strip().lower() for i in tok.split(":", 1)[1].split(",") if i.strip()]
+        if not ids:
+            raise SelectorParseError("ids: term needs at least one scryfall_id after the colon")
+        return Term(kind="ids", arg=",".join(ids))
     if low.startswith("cards:"):
         q = tok.split(":", 1)[1].strip()
         if not q:
@@ -807,6 +813,8 @@ def _materialize_term(term: Term) -> list[MaterializedRow]:
         return _materialize_assigned(term.arg)
     if term.kind == "set":
         return _materialize_set(term.arg, term.include_related)
+    if term.kind == "ids":
+        return _materialize_ids(term.arg.split(","))
     if term.kind == "cards":
         return _materialize_cards_query(term.arg)
     if term.kind == "scryfall":
@@ -820,6 +828,24 @@ _CARD_COLS = (
     "c.frame_effects, c.full_art, c.promo_types, c.border_color, c.scryfall_uri, "
     "c.colors, c.color_identity, c.is_promo, c.is_token, c.finishes, c.security_stamp"
 )
+
+
+def _materialize_ids(ids: list[str]) -> list[MaterializedRow]:
+    """Exactly these printings from the local cards table (qty 1, every finish).
+    Offline; ids absent from ``cards`` are simply not returned."""
+    out: list[MaterializedRow] = []
+    with db.connect() as conn:
+        for chunk in util.chunks(ids, 500):
+            marks = ",".join("?" for _ in chunk)
+            cards = conn.execute(
+                f"SELECT {_CARD_COLS}, c.finishes AS c_finishes FROM cards c "
+                f"WHERE c.scryfall_id IN ({marks})", chunk).fetchall()
+            for c in cards:
+                for fin in json.loads(c["c_finishes"] or "[]") or ["nonfoil"]:
+                    if fin in VALID_FINISHES:
+                        out.append(MaterializedRow(scryfall_id=c["scryfall_id"], quantity=1,
+                                                   finish=fin, card=_card_dict(c)))
+    return out
 
 
 def _materialize_inventory() -> list[MaterializedRow]:

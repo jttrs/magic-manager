@@ -576,6 +576,111 @@ scrapers_app = typer.Typer(no_args_is_help=True,
                            help="Scraper health: is each site's scrape still reading right? (docs/scraper-health.md)")
 app.add_typer(scrapers_app, name="scrapers")
 
+prices_app = typer.Typer(no_args_is_help=True,
+                         help="Card price history: load the TCGplayer daily archive, capture, status, prune.")
+app.add_typer(prices_app, name="prices")
+
+
+def _prices_result(res, as_json: bool) -> None:
+    """Print a BackfillResult; exit 1 when any day failed."""
+    if as_json:
+        typer.echo(json.dumps(res.as_dict()))
+    else:
+        typer.echo(f"days loaded {res.days_loaded}, skipped {res.days_skipped}, "
+                   f"missing {res.days_missing}, failed {res.days_failed}; {res.rows} rows")
+        for day, detail in res.failures:
+            typer.echo(f"  failed {day}: {detail}", err=True)
+    if res.days_failed:
+        raise typer.Exit(1)
+
+
+@prices_app.command("backfill")
+def prices_backfill(
+    from_: str = typer.Option(None, "--from", help="First day, YYYY-MM-DD (default: first archive day)."),
+    to: str = typer.Option(None, "--to", help="Last day, YYYY-MM-DD (default: today, UTC)."),
+    families: str = typer.Option(None, "--families", help="Comma-separated family roots (default: the ones you own)."),
+    force: bool = typer.Option(False, "--force", help="Reload days already loaded / recorded missing."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+):
+    """Load the TCGplayer daily price archive into card price history (resumable)."""
+    from . import price_history
+    try:
+        res = price_history.backfill(
+            start=from_, end=to, force=force,
+            families=[f.strip() for f in families.split(",") if f.strip()] if families else None,
+            progress=lambda m: typer.echo(m, err=True))
+    except ValueError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2)
+    _prices_result(res, as_json)
+
+
+@prices_app.command("capture")
+def prices_capture(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")):
+    """Top card price history up to today (from the newest loaded archive day)."""
+    from . import price_history
+    _prices_result(price_history.capture(progress=lambda m: typer.echo(m, err=True)), as_json)
+
+
+@prices_app.command("status")
+def prices_status(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")):
+    """What card price history holds: days, rows, printings, archive files, gaps."""
+    from . import price_history
+    st = price_history.status()
+    if as_json:
+        typer.echo(json.dumps(st))
+        return
+    typer.echo(f"days: {st['days_loaded']} loaded, {st['days_missing']} missing, {st['days_failed']} failed "
+               f"({st['first_day'] or '-'} .. {st['last_day'] or '-'})")
+    typer.echo(f"rows: {st['rows']['tcgplayer']} tcgplayer, {st['rows']['scryfall']} scryfall; "
+               f"{st['printings']} printings")
+    typer.echo(f"archive: {st['archive_files']} files, {st['archive_bytes']} bytes")
+    typer.echo(f"gaps: {len(st['gaps'])} wanted days not loaded")
+
+
+@prices_app.command("trend")
+def prices_trend(
+    selector: str = typer.Argument(None, help="Selector DSL string (e.g. 'set:fin+related rarity=mythic')."),
+    card: str = typer.Option(None, "--card", help="One card by name (all its local printings) instead of a SELECTOR."),
+    owned: bool = typer.Option(False, "--owned", help="Weight by copies you own (default: every printing once)."),
+    since: str = typer.Option("90d", "--since", help="Window start: <n>d|w|m|y, YYYY-MM-DD, or all."),
+    until: str = typer.Option(None, "--until", help="Window end, YYYY-MM-DD (default: newest loaded day)."),
+    by: str = typer.Option(None, "--by", help="Break down by rarity|set|finish|treatment."),
+    top: int = typer.Option(10, "--top", help="Biggest risers/fallers to list."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+):
+    """How a basket of printings (or one card) moved in price over a window (local history)."""
+    from . import price_trends
+    if bool(selector) == bool(card):
+        typer.echo("error: give exactly one of SELECTOR or --card", err=True)
+        raise typer.Exit(2)
+    try:
+        sel = price_trends.card_selector(card) if card else selector
+        res = price_trends.trend(sel, owned=owned, since=since, until=until, by=by, top=top)
+    except sel_mod.SelectorInputError as e:
+        typer.echo(e.message, err=True)
+        raise typer.Exit(e.exit_code)
+    except (ValueError, LookupError) as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2)
+    if card:
+        res.title = card
+    if as_json:
+        typer.echo(json.dumps(price_trends.as_dict(res)))
+        return
+    typer.echo(price_trends.render_markdown(res))
+    for n in res.notes:
+        typer.echo(n, err=True)
+
+
+@prices_app.command("prune")
+def prices_prune(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")):
+    """Apply the retention rule (daily recent, weekly older) to card price history."""
+    from . import price_history
+    n = price_history.prune()
+    typer.echo(json.dumps({"deleted": n}) if as_json else f"deleted {n} rows")
+
+
 ingest_app = typer.Typer(no_args_is_help=True,
                          help="Ingest events (the provenance ledger): revert one import.")
 app.add_typer(ingest_app, name="ingest")
@@ -949,6 +1054,29 @@ def set_backfill_illustrations(
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2)
     typer.echo(f"filled illustration_id on {n} card rows")
+
+
+@set_app.command("backfill-tcgplayer-ids")
+def set_backfill_tcgplayer_ids(
+    refresh: bool = typer.Option(False, "--refresh", help="Re-check Scryfall's bulk listing first."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+):
+    """Fill missing cards.tcgplayer_id / tcgplayer_etched_id from Scryfall's default_cards bulk file.
+
+    Needed once after the V38 upgrade so the price-history archive can be joined to
+    printings. Streams the cached bulk file; only fills NULLs."""
+    from . import sets as sets_mod
+    from .scryfall import ScryfallError
+    try:
+        n = sets_mod.backfill_tcgplayer_ids(
+            refresh=refresh, progress=lambda m: typer.echo(m, err=True))
+    except ScryfallError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2)
+    if as_json:
+        typer.echo(json.dumps({"filled": n}))
+    else:
+        typer.echo(f"filled tcgplayer ids on {n} card rows")
 
 
 @set_app.command("is-synced")

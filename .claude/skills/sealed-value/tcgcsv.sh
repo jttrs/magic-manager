@@ -94,6 +94,32 @@ case "$cmd" in
     [ -z "$path" ] && { echo "usage: tcgcsv.sh raw '/tcgplayer/1/1293/prices'" >&2; exit 1; }
     call_api "$path"
     ;;
+  archive)
+    # Daily TCGplayer price archive (immutable; tcgcsv asks that each is
+    # downloaded at most once, so it lands in a DURABLE dir, never re-fetched).
+    # Prints the local path. Exit 5 = no archive for that day (404).
+    day="${1:-}"; dest="${2:-}"
+    if ! printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || [ -z "$dest" ]; then
+      echo "usage: tcgcsv.sh archive <YYYY-MM-DD> <dest_dir>" >&2; exit 1
+    fi
+    mkdir -p "$dest"
+    out="$dest/prices-${day}.ppmd.7z"
+    if [ -s "$out" ]; then echo "$out"; exit 0; fi
+    rl_reserve $GAP_MS
+    part="$out.part.$$"
+    trap 'rm -f "$part"' EXIT
+    http_code=$(curl -sS -L -H "User-Agent: $UA" -o "$part" -w '%{http_code}' \
+      "https://tcgcsv.com/archive/tcgplayer/prices-${day}.ppmd.7z") || {
+        echo "tcgcsv.sh: curl failed for archive $day" >&2; exit 4; }
+    if [ "$http_code" = "404" ]; then
+      echo "tcgcsv.sh: no archive for $day" >&2; exit 5
+    fi
+    if [ "$http_code" -ge 400 ]; then
+      echo "tcgcsv.sh: HTTP $http_code for archive $day" >&2; exit 6
+    fi
+    mv "$part" "$out"
+    echo "$out"
+    ;;
   *)
     cat >&2 <<EOF
 tcgcsv.sh: unknown subcommand '$cmd'
@@ -101,6 +127,7 @@ Subcommands:
   prices   <groupId> [categoryId=1]   all products' prices in a TCGplayer group
   products <groupId> [categoryId=1]   product metadata (names) in a group
   raw      '/tcgplayer/1/1293/prices' arbitrary path
+  archive  <YYYY-MM-DD> <dest_dir>    daily price archive (.ppmd.7z, durable)
 EOF
     exit 1
     ;;

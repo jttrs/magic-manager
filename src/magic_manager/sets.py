@@ -212,6 +212,16 @@ def paper_families() -> list[dict]:
     return out
 
 
+def family_root(code: str, *, by_code: dict | None = None) -> str | None:
+    """Lowercase root code of ``code``'s family (Scryfall parent chain walked to
+    the top), or None for a code Scryfall doesn't list. Pass ``by_code``
+    (``{code: set}``) when calling in a loop."""
+    if by_code is None:
+        by_code = {s["code"].lower(): s for s in scryfall.all_sets()}
+    start = by_code.get((code or "").lower())
+    return _walk_to_parent(by_code, start)["code"].lower() if start else None
+
+
 def owned_family_roots(*, conn=None) -> set[str]:
     """Lowercase root codes (Scryfall parent chain walked to the top) of every
     set you own a copy from — cheap: one query + the cached set list."""
@@ -220,7 +230,7 @@ def owned_family_roots(*, conn=None) -> set[str]:
         codes = [r[0].lower() for r in c.execute(
             "SELECT DISTINCT c.set_code FROM cards c JOIN inventory i ON i.scryfall_id = c.scryfall_id "
             "WHERE i.quantity > 0 AND c.set_code IS NOT NULL")]
-    return {_walk_to_parent(by_code, by_code[code])["code"].lower() for code in codes if code in by_code}
+    return {r for code in codes if (r := family_root(code, by_code=by_code))}
 
 
 def _walk_to_parent(by_code: dict, start: dict) -> dict:
@@ -310,6 +320,11 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
     batches = [codes[i:i + _MAX_CODES_PER_QUERY]
                for i in range(0, len(codes), _MAX_CODES_PER_QUERY)]
     n = 0
+    try:  # price history: only owned families are recorded; never breaks a sync
+        from . import price_history
+        history_roots = owned_family_roots()
+    except Exception:  # noqa: BLE001
+        price_history, history_roots = None, set()
     for bi, batch in enumerate(batches, start=1):
         query = "(" + " or ".join(f"e:{c}" for c in batch) + ") lang:en"
         try:
@@ -318,9 +333,17 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
             # db.connect() re-runs _ensure_schema each time, but that's idempotent
             # CREATE-IF-NOT-EXISTS work — negligible vs. the network fetch.)
             with db.connect() as conn:
+                fetched: list[dict] = []
                 for card in scryfall.search(query, unique="prints"):
                     db.upsert_card(conn, card, priced_at=priced_at)
+                    fetched.append(card)
                     n += 1
+                if price_history is not None and history_roots:
+                    try:
+                        price_history.record_sync_prices(
+                            conn, fetched, day=priced_at[:10], roots=history_roots)
+                    except Exception:  # noqa: BLE001 — history is a bonus, never a sync failure
+                        pass
                 if (partial := _partial_codes(conn)) & set(batch):
                     _save_partial_codes(conn, partial - set(batch))  # pulled whole now
         except Exception as e:
@@ -1860,6 +1883,48 @@ def backfill_released_at(*, conn=None) -> int:
 
     with db.transaction(conn) as c:
         return _do(c)
+
+
+def unfilled_tcgplayer_count(*, conn=None) -> int:
+    """Cards with neither TCGplayer id yet (the skip guard for the backfill)."""
+    with db.transaction(conn) as c:
+        return c.execute(
+            "SELECT COUNT(*) FROM cards WHERE tcgplayer_id IS NULL AND tcgplayer_etched_id IS NULL"
+        ).fetchone()[0]
+
+
+def backfill_tcgplayer_ids(*, refresh: bool = False, progress=None) -> int:
+    """Fill NULL ``cards.tcgplayer_id`` / ``tcgplayer_etched_id`` from Scryfall's
+    ``default_cards`` bulk file (streamed). Only NULL columns are touched;
+    returns rows changed."""
+    say = progress or (lambda _m: None)
+    say("Resolving Scryfall default_cards bulk file…")
+    path = scryfall.bulk_file("default_cards", refresh=refresh)
+    sql = ("UPDATE cards SET tcgplayer_id = COALESCE(tcgplayer_id, ?), "
+           "tcgplayer_etched_id = COALESCE(tcgplayer_etched_id, ?) "
+           "WHERE scryfall_id = ? AND (tcgplayer_id IS NULL OR tcgplayer_etched_id IS NULL)")
+    updated = seen = 0
+    batch: list[tuple] = []
+    with db.connect() as conn:
+        def flush() -> None:
+            nonlocal updated
+            before = conn.total_changes
+            conn.executemany(sql, batch)
+            updated += conn.total_changes - before
+            batch.clear()
+
+        say(f"Streaming {path.name}…")
+        for card in scryfall.iter_bulk(path):
+            seen += 1
+            tid, eid = card.get("tcgplayer_id"), card.get("tcgplayer_etched_id")
+            if (tid or eid) and card.get("id"):
+                batch.append((tid, eid, card["id"]))
+            if len(batch) >= 2000:
+                flush()
+        flush()
+        conn.commit()
+    say(f"Scanned {seen} cards; filled {updated} rows.")
+    return updated
 
 
 def _rollup_deck_prices(

@@ -1,0 +1,258 @@
+"""Card price history: tcgcsv archive reader, universe mapping, resumable
+backfill, retention, and the sets.sync going-forward hook. Fully offline: the
+archive is a tiny .7z built here and ``tcgcsv.archive_day`` is monkeypatched."""
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import py7zr
+import pytest
+
+from magic_manager import db, price_history as ph, scryfall, sets, tcgcsv
+
+SETS = [{"code": "tst", "name": "Test", "set_type": "expansion"},
+        {"code": "ttk", "name": "Test Tokens", "set_type": "token", "parent_set_code": "tst"},
+        {"code": "oth", "name": "Other", "set_type": "expansion"}]
+
+
+@pytest.fixture
+def env(tmp_db, tmp_path, monkeypatch, make_card, seed_cards):
+    monkeypatch.setenv("MM_PRICE_ARCHIVE", str(tmp_path / "arch"))
+    monkeypatch.setattr(scryfall, "all_sets", lambda: list(SETS))
+    seed_cards([
+        make_card(id="n1", collector_number="1", tcgplayer_id=100, finishes=["nonfoil", "foil"]),
+        make_card(id="n2", collector_number="2", tcgplayer_id=100, finishes=["nonfoil"]),  # shares productId
+        make_card(id="e1", collector_number="3", tcgplayer_id=300, tcgplayer_etched_id=301,
+                  finishes=["nonfoil", "etched"]),
+        make_card(id="k1", set="ttk", collector_number="1", tcgplayer_id=400, finishes=["nonfoil"]),
+        make_card(id="o1", set="oth", collector_number="1", tcgplayer_id=500, finishes=["nonfoil"]),
+    ])
+    with db.connect() as conn:
+        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('n1', 'nonfoil', 1)")
+    return tmp_path
+
+
+def _make_archive(dest, day, rows, *, cat2=True):
+    dest.mkdir(parents=True, exist_ok=True)
+    path = dest / f"prices-{day}.ppmd.7z"
+    work = dest / f"w-{day}"
+    (work / day / "1" / "10").mkdir(parents=True)
+    (work / day / "1" / "10" / "prices").write_text(json.dumps({"success": True, "results": rows}))
+    if cat2:
+        (work / day / "2" / "20").mkdir(parents=True)
+        (work / day / "2" / "20" / "prices").write_text(json.dumps(
+            {"results": [{"productId": 100, "subTypeName": "Normal", "marketPrice": 99.0}]}))
+    with py7zr.SevenZipFile(path, "w") as z:
+        z.writeall(work / day, arcname=day)
+    return path
+
+
+def _row(pid, sub, market=None, mid=None):
+    return {"productId": pid, "subTypeName": sub, "marketPrice": market, "midPrice": mid}
+
+
+@pytest.fixture
+def archives(env, monkeypatch):
+    """Fake archive_day: days in `have` exist; others raise NoArchive; `boom` fails."""
+    state = {"have": {}, "boom": set(), "calls": []}
+
+    def fake(day, dest):
+        state["calls"].append(day)
+        if day in state["boom"]:
+            raise tcgcsv.TcgcsvError("curl failed")
+        if day not in state["have"]:
+            raise tcgcsv.NoArchive(day)
+        return _make_archive(dest, day, state["have"][day])
+    monkeypatch.setattr(tcgcsv, "archive_day", fake)
+    return state
+
+
+ROWS = [_row(100, "Normal", 1.5), _row(100, "Foil", None, 3.0), _row(301, "Foil", 7.0),
+        _row(300, "Normal", 0.5), _row(400, "Normal", 0.25), _row(500, "Normal", 9.0),
+        _row(100, "Foil", 0)]
+
+
+def _hist(day=None):
+    with db.connect() as conn:
+        q = ("SELECT s.scryfall_id, s.finish, s.source, h.day, h.cents FROM card_price_history h "
+             "JOIN price_series s USING (series_id)")
+        rows = [(sid, fin, src, ph.day_iso(d), cents / 100) for sid, fin, src, d, cents in conn.execute(q)]
+    return {r for r in rows if day is None or r[3] == day}
+
+
+def test_universe_mapping(env):
+    uni = ph.universe(families=["tst"])
+    assert sorted(uni[(100, "Normal")]) == [("n1", "nonfoil"), ("n2", "nonfoil")]
+    assert uni[(100, "Foil")] == [("n1", "foil")]  # n2 has no foil finish
+    assert uni[(301, "Foil")] == [("e1", "etched")] and uni[(301, "Normal")] == [("e1", "etched")]
+    assert uni[(400, "Normal")] == [("k1", "nonfoil")]  # child set of the family
+    assert (500, "Normal") not in uni  # other family
+    assert set(ph.universe()) == set(uni)  # default = owned roots (tst)
+    assert ph.universe_hash(["TST"]) == ph.universe_hash(["tst"]) != ph.universe_hash(["tst", "oth"])
+
+
+def test_read_archive_ignores_other_categories(env):
+    p = _make_archive(env / "arch", "2025-06-02", ROWS)
+    got = list(ph.read_archive(p))
+    assert len(got) == len(ROWS) and all(r["marketPrice"] != 99.0 for r in got)
+
+
+def test_load_day_writes_rows_and_record(env, archives):
+    archives["have"]["2025-06-02"] = ROWS
+    uni = ph.universe(families=["tst"])
+    r = ph.load_day(date(2025, 6, 2), uni=uni, roots_hash="h")
+    assert (r.status, r.rows) == ("loaded", 6)
+    got = {(s, f): p for s, f, _src, _d, p in _hist("2025-06-02")}
+    assert got[("n1", "nonfoil")] == 1.5 and got[("n2", "nonfoil")] == 1.5
+    assert got[("n1", "foil")] == 3.0          # midPrice fallback
+    assert got[("e1", "etched")] == 7.0 and got[("e1", "nonfoil")] == 0.5 and got[("k1", "nonfoil")] == 0.25
+    assert ("o1", "nonfoil") not in got
+    with db.connect() as conn:
+        rec = tuple(conn.execute("SELECT status, rows, universe_hash FROM price_history_days").fetchone())
+    assert rec == ("loaded", len(got), "h")
+    ph.load_day(date(2025, 6, 2), uni=uni, roots_hash="h")  # idempotent upsert
+    assert len(_hist("2025-06-02")) == len(got)
+
+
+def test_load_day_missing_failed_and_local_only(env, archives):
+    uni = ph.universe(families=["tst"])
+    assert ph.load_day(date(2025, 6, 3), uni=uni, roots_hash="h").status == "missing"
+    archives["boom"].add("2025-06-04")
+    r = ph.load_day(date(2025, 6, 4), uni=uni, roots_hash="h")
+    assert r.status == "failed" and "curl" in r.detail
+    (env / "arch" / "prices-2025-06-05.ppmd.7z").write_bytes(b"not a 7z")
+    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "failed"
+    n = len(archives["calls"])
+    assert ph.load_day(date(2025, 6, 6), uni=uni, roots_hash="h", download=False).status == "missing"
+    assert len(archives["calls"]) == n
+    with db.connect() as conn:
+        assert dict(conn.execute("SELECT day, status FROM price_history_days")) == {
+            "2025-06-03": "missing", "2025-06-04": "failed", "2025-06-05": "failed"}
+
+
+def test_backfill_skips_resumes_and_force(env, archives):
+    archives["have"].update({"2025-06-02": ROWS, "2025-06-09": ROWS})  # both Mondays
+    kw = dict(start="2025-06-02", end="2025-06-09")
+    r = ph.backfill(**kw)
+    assert (r.days_loaded, r.days_missing, r.days_failed) == (2, 0, 0)  # old days: Mondays only
+    calls = len(archives["calls"])
+    r = ph.backfill(**kw)
+    assert (r.days_loaded, r.days_skipped) == (0, 2) and len(archives["calls"]) == calls
+    r = ph.backfill(**kw, force=True)
+    assert r.days_loaded == 2
+    # a new family bought -> different universe hash -> reload
+    with db.connect() as conn:
+        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('o1', 'nonfoil', 1)")
+    assert ph.backfill(**kw).days_loaded == 2
+    assert ("o1", "nonfoil", "tcgplayer", "2025-06-02", 9.0) in _hist("2025-06-02")
+
+
+def test_backfill_missing_failed_and_topup(env, archives):
+    archives["have"]["2025-06-02"] = ROWS
+    archives["boom"].add("2025-06-09")
+    r = ph.backfill(start="2025-06-02", end="2025-06-16")
+    assert (r.days_loaded, r.days_failed, r.days_missing) == (1, 1, 1)
+    assert r.failures == [("2025-06-09", "curl failed")]
+    archives["boom"].clear()
+    archives["have"]["2025-06-09"] = ROWS
+    r = ph.backfill(start="2025-06-02", end="2025-06-16")  # failed retried, missing stays skipped
+    assert (r.days_loaded, r.days_skipped) == (1, 2)
+    # top-up for given families leaves the day record untouched
+    with db.connect() as conn:
+        before = [tuple(r) for r in conn.execute("SELECT * FROM price_history_days ORDER BY day")]
+    ph.backfill(start="2025-06-02", end="2025-06-02", families=["oth"])
+    with db.connect() as conn:
+        assert [tuple(r) for r in conn.execute("SELECT * FROM price_history_days ORDER BY day")] == before
+    assert ("o1", "nonfoil", "tcgplayer", "2025-06-02", 9.0) in _hist("2025-06-02")
+
+
+def test_retention_wanted_days_and_prune(env, monkeypatch):
+    ret = ph.Retention(daily_days=10, weekly_weekday=0)
+    today = date(2026, 1, 31)
+    days = ph.wanted_days(date(2025, 12, 1), today, today=today, ret=ret)
+    assert date(2026, 1, 22) in days and date(2026, 1, 21) not in days  # 10 daily days: 22..31
+    assert all(d.weekday() == 0 for d in days if d < date(2026, 1, 22))
+    monkeypatch.setattr(ph, "retention", lambda: ret)
+    with db.connect() as conn:
+        ph.write_prices(conn, [("n1", "nonfoil", src, d, 1.0) for src in ("tcgplayer", "scryfall")
+                               for d in ("2025-12-29", "2025-12-30", "2026-01-21", "2026-01-22")])
+    assert ph.prune(today=today) == 4  # 12-30 and 01-21 (Tue/Wed) x 2 sources
+    assert {d for *_, d, _p in _hist()} == {"2025-12-29", "2026-01-22"}
+
+
+def test_retention_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAGIC_MANAGER_CONFIG_DIR", str(tmp_path))
+    assert ph.retention() == ph.Retention()  # no file
+    (tmp_path / "price_history.toml").write_text("[retention]\ndaily_days = 30\n")
+    assert ph.retention() == ph.Retention(daily_days=30, weekly_weekday=0)
+
+
+def test_record_sync_prices_only_owned_roots(env, make_card):
+    cards = [make_card(id="n1", prices={"usd": "1.10", "usd_foil": "2.20", "usd_etched": None}),
+             make_card(id="k1", set="ttk", prices={"usd": "0", "usd_foil": None}),
+             make_card(id="o1", set="oth", prices={"usd": "5.00"}),
+             make_card(id="e1", collector_number="3", prices={"usd_etched": "4.00"})]
+    with db.connect() as conn:
+        assert ph.record_sync_prices(conn, cards, day="2026-02-01", roots={"tst"}) == 3
+    assert _hist() == {("n1", "nonfoil", "scryfall", "2026-02-01", 1.1),
+                       ("n1", "foil", "scryfall", "2026-02-01", 2.2),
+                       ("e1", "etched", "scryfall", "2026-02-01", 4.0)}
+
+
+def test_sync_hook_records_and_never_breaks_sync(env, fake_scryfall, make_card, monkeypatch):
+    fake_scryfall(search=[make_card(id="n1", prices={"usd": "1.10", "usd_foil": "2.20"})], all_sets=SETS)
+    assert sets.sync(["tst"]) == 1
+    assert {(s, f) for s, f, src, *_ in _hist() if src == "scryfall"} == {("n1", "nonfoil"), ("n1", "foil")}
+    def boom(*a, **k):
+        raise RuntimeError("history down")
+    monkeypatch.setattr(ph, "record_sync_prices", boom)
+    assert sets.sync(["tst"]) == 1
+    monkeypatch.setattr(sets, "owned_family_roots", boom)
+    assert sets.sync(["tst"]) == 1
+
+
+def test_status(env, archives):
+    archives["have"]["2025-06-02"] = ROWS
+    ph.backfill(start="2025-06-02", end="2025-06-09")
+    st = ph.status()
+    assert (st["days_loaded"], st["days_missing"]) == (1, 1)
+    assert st["first_day"] == st["last_day"] == "2025-06-02"
+    assert st["rows"]["tcgplayer"] == 6 and st["rows"]["scryfall"] == 0 and st["printings"] == 4
+    assert st["archive_files"] == 1 and st["archive_bytes"] > 0
+    assert "2025-06-02" not in st["gaps"] and "2025-06-09" in st["gaps"]
+
+
+def test_day_and_cents_encoding():
+    assert ph.day_num("1970-01-01") == 0 and ph.day_num(date(1970, 1, 2)) == 1
+    for d in ("2024-02-08", "2026-02-28", "1999-12-31"):
+        assert ph.day_iso(ph.day_num(d)) == d
+        assert ph.day_num(date.fromisoformat(d)) == ph.day_num(d)
+    assert ph.to_cents(0.1 + 0.2) == 30 and ph.to_cents(1.005) in (100, 101) and ph.to_cents(12.0) == 1200
+
+
+def test_series_reused_across_days_and_sources(env):
+    with db.connect() as conn:
+        ph.write_prices(conn, [("n1", "nonfoil", "tcgplayer", "2025-06-02", 1.0),
+                               ("n1", "nonfoil", "tcgplayer", "2025-06-03", 2.0),
+                               ("n1", "nonfoil", "scryfall", "2025-06-02", 1.1)])
+        ph.write_prices(conn, [("n1", "nonfoil", "tcgplayer", "2025-06-04", 3.0)])
+        assert conn.execute("SELECT COUNT(*) FROM price_series").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM card_price_history").fetchone()[0] == 4
+        ids = ph.series_ids(conn, [("n1", "nonfoil", "tcgplayer"), ("n1", "foil", "tcgplayer")], create=False)
+        assert list(ids) == [("n1", "nonfoil", "tcgplayer")]   # no creation without create=True
+        assert conn.execute("SELECT COUNT(*) FROM price_series").fetchone()[0] == 2
+
+
+def test_prune_keeps_mondays_by_integer_weekday(env, monkeypatch):
+    ret = ph.Retention(daily_days=5, weekly_weekday=0)
+    monkeypatch.setattr(ph, "retention", lambda: ret)
+    assert (ph.day_num("1970-01-01") + 3) % 7 == date(1970, 1, 1).weekday()
+    old = [date(2026, 1, 1 + i) for i in range(14)]   # 2026-01-01 .. 01-14
+    with db.connect() as conn:
+        ph.write_prices(conn, [("n1", "nonfoil", "tcgplayer", d.isoformat(), 1.0) for d in old])
+    with db.connect() as conn:
+        ph.prune(today=date(2026, 1, 31), conn=conn)
+    kept = {r[3] for r in _hist()}
+    assert kept == {d.isoformat() for d in old if d.weekday() == 0}
+    assert all(date.fromisoformat(k).weekday() == 0 for k in kept) and len(kept) == 2
