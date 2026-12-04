@@ -139,8 +139,10 @@ used: it mixes populate, Clue/Food payoffs and nontoken wipes.
 2. **Write rules** for the shapes that are the function; give each shape that
    isn't an `ignore` (family) or `exclude` (function) with its reason.
 3. **Golden examples** from the mined clusters: typical cards, edge cases, and
-   near-misses as `must_not`. Rebuild the offline fixture:
-   `uv run python scripts/function_fixture.py`.
+   near-misses as `must_not`. Every `exclude` needs a `must_not` card that it
+   alone keeps out (`test_every_exclude_is_pinned_by_a_golden` drops each
+   exclude in turn); an exclude no real card reaches is dead — delete it.
+   Rebuild the offline fixture: `uv run python scripts/function_fixture.py`.
 4. **Coverage.** `uv run python scripts/function_coverage.py --family F` until
    clean (exit 0; 1 = needs attention, 2 = bad catalog/invocation, 3 = a data
    source couldn't be read, nothing checked): zero unexplained shapes, every
@@ -149,7 +151,9 @@ used: it mixes populate, Clue/Food payoffs and nontoken wipes.
    says what a sentence is *not*; a sentence that only an exclude matched, on a
    card with no tag in that family, counts as unexplained. A Tagger slug is checked
    against everything the functions that list it catch together (Tagger's tags
-   are broader than one function).
+   are broader than one function). A Tagger miss whose every probe hit is a
+   family `ignore` counts as explained but is listed by name in the report —
+   check those cards: the function's real wording may be outside the probe.
 5. **Parity.** `… --scryfall` runs each function's query (rate-limited,
    cached): *missing from query* must be zero. Query-only cards are expected —
    Scryfall's `o:` text still contains reminder text and can't tell a

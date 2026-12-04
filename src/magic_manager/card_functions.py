@@ -821,6 +821,10 @@ class FunctionCoverage:
     sample: list[tuple[str, str]]    # (card, evidence unit)
     parity: Parity | None = None
     tagger_unknown: list[str] = field(default_factory=list)  # listed slugs absent from Tagger
+    # Tagger misses counted as explained only because every probe hit on the
+    # card is a family ignore — listed so a miss whose real wording the probe
+    # never sees doesn't stay hidden (they don't fail coverage)
+    tagger_ignored: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -897,7 +901,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
         must_not_failed = [n for n in fn.must_not if n.lower() in names
                            and fn.id in tagged.get(names[n.lower()].oracle_id, {})]
         tagged_by_slug = frozenset().union(*(tagger.get(s, frozenset()) for s in fn.tagger))
-        missed, explained = [], 0
+        missed, ignored, explained = [], [], 0
         for slug in fn.tagger:
             if owner.get(slug) != fn.id:
                 continue
@@ -907,8 +911,12 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
                               key=lambda o: by_oid[o].name if o in by_oid else o):
                 if oid not in by_oid:
                     continue            # not a paper deck card
-                if by_oid[oid].name in known or _ignored_only(by_oid[oid], catalog, fn.family):
+                if by_oid[oid].name in known:
                     explained += 1
+                elif _ignored_only(by_oid[oid], catalog, fn.family):
+                    explained += 1
+                    if by_oid[oid].name not in ignored:
+                        ignored.append(by_oid[oid].name)
                 elif by_oid[oid].name not in missed:
                     missed.append(by_oid[oid].name)
         picks = rng.sample(hit_ids, min(sample, len(hit_ids)))
@@ -917,7 +925,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
             len(set(hit_ids) - tagged_by_slug) if fn.tagger else 0,
             [(by_oid[o].name, tagged[o][fn.id].unit) for o in picks],
             parity(fn, tagged, by_oid, search=search, count=count) if scryfall_parity and fn.match else None,
-            [s for s in fn.tagger if s not in tagger] if checked_tagger else []))
+            [s for s in fn.tagger if s not in tagger] if checked_tagger else [], ignored))
     famcov = []
     for f in fams:
         status: collections.Counter = collections.Counter()
