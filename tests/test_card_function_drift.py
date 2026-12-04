@@ -139,6 +139,52 @@ def test_only_unexplained_new_shapes_count():
     assert not cf.drift(cf.snapshot(_tiny(ok, odd)), _tiny(ok, odd)).new_shapes["sacrifice"]
 
 
+def test_catalog_fingerprint_changes_with_an_ignore_scope():
+    def cat(scope: str):
+        return cf.parse_catalog({"family": [{"id": "sacrifice", "probe": "sacrific",
+                                             "ignore": [{"scope": scope, "pattern": "zzz",
+                                                         "reason": "r"}]}],
+                                 "function": [{"id": "sacrifice.x", "label": "X",
+                                               "scryfall": ["o:x"], "match": [
+                                                   {"scope": "sentence", "pattern": "a"}]}]})
+    assert cf.catalog_fingerprint(cat("clause")) != cf.catalog_fingerprint(cat("sentence"))
+
+
+def test_snapshot_keeps_only_unexplained_shapes(snap):
+    assert set(snap) >= {"cards", "unexplained"} and "shapes" not in snap
+    assert all(isinstance(v, list) for v in snap["unexplained"].values())
+
+
+def test_probe_is_checked_per_line():
+    # a probe anchored to a line start must not match across a face's line break
+    cat = cf.parse_catalog({"family": [{"id": "sacrifice", "probe": "^sacrific"}], "function": [{
+        "id": "sacrifice.x", "label": "X", "scryfall": ["o:x"],
+        "match": [{"scope": "sentence", "pattern": "zzz"}]}]})
+    assert cf._probe_hit(_card("A", "Flying\nSacrifice a creature."), cat)
+    assert not cf._probe_hit(_card("B", "Flying, then sacrifice it."), cat)
+
+
+def test_read_baseline_corrupt_is_lookup_error(tmp_path):
+    p = tmp_path / "bad.json.gz"
+    p.write_bytes(b"not gzip")
+    with pytest.raises(LookupError, match="unreadable"):
+        cf.read_baseline(p)
+    with gzip.open(p, "wt") as fh:
+        fh.write("[1, 2]")
+    with pytest.raises(LookupError):
+        cf.read_baseline(p)
+
+
+def test_write_baseline_skips_identical_content(snap, tmp_path):
+    p = tmp_path / "b.json.gz"
+    cf.write_baseline(snap, p)
+    before = p.stat().st_mtime_ns
+    import os
+    os.utime(p, ns=(before - 10**9, before - 10**9))
+    cf.write_baseline(snap, p)
+    assert p.stat().st_mtime_ns == before - 10**9
+
+
 # ------------------------------------------------------------------ script
 
 def _script():
@@ -181,9 +227,43 @@ def test_script_tampered_baseline_exits_1(tmp_path, capsys):
     assert d["needs_review"] is True and [e["oracle_id"] for e in d["errata"]] == [oid]
 
 
-def test_script_missing_baseline_exits_2(tmp_path):
-    import function_common as fc
+def test_script_refuses_to_absorb_drift_without_accept(tmp_path, capsys):
+    base = tmp_path / "base.json.gz"
     s = _script()
+    s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"])
+    snap = cf.read_baseline(base)
+    oid = sorted(snap["cards"])[0]
+    snap["cards"][oid][1] = "00000000"
+    cf.write_baseline(snap, base)
+    capsys.readouterr()
+    args = ["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]
+    assert s.main(args) == 1
+    assert "--accept-drift" in capsys.readouterr().err
+    assert cf.read_baseline(base)["cards"][oid][1] == "00000000"   # untouched
+    assert s.main([*args, "--accept-drift"]) == 0
+    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base)]) == 0
+
+
+def test_script_accept_drift_needs_update(tmp_path):
+    s = _script()
+    import function_common as fc
+    assert fc.run(lambda: s.main(["--bulk", str(FIXTURE), "--accept-drift",
+                                  "--baseline", str(tmp_path / "b.json.gz")])) == 2
+
+
+def test_script_corrupt_baseline_exits_2_and_update_rewrites(tmp_path):
+    base = tmp_path / "bad.json.gz"
+    base.write_bytes(b"junk")
+    s = _script()
+    import function_common as fc
+    assert fc.run(lambda: s.main(["--bulk", str(FIXTURE), "--baseline", str(base)])) == 2
+    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]) == 0
+    assert cf.read_baseline(base)["version"] == cf.BASELINE_VERSION
+
+
+def test_script_missing_baseline_exits_2(tmp_path):
+    s = _script()
+    import function_common as fc
     assert fc.run(lambda: s.main(["--bulk", str(FIXTURE),
                                   "--baseline", str(tmp_path / "none.json.gz")])) == 2
 

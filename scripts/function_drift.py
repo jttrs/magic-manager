@@ -120,16 +120,36 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bulk", type=Path, help="a local oracle_cards bulk file")
     ap.add_argument("--update-baseline", action="store_true",
                     help="write today's snapshot as the new baseline (after reviewing the drift)")
+    ap.add_argument("--accept-drift", action="store_true",
+                    help="with --update-baseline: also absorb new cards, errata, gone cards and "
+                         "new wording (refused otherwise — review them first)")
     ap.add_argument("--examples", type=fc.count, default=2, help="examples kept per new shape")
     ap.add_argument("--limit", type=fc.count, default=40, help="rows per section (0 = all)")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of markdown")
     a = ap.parse_args(argv)
-    if not a.update_baseline:
+    if a.accept_drift and not a.update_baseline:
+        raise ValueError("--accept-drift only goes with --update-baseline")
+    baseline = None
+    try:
         baseline = cf.read_baseline(a.baseline)     # fail before reading the corpus
+    except LookupError:
+        if not a.update_baseline:
+            raise
+        # none yet, unreadable, or an older format: writing one is the fix
     path = a.bulk or scryfall.bulk_file("oracle_cards")
     t = cf.load_tagged(path)
     if a.update_baseline:
-        snap = cf.snapshot(t, source=path.name)
+        if baseline is None:
+            snap = cf.snapshot(t, source=path.name)
+        else:
+            d = cf.drift(baseline, t, source=path.name, examples=a.examples)
+            if d.unreviewed and not a.accept_drift:
+                print(f"error: refusing to absorb unreviewed drift: {len(d.new_cards)} new "
+                      f"cards, {len(d.errata)} errata, {len(d.gone)} gone, "
+                      f"{sum(map(len, d.new_shapes.values()))} new wording shapes. Review "
+                      "`mm functions drift`, then pass --accept-drift.", file=sys.stderr)
+                return 1
+            snap = d.snapshot
         cf.write_baseline(snap, a.baseline)
         print(f"Baseline written: {a.baseline} · {len(snap['cards'])} cards · "
               f"source {path.name} · catalog {snap['catalog']}")

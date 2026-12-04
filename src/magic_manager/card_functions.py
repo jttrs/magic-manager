@@ -1204,7 +1204,7 @@ def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
 # per family. ``drift`` compares today's corpus with it, so a new set or an
 # errata shows up as a short review list instead of silently changing results.
 
-BASELINE_VERSION = 1
+BASELINE_VERSION = 2
 BASELINE_PATH = Path(__file__).resolve().parents[2] / "reference" / "card-functions" / "baseline.json.gz"
 
 
@@ -1220,7 +1220,7 @@ def catalog_fingerprint(catalog: Catalog) -> str:
     parts = []
     for fam in sorted(catalog.families.values(), key=lambda f: f.id):
         parts.append(f"F {fam.id} {fam.probe.pattern} "
-                     + " ".join(r.pattern.pattern for r in fam.ignore))
+                     + " ".join(f"{r.scope}:{r.pattern.pattern}" for r in fam.ignore))
     for fn in sorted(catalog.functions.values(), key=lambda f: f.id):
         parts.append(f"f {fn.id} " + " ".join(
             f"{r.scope}:{r.pattern.pattern}" for r in (*fn.match, *fn.exclude))
@@ -1229,8 +1229,9 @@ def catalog_fingerprint(catalog: Catalog) -> str:
 
 
 def _probe_hit(card: Card, catalog: Catalog) -> bool:
-    text = "\n".join(t for _, t in card.faces)
-    return any(f.probe.search(text) for f in catalog.families.values())
+    # line by line: a probe may anchor on ^ (``^Landfall``)
+    lines = [ln for _, t in card.faces for ln in t.splitlines()]
+    return any(f.probe.search(ln) for f in catalog.families.values() for ln in lines)
 
 
 def _mined(t: Tagged, examples: int) -> dict[str, list[Shape]]:
@@ -1254,7 +1255,10 @@ def snapshot(t: Tagged, *, source: str = "",
         "source": source,
         "catalog": catalog_fingerprint(t.catalog),
         "cards": cards,
-        "shapes": {fam: sorted(s.shape for s in shapes) for fam, shapes in mined.items()},
+        # only the wording nothing explains: a shape that becomes unexplained
+        # later (new card, catalog edit) is then new wording
+        "unexplained": {fam: sorted(s.shape for s in shapes if s.status.get("unexplained"))
+                        for fam, shapes in mined.items()},
     }
 
 
@@ -1263,6 +1267,13 @@ def write_baseline(snap: dict, path: Path = BASELINE_PATH) -> Path:
     import gzip
     path.parent.mkdir(parents=True, exist_ok=True)
     data = json.dumps(snap, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if path.exists():
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                if fh.read() == data:
+                    return path     # same content: keep the bytes (another zlib may differ)
+        except (OSError, EOFError, zlib.error, UnicodeDecodeError):
+            pass
     with open(path, "wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz:
         gz.write(data.encode())
     return path
@@ -1274,11 +1285,21 @@ def read_baseline(path: Path = BASELINE_PATH) -> dict:
     import gzip
     if not path.exists():
         raise LookupError(f"no card-function baseline at {path} — write one with --update-baseline")
-    with gzip.open(path, "rt", encoding="utf-8") as fh:
-        snap = json.load(fh)
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            snap = json.load(fh)
+    except (OSError, EOFError, zlib.error, UnicodeDecodeError, ValueError) as e:
+        raise LookupError(f"baseline {path} is unreadable ({e}) — restore it from git "
+                          "or rewrite it with --update-baseline") from None
+    if not isinstance(snap, dict):
+        raise LookupError(f"baseline {path} is not a baseline snapshot — restore it from git "
+                          "or rewrite it with --update-baseline")
     if snap.get("version") != BASELINE_VERSION:
         raise LookupError(f"baseline {path} is version {snap.get('version')}, "
                           f"this code reads {BASELINE_VERSION} — rewrite it with --update-baseline")
+    if not isinstance(snap.get("cards"), dict) or not isinstance(snap.get("unexplained"), dict):
+        raise LookupError(f"baseline {path} has no cards/unexplained sections — rewrite it "
+                          "with --update-baseline")
     return snap
 
 
@@ -1298,7 +1319,16 @@ class Drift:
     errata: list[CardChange]           # text changed
     retagged: list[CardChange]         # same text, different functions (catalog or code change)
     gone: list[str]                    # baseline cards no longer in the corpus (names)
-    new_shapes: dict[str, list[Shape]]  # family → unexplained shapes the baseline never saw
+    new_shapes: dict[str, list[Shape]]  # family → unexplained shapes the baseline didn't have
+    snapshot: dict = field(default_factory=dict, repr=False)   # today's, ready to write
+
+    @property
+    def unreviewed(self) -> bool:
+        """Drift that came from the corpus, not from a catalog edit: new
+        cards, errata, gone cards, new wording (retagged rows are what a
+        catalog edit is expected to cause)."""
+        return bool(self.new_cards or self.errata or self.gone
+                    or any(self.new_shapes.values()))
 
     @property
     def needs_review(self) -> bool:
@@ -1333,11 +1363,11 @@ def drift(baseline: dict, t: Tagged, *, source: str = "", examples: int = 2) -> 
             (errata if text_hash(card) != before[oid][1] else retagged).append(change)
     shapes = {}
     for fam, mined_shapes in mined.items():
-        seen = set(baseline["shapes"].get(fam, ()))
+        seen = set(baseline["unexplained"].get(fam, ()))
         shapes[fam] = [s for s in mined_shapes
                        if s.status.get("unexplained") and s.shape not in seen]
     by_name = lambda c: c.card.name  # noqa: E731
     return Drift(baseline.get("source", ""), source,
                  baseline.get("catalog") != now["catalog"],
                  sorted(new, key=by_name), sorted(errata, key=by_name),
-                 sorted(retagged, key=by_name), gone, shapes)
+                 sorted(retagged, key=by_name), gone, shapes, now)

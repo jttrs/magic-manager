@@ -17,6 +17,6 @@ The method is `docs/card-functions.md` section 4. Scripts decide everything exce
 5. `uv run mm functions coverage --family <F>` until exit 0.
 6. `uv run mm functions coverage --family <F> --scryfall` (parity; no ignored terms).
 7. `uv run mm functions drift` — expect retagged rows from your edit; review them.
-8. After the user approves, `uv run mm functions drift --update-baseline` and commit the baseline with the catalog change ([[card-functions-drift]]).
+8. After the user approves, `uv run mm functions drift --update-baseline` (it refuses unreviewed corpus drift; `--accept-drift` only after the user reviews it) and commit the baseline with the catalog change ([[card-functions-drift]]).
 
 Don't hand-edit the baseline or skip coverage to get a clean run.

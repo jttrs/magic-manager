@@ -199,7 +199,8 @@ in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
 A committed baseline, `reference/card-functions/baseline.json.gz`, records what
 the catalog saw in one corpus: the catalog's fingerprint, every card it tags
 or a family probe hits (name, a hash of the text the tagger reads, its own
-functions) and the wording shapes mined per family. `uv run mm functions drift`
+functions) and, per family, the wording shapes the catalog left unexplained.
+A probe hits a card when it matches one line of its face text. `uv run mm functions drift`
 compares today's `oracle_cards` bulk file with it and lists:
 
 - **New cards** — tracked now, not in the baseline (a new set).
@@ -212,12 +213,17 @@ compares today's `oracle_cards` bulk file with it and lists:
   explains or ignores is fine.
 
 Exit codes: 0 no drift; 1 something to review; 2 bad invocation or no/old
-baseline; 3 the corpus couldn't be read. `--json` prints the full, untruncated
+baseline (a corrupt or old-format file names `--update-baseline`); 3 the
+corpus couldn't be read. `--json` prints the full, untruncated
 lists; `--limit N` caps rows per section in the markdown.
 
 Workflow: run drift, review each item (`mm functions tag`, `mine --family F
 --status unexplained`), change the catalog (§4), run coverage (with
-`--scryfall`), then `uv run mm functions drift --update-baseline`. Never
-update the baseline just to make drift pass. The baseline changes whenever the
+`--scryfall`), then `uv run mm functions drift --update-baseline`. That
+command compares first: retagged cards (a catalog edit) are written, but new
+cards, errata, gone cards and new wording are refused (exit 1) unless
+`--accept-drift` says you reviewed them. A missing, corrupt or old-format
+baseline is simply rewritten. The file is rewritten only when its content
+changes. Never update the baseline just to make drift pass. The baseline changes whenever the
 catalog changes (the fingerprint is in it), so a catalog PR refreshes it in the
 same PR. Skills: `card-functions-drift` and `card-functions-author`.
