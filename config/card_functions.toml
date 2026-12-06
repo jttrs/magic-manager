@@ -338,7 +338,6 @@ ignore = [
   { scope = "sentence", pattern = '\bwould die\b|\bwould be put into (?:a|your|an opponent.s|its owner.s|their owners.) graveyards?\b|\baren.t put into their owners. graveyards\b', reason = "a replacement effect (exile or something else instead of going to the graveyard), not a death" },
   { scope = "sentence", pattern = '\bwithout dying\b|\bdying don.t cause abilities to trigger\b', reason = "a creature leaving without dying (blink, bounce), or a stop on death triggers — not a death payoff" },
   { scope = "sentence", pattern = '\b(?:dies|died) this way\b|\bput into (?:a|your) graveyard this way\b', reason = "refers back to a death the card itself caused" },
-  { scope = "clause", pattern = '^(?:When|Whenever) (?:that|those|the chosen|the exiled|target) [a-z]+(?: [a-z]+)? (?:dies|die|is put into)|^(?:When|Whenever) (?:it|they)(?:.s| is| are)? (?:dies|die|put into)\b', reason = "a delayed trigger on a creature the card targeted or affected (removal follow-up)" },
 ]
 
 [[function]]
@@ -438,7 +437,8 @@ must_not = ["Ogre Slumlord"]
 id = "dies.trigger.delayed"
 label = "Pays off when a creature it marks dies"
 about = "A one-shot trigger on a creature the card targets or affects: 'When that creature dies this turn, …'. Sacrifice your own marked creature in response to cash it in (Desperate Measures, Rushed Rebirth); on an opponent's creature it's a removal follow-up (Searing Blood)."
-match = [{ scope = "clause", pattern = '^(?:When|Whenever) (?:that|those|the chosen|the exiled|target) [a-z]+(?: [a-z]+)? (?:dies|die|is put into)|^(?:When|Whenever) (?:it|they)(?:.s| is| are)? (?:dies|die|put into)\b' }]
+# only the wordings real cards use: a new one ('When those creatures die …') surfaces as an unexplained shape
+match = [{ scope = "clause", pattern = '^(?:When|Whenever) (?:that|target) [a-z]+ (?:dies|is put into)\b|^(?:When|Whenever) it(?:.s)? (?:dies|put into)\b' }]
 scryfall = ['o:/when(ever)? (that|those|the chosen|the exiled|target) [a-z]+( [a-z]+)? (dies|die|is put into)/', 'o:/when(ever)? (it|they)(.s| is| are)? (dies|die|put into)/']
 tagger = ["death-trigger", "death-trigger-opponent"]
 pairs_with = ["sacrifice.outlet"]
@@ -1221,7 +1221,7 @@ scryfall = ['o:/create[^.]*creature[^.]*tokens?/', 'kw:amass', 'kw:afterlife', '
 pairs_with = ["tokens.trigger", "tokens.matters", "tokens.double", "sacrifice.outlet", "sacrifice.trigger.you", "dies.trigger.yours"]
 [function.examples]
 must = ["Elspeth, Sun's Champion", "Rhonas's Last Stand", "Seasoned Pyromancer", "Sporemound", "Bitterblossom", "Seed the Land", "Krenko, Mob Boss", "Combat Calligrapher", "Greener Pastures", "Gor Muldrak, Amphinologist", "Dovescape"]
-must_not = ["Beast Within", "Replication Technique", "Doubling Season", "Akroan Horse", "Varchild, Betrayer of Kjeldor", "Goblin Spymaster"]
+must_not = ["Beast Within", "Replication Technique", "Doubling Season", "Akroan Horse", "Varchild, Betrayer of Kjeldor", "Goblin Spymaster", "Relic Robber"]
 
 [[function]]
 id = "tokens.create.noncreature"
