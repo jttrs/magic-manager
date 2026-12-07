@@ -108,9 +108,14 @@ test('card inspector: Value + Cheapest rows, recheck without naming a vendor, on
 
   const viewOn = dialog.getByRole('navigation', { name: 'View on' });
   const scryfall = await viewOn.getByRole('link', { name: /^Scryfall/ }).boundingBox();
+  const edhrec = await viewOn.getByRole('link', { name: /^EDHREC/ }).boundingBox();
   const tcg = await viewOn.getByRole('link', { name: /^TCGplayer/ }).boundingBox();
   const explorer = await viewOn.getByRole('link', { name: 'Explorer' }).boundingBox();
+  const row = await viewOn.boundingBox();
   expect(Math.abs(scryfall!.y - explorer!.y)).toBeLessThan(2);               // one row
-  expect(explorer!.x - (tcg!.x + tcg!.width)).toBeGreaterThan(40);           // Explorer pushed to the right
+  expect(scryfall!.x).toBeLessThan(edhrec!.x);                                // Scryfall · EDHREC · TCGplayer
+  expect(edhrec!.x).toBeLessThan(tcg!.x);
+  expect(explorer!.x - (tcg!.x + tcg!.width)).toBeGreaterThan(16);           // Explorer pushed to the right …
+  expect(Math.abs(explorer!.x + explorer!.width - (row!.x + row!.width))).toBeLessThan(10); // … to the row's end
   await expect(viewOn.getByRole('link', { name: 'Explorer' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });

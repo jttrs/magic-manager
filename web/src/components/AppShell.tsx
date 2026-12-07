@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { lastSearch, useLastSearches } from '../app/lastSearch';
 import { jobsQuery } from '../app/queries';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useAnalytics();
   useAppearanceSettings();
   useCollectionPrefsSettings();
+  useLastSearches(); // the nav links reopen each page as you left it
   return (
     <div className="grid min-h-dvh grid-rows-[var(--size-topbar)_1fr] overflow-x-clip bg-chrome text-on-chrome">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 bg-accent text-on-accent px-3 py-1 rounded-sm">
@@ -52,6 +54,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <li key={n.to} className="flex">
                 <Link
                   to={n.to}
+                  search={lastSearch(n.to) as never}
+                  activeOptions={{ includeSearch: false }}
                   className="relative flex items-center px-1.5 text-md voice-condensed sm:px-3 sm:text-xl text-on-chrome-muted no-underline transition-colors ease-guide hover:text-on-chrome
                              after:absolute after:inset-x-1.5 after:bottom-0 sm:after:inset-x-3 after:h-underline after:rounded-pill after:bg-transparent
                              data-[status=active]:text-on-chrome data-[status=active]:after:bg-accent"

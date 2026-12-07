@@ -2,10 +2,10 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { OutLink } from '../../../components/CardInspector';
 import { Pressable } from '../../../components/controls/Pressable';
-import { ExploreMark, ScryfallMark, TcgplayerMark } from '../../../components/icons/marks';
+import { EdhrecMark, ExploreMark, ScryfallMark, TcgplayerMark } from '../../../components/icons/marks';
 import type { SurfCardOut } from '../../../core/api';
 import { fmtUsd } from '../../../core/format';
-import { artists, ownedLine, tcgplayerSearch, printingLine, textFaces } from '../../../core/surf';
+import { artists, edhrecCardUrl, ownedLine, tcgplayerSearch, printingLine, textFaces } from '../../../core/surf';
 
 /** One card in the feed: the card large, then its words — name, type, the
  *  flavor text set to be read, the artist, where it was printed. The art tags
@@ -119,6 +119,7 @@ export function SurfCardEntry({ card, onTag, eager = false }: { card: SurfCardOu
 
         <nav aria-label={`${card.name} elsewhere`} className="flex flex-wrap gap-x-4 gap-y-1">
           {card.scryfall_uri && <OutLink href={card.scryfall_uri} label="Scryfall" Mark={ScryfallMark} />}
+          <OutLink href={edhrecCardUrl(card.name)} label="EDHREC" Mark={EdhrecMark} />
           <OutLink href={tcgplayerSearch(card.name)} label="TCGplayer" Mark={TcgplayerMark} />
           <Link
             to="/explore"
