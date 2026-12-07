@@ -361,3 +361,47 @@ def test_archive_day_exit_codes(tmp_path, monkeypatch, rc, exc):
         tcgcsv.archive_day("2025-06-02", tmp_path)
     if exc is tcgcsv.TcgcsvError:
         assert not isinstance(e.value, (tcgcsv.NoArchive, tcgcsv.RateLimited))
+
+
+def test_backfill_stops_after_failed_streak(env, archives, monkeypatch):
+    """A wall of failed downloads (403/503, error pages) stops the run after
+    _MAX_FAILED_STREAK days instead of asking for every remaining day."""
+    monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 10))
+    archives["boom"] = {f"2025-06-0{d}" for d in range(2, 10)}
+    res = ph.backfill(start="2025-06-02", end="2025-06-09")
+    assert res.days_failed == ph._MAX_FAILED_STREAK and "in a row" in res.note
+    assert len(archives["calls"]) == ph._MAX_FAILED_STREAK
+
+
+WRAPPER_CURL = """#!/bin/bash
+while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done
+printf '%s' "$FAKE_BODY" > "$out"; printf '%s' "$FAKE_CODE"
+"""
+
+
+@pytest.mark.skipif(not __import__("shutil").which("bash"), reason="needs bash")
+def test_archive_wrapper_429_backoff_and_7z_check(tmp_path):
+    """The wrapper itself, with a stub curl on PATH: a non-7z 200 is never cached
+    (exit 6), a 429 records the archive backoff (exit 7), the next call is refused
+    inside it (exit 3), and the sealed-price backoff file is left alone."""
+    import os
+    import subprocess
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "curl").write_text(WRAPPER_CURL)
+    (bin_dir / "curl").chmod(0o755)
+    state, dest = tmp_path / "state", tmp_path / "arch"
+
+    def run(day, code, body):
+        env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "TCGCSV_STATE_DIR": str(state),
+               "TCGCSV_CACHE_DIR": str(tmp_path / "cache"), "TCGCSV_ARCHIVE_GAP_MS": "0",
+               "FAKE_CODE": code, "FAKE_BODY": body}
+        return subprocess.run(["bash", str(tcgcsv.WRAPPER), "archive", day, str(dest)],
+                              env=env, capture_output=True, text=True, timeout=60).returncode
+
+    assert run("2025-01-01", "200", "<html>") == 6 and not list(dest.glob("*"))
+    assert run("2025-01-02", "200", "7z..") == 0 and (dest / "prices-2025-01-02.ppmd.7z").exists()
+    assert run("2025-01-03", "429", "") == 7
+    assert (state / "archive_backoff_until").exists() and not (state / "backoff_until").exists()
+    assert run("2025-01-04", "200", "7z..") == 3

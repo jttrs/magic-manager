@@ -21,9 +21,8 @@ CACHE_DIR="${TCGCSV_CACHE_DIR:-${TMPDIR:-/tmp}/tcgcsv-cache}"
 STATE_DIR="${TCGCSV_STATE_DIR:-${TMPDIR:-/tmp}/tcgcsv-state}"
 CACHE_TTL_SECONDS=${TCGCSV_CACHE_TTL:-86400}   # 24h
 GAP_MS=250
-ARCHIVE_GAP_MS=${TCGCSV_ARCHIVE_GAP_MS:-2000}   # daily archives are ~3 MB each: be gentle
+ARCHIVE_GAP_MS=${TCGCSV_ARCHIVE_GAP_MS:-5000}   # daily archives are ~3 MB each: wait 5 s after each one ENDS
 ARCHIVE_BACKOFF_S=300                         # after a 429 on an archive, stop for 5 min
-BACKOFF_FILE="$STATE_DIR/backoff_until"
 LAST_CALL_FILE="$STATE_DIR/last_call_ms"
 LOCK_FILE="$STATE_DIR/lock"
 
@@ -109,13 +108,19 @@ case "$cmd" in
     mkdir -p "$dest"
     out="$dest/prices-${day}.ppmd.7z"
     if [ -s "$out" ]; then echo "$out"; exit 0; fi
+    # Archives only: their own backoff file (a 429 here must not blank the sealed
+    # price lookups above) and an end-to-start gap (set after the download).
+    BACKOFF_FILE="$STATE_DIR/archive_backoff_until"
+    LAST_CALL_FILE="$STATE_DIR/archive_last_call_ms"
+    LOCK_FILE="$STATE_DIR/archive_lock"
     rl_reserve $ARCHIVE_GAP_MS          # exits 3 inside a 429 backoff window
     part="$out.part.$$"
     trap 'rm -f "$part"' EXIT
     http_code=$(curl -sS -L --connect-timeout 30 --max-time 600 -H "User-Agent: $UA" \
       -o "$part" -w '%{http_code}' \
       "https://tcgcsv.com/archive/tcgplayer/prices-${day}.ppmd.7z") || {
-        echo "tcgcsv.sh: curl failed for archive $day" >&2; exit 4; }
+        echo "tcgcsv.sh: curl failed for archive $day" >&2; rl_now_ms > "$LAST_CALL_FILE"; exit 4; }
+    rl_now_ms > "$LAST_CALL_FILE"   # the next download waits ARCHIVE_GAP_MS from NOW (end-to-start)
     if [ "$http_code" = "404" ]; then
       echo "tcgcsv.sh: no archive for $day" >&2; exit 5
     fi

@@ -51,6 +51,7 @@ SOURCE_SYNC = "scryfall"
 # A day this recent that has no archive yet may simply not be published: its
 # 'missing' record is retried instead of trusted.
 _RECENT_RETRY_DAYS = 2
+_MAX_FAILED_STREAK = 3
 
 
 @dataclass(frozen=True)
@@ -334,6 +335,7 @@ def backfill(*, start: str | None = None, end: str | None = None,
     with db.transaction() as c:
         records = _day_records(c)
     days = wanted_days(first, last, today=today, ret=ret)
+    streak = 0  # consecutive failed days: a wall of 403/503s must not walk the whole range
     for i, d in enumerate(days, start=1):
         ds = d.isoformat()
         rec = records.get(ds)
@@ -346,6 +348,11 @@ def backfill(*, start: str | None = None, end: str | None = None,
             if not retry and (status == "missing" or (status == "loaded" and h == rhash)):
                 res.days_skipped += 1
                 continue
+        if streak >= _MAX_FAILED_STREAK:
+            res.note = (f"stopped at {ds}: {streak} downloads failed in a row — tcgcsv.com may be "
+                        f"refusing requests; run it again later (failed days are retried)")
+            say(f"[{i}/{len(days)}] {ds}: stopping after {streak} failures in a row")
+            break
         try:
             r = load_day(d, uni=uni, roots_hash=rhash, record=not topup)
         except tcgcsv.RateLimited as e:
@@ -356,6 +363,7 @@ def backfill(*, start: str | None = None, end: str | None = None,
             break
         say(f"[{i}/{len(days)}] {ds}: {r.status}" + (f" ({r.rows} rows)" if r.status == "loaded" else
                                                       f" — {r.detail}" if r.detail else ""))
+        streak = streak + 1 if r.status == "failed" else 0
         if r.status == "loaded":
             res.days_loaded += 1
             res.rows += r.rows
