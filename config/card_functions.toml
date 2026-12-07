@@ -493,6 +493,7 @@ ignore = [
   { scope = "sentence", pattern = '\bwould be put into (?:your|a) graveyard\b', reason = "a replacement effect, not a card leaving a graveyard" },
   { scope = "sentence", pattern = '^from your graveyard to your hand\.$', reason = "a fragment of an Un-card sentence split at an exclamation mark" },
   { scope = "sentence", pattern = '\b(?:if|as long as) there are [^.]*\bcards in your graveyard\b', reason = "a count condition (threshold) on your graveyard, not cards leaving it" },
+  { scope = "sentence", pattern = '^Ward\W+collect evidence\b', reason = "a ward cost: the opponent exiles cards from their own graveyard (Axebane Ferox)" },
 ]
 
 [[function]]
@@ -514,7 +515,7 @@ tagger = ["leaves-graveyard-trigger"]
 pairs_with = ["graveyard.return", "graveyard.exile", "graveyard.cast_from", "graveyard.self", "land.play.from_graveyard", "land.put.from_graveyard"]
 [function.examples]
 must = ["Golgari Brownscale", "Fang, Fearless l'Cie", "Desecrated Tomb", "Syr Konrad, the Grim", "Tormod, the Desecrator", "Murktide Regent", "Evidence Examiner"]
-must_not = ["Erebos's Titan", "Reanimate"]
+must_not = ["Erebos's Titan", "Reanimate", "Deadly Cover-Up"]
 
 [[function]]
 id = "graveyard.leave.opponent"
@@ -777,13 +778,14 @@ match = [
   { scope = "sentence", pattern = "—[^.]*\\bexile [^.]*\\bcards? from your graveyard\\b|\\bescape cost\\b[^.]*\\bexile\\b" },
   { scope = "keyword", pattern = "^(?:delve|escape|forage)$" },
   # collect evidence N = exile cards with total mana value N or more from your graveyard (a cost, an additional cost, or 'you may')
-  { scope = "sentence", pattern = '\bcollect evidence\b' },
+  # not a ward cost ('Ward—Collect evidence 4'): the opponent pays that — see the family ignore
+  { scope = "sentence", pattern = '^(?!Ward\W).*\bcollect evidence\b' },
 ]
 scryfall = ['o:/collect evidence/', 'o:/exile[^:"]*from your graveyard[^:"]*:/', 'o:/additional cost to cast[^.]*exile[^.]*from your graveyard/', 'o:/—[^.]*exile[^.]*cards? from your graveyard/', 'o:/escape cost[^.]*exile/', 'kw:delve', 'kw:escape', 'kw:forage']
 pairs_with = ["graveyard.leave.yours"]
 [function.examples]
 must = ["Fungal Plots", "Grim Lavamancer", "Glimpse of Freedom", "Makeshift Mauler", "Treasure Cruise", "Underworld Breach", "Titans' Nest", "Deadly Cover-Up", "Forensic Researcher", "Conspiracy Unraveler", "Detective's Phoenix"]
-must_not = ["Crypt Creeper"]
+must_not = ["Crypt Creeper", "Axebane Ferox"]
 
 [[function]]
 id = "graveyard.exile.yours"
@@ -815,7 +817,7 @@ match = [
   # a whole graveyard by owner: 'Exile all opponents' graveyards', 'any number of target players' graveyards', 'target opponent's graveyard', 'all graveyards'
   { scope = "sentence", pattern = '\bexiles? (?:(?:all|each|any number of|target|that|its|an|their|opponents.|players.|player.s|opponent.s|controller.s|owner.s) ?){1,4}graveyards?\b' },
   # cards IN someone else's graveyard: 'Exile all creature cards in all graveyards …', 'target nonland card in a graveyard'
-  { scope = "sentence", pattern = '\bexiles? (?:(?!number of|for each|equal to|where|less than|greater than)[^.])*\bcards? in (?:a|an opponent.s|target player.s|target opponent.s|their|that player.s|each opponent.s|all|each player.s) graveyards?\b' },
+  { scope = "sentence", pattern = '\bexiles? [^.]*\bcards? in (?:a|an opponent.s|target player.s|target opponent.s|their|that player.s|each opponent.s|all|each player.s) graveyards?\b' },
 ]
 scryfall = ['o:/exiles? ((all|each|any number of|target|that|its|an|their|opponents.|players.|player.s|opponent.s|controller.s|owner.s) ?){1,4}graveyards?/', 'o:/exiles?[^.]*cards? in (a|an opponent.s|target player.s|target opponent.s|their|that player.s|each opponent.s|all|each player.s) graveyards?/', 'o:/cards? in their graveyard and exiles the rest/', 'o:/exiles?[^.]*from [^.]*graveyards?/', 'o:/choose[^.]*card from their graveyard/', 'o:/can.t (play [a-z]+ or )?cast spells from (their|a) graveyards?/', 'o:/counter target spell cast from a graveyard/', 'o:/exiles?[^.]*from (a|an opponent.s|target player.s|their|that player.s|each opponent.s|all|any|each|each player.s|defending player.s) graveyards?/', 'o:/exiles? (all cards in |each |all )?(target player.s|each opponent.s|an opponent.s|all|each player.s) graveyards?/', 'o:/exile (target player.s|(its|their) controller.s) graveyard/', 'o:/put[^.]*from (a|an opponent.s|target player.s) graveyard on (the bottom|top) of/', 'o:/choose[^.]*card from (that|target) player.s graveyard[^.]*exile/']
 tagger = ["hate-graveyard", "reanimate", "reanimate-from-any", "reanimate-creature", "mass-reanimation"]
