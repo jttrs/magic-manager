@@ -31,9 +31,15 @@ function changed(): void {
   for (const l of listeners) l();
 }
 
-/** Remember `search` as the page at `path` was last seen. */
+/** Keys that ask a page to do something once (not how it looks), so never replayed:
+ *  Decks `add` opens an imported deck's add review and is cleared once the deck loads. */
+const ONE_SHOT: Record<string, readonly string[]> = { '/decks': ['add'] };
+
+/** Remember `search` as the page at `path` was last seen (its one-shot keys left out). */
 export function rememberSearch(path: string, search: Record<string, unknown>): void {
-  const all = { ...read(), [path]: search };
+  const drop = ONE_SHOT[path];
+  const kept = drop ? Object.fromEntries(Object.entries(search).filter(([k]) => !drop.includes(k))) : search;
+  const all = { ...read(), [path]: kept };
   memory = all;
   try {
     sessionStorage.setItem(KEY, JSON.stringify(all));

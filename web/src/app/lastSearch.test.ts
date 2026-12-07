@@ -47,6 +47,14 @@ describe('lastSearch', () => {
     expect(lastSearch('/market')).toEqual({ subject: 'sld' });
   });
 
+  it('never replays a one-shot key (Decks add opens the add review once)', () => {
+    stubSession();
+    rememberSearch('/decks', { deck: 'my-deck', add: true, status: ['built'] });
+    rememberSearch('/market', { subject: 'deck', add: true });
+    expect(lastSearch('/decks')).toEqual({ deck: 'my-deck', status: ['built'] });
+    expect(lastSearch('/market')).toEqual({ subject: 'deck', add: true });
+  });
+
   it('forgets everything when the session ends', () => {
     const stored = stubSession();
     rememberSearch('/decks', { q: 'secret' });
