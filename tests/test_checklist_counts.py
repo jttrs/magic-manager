@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from magic_manager import db, ingest, inventory, sets
+import sqlite3
+
+from magic_manager import count_edit, db, ingest, inventory, sets
 from magic_manager.sets import CountChange
 
 
@@ -124,7 +126,7 @@ def test_plan_lists_every_problem_instead_of_raising(two):
     plan = sets.plan_counts([CountChange("a", "nonfoil", 1, expected=3), CountChange("c", "foil", 3, expected=0),
                              CountChange("zz", "foil", add=1)])
     assert not plan["ok"] and plan["unknown"] == ["zz"]
-    assert plan["stale"] == [{"scryfall_id": "c", "finish": "foil", "expected": 0, "current": 1}]
+    assert plan["stale"] == [{"scryfall_id": "c", "finish": "foil", "name": "Gamma", "set_code": "tst", "collector_number": "3", "expected": 0, "current": 1}]
     assert plan["below_pledged"][0]["decks"] == ["Deck"] and plan["below_pledged"][0]["pledged"] == 2
     with pytest.raises(sets.BelowPledged) as e:
         sets.apply_counts([CountChange("a", "nonfoil", 1)], label="x")
@@ -148,7 +150,7 @@ def test_stale_expected_refuses_everything(two):
         sets.apply_counts([CountChange("b", "nonfoil", 1, expected=0),
                            CountChange("a", "nonfoil", 4, expected=2)], label="x")
     # Every stale cell is reported with its current count, so the editor can rebase it.
-    assert e.value.rows == [{"scryfall_id": "a", "finish": "nonfoil", "expected": 2, "current": 3}]
+    assert e.value.rows == [{"scryfall_id": "a", "finish": "nonfoil", "name": "Alpha", "set_code": "tst", "collector_number": "1", "expected": 2, "current": 3}]
     assert _qty("b", "nonfoil") == 0 and _events() == []
 
 
@@ -187,7 +189,7 @@ def test_route(two, monkeypatch):
         r = client.post("/api/collection/checklist", json={
             "family": "Test", "changes": [{"scryfall_id": "a", "finish": "nonfoil", "qty": 9, "expected": 3}]})
         assert r.status_code == 409
-        assert r.json()["detail"]["stale"] == [{"scryfall_id": "a", "finish": "nonfoil", "expected": 3, "current": 4}]
+        assert r.json()["detail"]["stale"] == [{"scryfall_id": "a", "finish": "nonfoil", "name": "Alpha", "set_code": "tst", "collector_number": "1", "expected": 3, "current": 4}]
         with db.connect() as c:
             c.execute("INSERT INTO decks (slug, name, created_at, updated_at) VALUES ('d', 'D', '2025-01-01', '2025-01-01')")
             did = c.execute("SELECT deck_id FROM decks WHERE slug='d'").fetchone()[0]
@@ -282,3 +284,64 @@ def test_mixed_save_is_replace_and_not_revertible(two):
 def test_stale_still_raises_on_adds_only(two):
     with pytest.raises(sets.StaleCounts):
         sets.apply_counts([CountChange("a", "nonfoil", 5, expected=1)], label="web:checklist · Test")
+
+
+def test_stale_rows_name_the_card(two):
+    plan = sets.plan_counts([CountChange("a", "nonfoil", 1, expected=2)])
+    assert plan["stale"] == [{"scryfall_id": "a", "finish": "nonfoil", "name": "Alpha", "set_code": "tst",
+                              "collector_number": "1", "expected": 2, "current": 3}]
+    with pytest.raises(sets.StaleCounts, match="Alpha"):
+        sets.apply_counts([CountChange("a", "nonfoil", 1, expected=2)], label="web:checklist · Test")
+
+
+def test_save_holds_the_write_lock_while_it_plans(two, monkeypatch):
+    """No other write can land between the plan and the write (BEGIN IMMEDIATE)."""
+    real = count_edit.plan_counts
+    seen: list[str] = []
+
+    def plan_and_probe(items, *, conn=None):
+        other = sqlite3.connect(str(db.db_path()), timeout=0)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            seen.append("free")
+            other.rollback()
+        except sqlite3.OperationalError as e:
+            seen.append(str(e))
+        finally:
+            other.close()
+        return real(items, conn=conn)
+
+    monkeypatch.setattr(count_edit, "plan_counts", plan_and_probe)
+    count_edit.apply_counts([CountChange("b", "nonfoil", add=1)], label="web:checklist · Test")
+    assert seen == ["database is locked"]
+    assert _qty("b", "nonfoil") == 1
+
+
+def test_totals_fixture_matches_the_server(seed_cards, make_card):
+    """The golden totals cases (tests/fixtures/checklist/totals.json) — the same file pins the
+    client's `summarize` and the e2e mock, so the three copies of the rule can't drift."""
+    import json
+    from pathlib import Path
+    fx = json.loads((Path(__file__).parent / "fixtures" / "checklist" / "totals.json").read_text())
+    price = lambda v: None if v is None else f"{v:.2f}"  # noqa: E731
+    seed_cards([make_card(id=c["scryfall_id"], name=c["name"], set=c["set_code"], collector_number=c["collector_number"],
+                          prices={"usd": price(c["price_usd"]), "usd_foil": price(c["price_usd_foil"])})
+                for c in fx["cards"]])
+    with db.connect() as conn:
+        conn.execute("INSERT INTO decks (slug, name, created_at, updated_at) VALUES ('d', 'D', '2025-01-01', '2025-01-01')")
+        did = conn.execute("SELECT deck_id FROM decks WHERE slug='d'").fetchone()[0]
+    for c in fx["cards"]:
+        for fin, n in c["owned"].items():
+            inventory.inventory_add(c["scryfall_id"], fin, n)
+        for fin, n in c["pledged"].items():
+            with db.connect() as conn:
+                conn.execute("INSERT INTO deck_assignments VALUES (?, ?, ?, ?, '2025-01-01')", (did, c["scryfall_id"], fin, n))
+    plan = count_edit.plan_counts([CountChange(**ch) for ch in fx["changes"]])
+    want = fx["expected"]
+    assert plan["copies_added"] == want["copies_added"]
+    assert plan["copies_removed"] == want["copies_removed"]
+    assert plan["value_change"] == pytest.approx(want["value_change"])
+    assert plan["unpriced"] == want["unpriced"]
+    assert plan["mode"] == want["mode"]
+    assert sorted((r["scryfall_id"], r["finish"]) for r in plan["below_pledged"]) == sorted(
+        (r["scryfall_id"], r["finish"]) for r in want["below_pledged"])

@@ -5,7 +5,7 @@ import { checklistPreviewQuery } from '../../app/queries';
 import { Button } from '../../components/Button';
 import { dialogContentClass, dialogOverlayClass, dialogTitleClass } from '../../components/controls/surfaces';
 import type { ChecklistPreviewOut } from '../../core/api';
-import { cellKey, familyLabel, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, toChanges, type Finish } from '../../core/checklist';
+import { cellKey, familyLabel, movedLines, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, toChanges, type Finish } from '../../core/checklist';
 import { fmtInt, fmtUsd } from '../../core/format';
 import type { Checklist } from './useChecklist';
 
@@ -65,7 +65,12 @@ export function ReviewChanges({ open, onOpenChange, checklist: c }: {
             {(problems.length > 0 || moved) && (
               <div role="alert" className="flex flex-col gap-2 border-l-2 border-danger pl-3 text-sm text-danger">
                 {problems.map((m) => <p key={m}>{m}</p>)}
-                {moved && !problems.length && <p>{fmtInt(movedKeys.length)} {movedKeys.length === 1 ? 'count' : 'counts'} changed in your collection since you started editing counts. Each flagged cell shows the new number.</p>}
+                {moved && !problems.length && (
+                  <>
+                    <p>{fmtInt(movedKeys.length)} {movedKeys.length === 1 ? 'count' : 'counts'} changed in your collection since you started editing counts. Each flagged cell shows the new number.</p>
+                    {movedLines(c.draft).map((m) => <p key={m}>{m}</p>)}
+                  </>
+                )}
                 {moved && (
                   <p className="flex flex-wrap items-center gap-2">
                     <Button tone="paper" onClick={() => { c.confirm(); void preview.refetch(); }}>Keep my counts</Button>

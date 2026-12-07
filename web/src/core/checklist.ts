@@ -326,17 +326,34 @@ export function reviewRevertNote(p: ChecklistPreviewOut): string {
     : 'Lowers some counts — it can’t be reverted from History (Undo restores it).';
 }
 
+/** Named lines listed per problem before "and N more". */
+const LIST_CAP = 10;
+
 const finishWord = (f: string) => (f === 'foil' ? 'foil' : 'nonfoil');
 
 /** What stops Approve, in plain words (empty when nothing does). */
 export function reviewProblems(p: ChecklistPreviewOut): string[] {
   const out: string[] = [];
   if (p.unknown.length) out.push(`${plural(p.unknown.length, 'printing isn’t', 'printings aren’t')} in the catalog — remove ${p.unknown.length === 1 ? 'it' : 'them'} from the sheet.`);
-  if (p.stale.length) out.push(`${plural(p.stale.length, 'count', 'counts')} changed in your collection since you started editing counts.`);
+  if (p.stale.length) {
+    out.push(`${plural(p.stale.length, 'count', 'counts')} changed in your collection since you started editing counts.`);
+    for (const r of p.stale.slice(0, LIST_CAP)) {
+      out.push(`${r.name} · ${r.set_code.toUpperCase()} ${r.collector_number} ${finishWord(r.finish)}: you started from ${fmtInt(r.expected)}, it’s ${fmtInt(r.current)} now.`);
+    }
+    if (p.stale.length > LIST_CAP) out.push(`and ${fmtInt(p.stale.length - LIST_CAP)} more`);
+  }
   for (const b of p.below_pledged) {
     const decks = b.decks.length ? ` (${b.decks.join(', ')})` : '';
     out.push(`${b.name} ${finishWord(b.finish)}: ${b.qty} is below the ${b.pledged} in built decks${decks} — fix it in the sheet.`);
   }
+  return out;
+}
+
+/** The cells flagged "moved" in the draft, named: "Azure Beastbinder nonfoil: now 3 in your collection, your count 4." */
+export function movedLines(draft: Draft): string[] {
+  const moved = Object.values(draft).filter((e) => e.moved);
+  const out = moved.slice(0, LIST_CAP).map((e) => `${e.name} ${finishWord(e.finish)}: now ${fmtInt(e.was)} in your collection, your count ${fmtInt(e.qty)}.`);
+  if (moved.length > LIST_CAP) out.push(`and ${fmtInt(moved.length - LIST_CAP)} more`);
   return out;
 }
 
