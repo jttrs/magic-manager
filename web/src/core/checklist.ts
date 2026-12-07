@@ -112,7 +112,8 @@ export function setPending(draft: Draft, c: CollectionCardOut, f: Finish, n: num
  *  count: the step moves its typed number (never below 0) instead of replacing it with an add. */
 export function addPending(draft: Draft, c: CollectionCardOut, f: Finish, n: number, familyName: string): Draft {
   const e = draft[cellKey(c.scryfall_id, f)];
-  if (e && !e.adds && e.qty < e.was) return setCell(draft, c, f, Math.max(0, e.qty + n), familyName);
+  // A typed (Modify) count stays a count, up or down: it keeps its stale check.
+  if (e && !e.adds) return setCell(draft, c, f, Math.max(0, e.qty + n), familyName);
   return setPending(draft, c, f, Math.max(0, pendingOf(draft, c.scryfall_id, f)) + n, familyName);
 }
 

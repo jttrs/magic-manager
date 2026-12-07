@@ -164,6 +164,10 @@ describe('pending adds', () => {
     expect(cellValue(up, c, 'nonfoil')).toBe(2);                        // 1 → 2, not 3 + 1
     expect(cellValue(addPending(lowered, c, 'nonfoil', -1, 'Test'), c, 'nonfoil')).toBe(0);
     expect(addPending(up, c, 'nonfoil', 1, 'Test')).toEqual({});        // back to what you own
+    const raised = setCell({}, c, 'nonfoil', 5, 'Test');                // typed 3 → 5
+    const more = addPending(raised, c, 'nonfoil', 1, 'Test');
+    expect(cellValue(more, c, 'nonfoil')).toBe(6);
+    expect(toChanges(more)).toEqual([{ scryfall_id: 'a', finish: 'nonfoil', qty: 6, expected: 3 }]);
     // A stale save still asks you to recheck a typed count.
     expect(summarize(rebaseStale(lowered, [{ scryfall_id: 'a', finish: 'nonfoil', expected: 3, current: 4 }])).moved).toBe(1);
   });

@@ -76,6 +76,24 @@ def test_plan_writes_nothing_and_matches_the_save(two):
         (r["scryfall_id"], r["old"], r["new"]) for r in plan["rows"]]
 
 
+def test_plan_values_the_change_at_each_finish_price(seed_cards, make_card):
+    seed_cards([make_card(id="p", name="Priced", collector_number="7",
+                          prices={"usd": "1.50", "usd_foil": "4.00"}),
+                make_card(id="n", name="Nonfoil only", collector_number="8",
+                          prices={"usd": "2.00", "usd_foil": None}),
+                make_card(id="u", name="Unpriced", collector_number="9",
+                          prices={"usd": None, "usd_foil": None})])
+    inventory.inventory_add("p", "nonfoil", 2)
+    plan = sets.plan_counts([CountChange("p", "nonfoil", 0, expected=2),   # -2 x 1.50
+                             CountChange("p", "foil", add=1),              # +1 x 4.00
+                             CountChange("n", "foil", add=2),              # foil falls back: +2 x 2.00
+                             CountChange("u", "nonfoil", add=3)])          # unpriced
+    units = {(r["scryfall_id"], r["finish"]): r["unit_usd"] for r in plan["rows"]}
+    assert units == {("p", "nonfoil"): 1.5, ("p", "foil"): 4.0, ("n", "foil"): 2.0, ("u", "nonfoil"): None}
+    assert plan["value_change"] == 5.0
+    assert plan["unpriced"] == 3
+
+
 def test_add_row_resolves_against_the_live_count_and_is_never_stale(two):
     plan = sets.plan_counts([CountChange("a", "nonfoil", add=2)])
     inventory.inventory_add("a", "nonfoil", 1)          # someone else wrote since the review
