@@ -216,7 +216,7 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
           lambda: f"{scryfall_art.backfill_illustration_ids()} card rows filled")
     _step("V38 backfill TCGplayer ids",
           lambda: (f"{sets.backfill_tcgplayer_ids()} card rows filled"
-                   if sets.unfilled_tcgplayer_count() else "already filled — skipped"))
+                   if not sets.tcgplayer_ids_backfilled() else "already filled — skipped"))
     _step("built follows pledges (unpledged imports → not built)",
           lambda: decks.backfill_built_state() if (decks.unpledged_built_count() or decks.extra_built_precon_count()) else "nothing to correct — skipped")
 

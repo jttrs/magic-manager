@@ -13,7 +13,7 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Iterable, Iterator
+from typing import Callable, Iterable, Iterator
 from urllib.parse import urlparse
 
 from . import util
@@ -91,6 +91,43 @@ def iter_bulk(path: Path) -> Iterator[dict]:
             line = line.strip().rstrip(",")
             if line and line not in "[]":
                 yield json.loads(line)
+
+
+def backfill_from_bulk(sql: str, row_fn: Callable[[dict], tuple | None], *, refresh: bool = False,
+                       progress: Callable[[str], None] | None = None, batch: int = 2000,
+                       path: Path | None = None) -> int:
+    """Stream the ``default_cards`` bulk file and ``executemany`` ``sql`` with
+    ``row_fn(card)`` (None skips the card) in batches. Returns rows changed. The
+    ONE bulk-backfill loop (illustration ids, TCGplayer ids); pass ``path`` when
+    the caller already resolved the file."""
+    from . import db  # local import: the client module stays importable without the DB layer
+
+    say = progress or (lambda _m: None)
+    if path is None:
+        say("Resolving Scryfall default_cards bulk file…")
+        path = bulk_file("default_cards", refresh=refresh)
+    updated = seen = 0
+    rows: list[tuple] = []
+    with db.connect() as conn:
+        def flush() -> None:
+            nonlocal updated
+            before = conn.total_changes
+            conn.executemany(sql, rows)
+            updated += conn.total_changes - before
+            rows.clear()
+
+        say(f"Streaming {path.name}…")
+        for card in iter_bulk(path):
+            seen += 1
+            row = row_fn(card)
+            if row is not None:
+                rows.append(row)
+            if len(rows) >= batch:
+                flush()
+        flush()
+        conn.commit()
+    say(f"Scanned {seen} cards; filled {updated} rows.")
+    return updated
 
 
 # ---------- search (paginated) ----------

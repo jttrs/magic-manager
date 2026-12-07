@@ -38,9 +38,13 @@ def test_backfill_fills_from_bulk_and_is_idempotent(tmp_db, make_card, seed_card
         f.write("\n".join(json.dumps(r) for r in rows))
     monkeypatch.setattr(scryfall, "bulk_file", lambda t, *, refresh=False: bulk)
     assert sets.unfilled_tcgplayer_count() == 2
+    assert not sets.tcgplayer_ids_backfilled()
     assert sets.backfill_tcgplayer_ids() == 1
     with db.connect() as conn:
         got = {r[0]: tuple(r)[1:] for r in conn.execute("SELECT scryfall_id, tcgplayer_id, tcgplayer_etched_id FROM cards")}
     assert got == {"a": (1, 2), "b": (None, None), "c": (9, 8)}  # never overwrites a stored id
     assert sets.unfilled_tcgplayer_count() == 1
+    assert sets.tcgplayer_ids_backfilled()  # marker set even though "b" has no id in the bulk file
+    with db.connect() as conn:
+        assert db.catalog_setting(conn, "tcgplayer_ids.backfilled") == "default_cards.jsonl.gz"
     assert sets.backfill_tcgplayer_ids() == 0

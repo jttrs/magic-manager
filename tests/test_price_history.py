@@ -9,7 +9,7 @@ from datetime import date
 import py7zr
 import pytest
 
-from magic_manager import db, price_history as ph, scryfall, sets, tcgcsv
+from magic_manager import config as config_mod, db, price_history as ph, scryfall, sets, tcgcsv
 
 SETS = [{"code": "tst", "name": "Test", "set_type": "expansion"},
         {"code": "ttk", "name": "Test Tokens", "set_type": "token", "parent_set_code": "tst"},
@@ -184,8 +184,13 @@ def test_retention_wanted_days_and_prune(env, monkeypatch):
 def test_retention_config(tmp_path, monkeypatch):
     monkeypatch.setenv("MAGIC_MANAGER_CONFIG_DIR", str(tmp_path))
     assert ph.retention() == ph.Retention()  # no file
+    config_mod._cached_toml.cache_clear()  # load_toml caches the "no file" result per dir
     (tmp_path / "price_history.toml").write_text("[retention]\ndaily_days = 30\n")
     assert ph.retention() == ph.Retention(daily_days=30, weekly_weekday=0)
+    config_mod._cached_toml.cache_clear()
+    (tmp_path / "price_history.toml").write_text('[retention]\ndaily_days = "x"\n')
+    assert ph.retention() == ph.Retention()  # bad value -> defaults (warns)
+    config_mod._cached_toml.cache_clear()
 
 
 def test_record_sync_prices_only_owned_roots(env, make_card):
@@ -256,3 +261,63 @@ def test_prune_keeps_mondays_by_integer_weekday(env, monkeypatch):
     kept = {r[3] for r in _hist()}
     assert kept == {d.isoformat() for d in old if d.weekday() == 0}
     assert all(date.fromisoformat(k).weekday() == 0 for k in kept) and len(kept) == 2
+
+
+def test_corrupt_cached_archive_is_redownloaded(env, archives):
+    archives["have"]["2025-06-05"] = ROWS
+    uni = ph.universe(families=["tst"])
+    bad = env / "arch" / "prices-2025-06-05.ppmd.7z"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    bad.write_bytes(b"garbage")
+    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "failed"
+    assert not bad.exists() and archives["calls"] == []
+    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "loaded"
+    assert archives["calls"] == ["2025-06-05"]
+
+
+def test_empty_universe_records_nothing_and_notes(env, archives):
+    with db.connect() as conn:
+        conn.execute("UPDATE cards SET tcgplayer_id = NULL, tcgplayer_etched_id = NULL")
+    r = ph.backfill(start="2025-06-02", end="2025-06-09")
+    assert r.note and "backfill-tcgplayer-ids" in r.note and r.days_loaded == 0
+    assert archives["calls"] == []
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM price_history_days").fetchone()[0] == 0
+    with db.connect() as conn:
+        conn.execute("DELETE FROM inventory")
+    assert "no set families" in ph.backfill(start="2025-06-02", end="2025-06-09").note
+
+
+def test_cli_backfill_exits_1_with_note(env, archives):
+    from typer.testing import CliRunner
+    from magic_manager.cli import app
+    with db.connect() as conn:
+        conn.execute("UPDATE cards SET tcgplayer_id = NULL, tcgplayer_etched_id = NULL")
+    res = CliRunner().invoke(app, ["prices", "backfill", "--from", "2025-06-02", "--to", "2025-06-09"])
+    assert res.exit_code == 1 and "backfill-tcgplayer-ids" in res.output
+
+
+def test_recent_missing_day_retried_only_if_checked_early(env, archives, monkeypatch):
+    d = date(2025, 6, 9)  # a Monday
+    now = {"v": "2025-06-09T12:00:00Z"}
+    monkeypatch.setattr(db, "_utcnow_iso", lambda: now["v"])
+    monkeypatch.setattr(ph, "_today", lambda: d)
+    r = ph.capture()
+    assert r.days_missing >= 1
+    with db.connect() as conn:
+        assert conn.execute("SELECT status FROM price_history_days WHERE day = '2025-06-09'").fetchone()[0] == "missing"
+    # a week later the archive exists: the day was checked on D itself -> retried
+    archives["have"]["2025-06-09"] = ROWS
+    monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 16))
+    now["v"] = "2025-06-16T12:00:00Z"
+    r = ph.backfill(start="2025-06-09", end="2025-06-09")
+    assert r.days_loaded == 1
+    # first checked when already 5 days old -> trusted as missing, never retried
+    monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 30))
+    now["v"] = "2025-06-20T12:00:00Z"
+    r = ph.backfill(start="2025-06-16", end="2025-06-16")
+    assert r.days_missing == 1
+    archives["have"]["2025-06-16"] = ROWS
+    now["v"] = "2025-06-30T12:00:00Z"
+    r = ph.backfill(start="2025-06-16", end="2025-06-16")
+    assert (r.days_loaded, r.days_skipped) == (0, 1)

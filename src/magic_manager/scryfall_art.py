@@ -27,32 +27,13 @@ def backfill_illustration_ids(*, refresh: bool = False,
     """Fill NULL ``cards.illustration_id`` from Scryfall's ``default_cards`` bulk
     file (gzip'd JSONL — streamed one card per line, never fully loaded). Only rows
     whose value is NULL are touched; returns rows updated."""
-    say = progress or (lambda _m: None)
-    say("Resolving Scryfall default_cards bulk file…")
-    path = scryfall.bulk_file("default_cards", refresh=refresh)
-    sql = "UPDATE cards SET illustration_id = ? WHERE scryfall_id = ? AND illustration_id IS NULL"
-    updated = seen = 0
-    batch: list[tuple[str, str]] = []
-    with db.connect() as conn:
-        def flush() -> None:
-            nonlocal updated
-            before = conn.total_changes
-            conn.executemany(sql, batch)
-            updated += conn.total_changes - before
-            batch.clear()
+    def row(card: dict) -> tuple[str, str] | None:
+        ill = db.card_illustration_id(card)
+        return (ill, card["id"]) if ill and card.get("id") else None
 
-        say(f"Streaming {path.name}…")
-        for card in scryfall.iter_bulk(path):
-            seen += 1
-            ill = db.card_illustration_id(card)
-            if ill and card.get("id"):
-                batch.append((ill, card["id"]))
-            if len(batch) >= _BATCH:
-                flush()
-        flush()
-        conn.commit()
-    say(f"Scanned {seen} cards; filled {updated} rows.")
-    return updated
+    return scryfall.backfill_from_bulk(
+        "UPDATE cards SET illustration_id = ? WHERE scryfall_id = ? AND illustration_id IS NULL",
+        row, refresh=refresh, progress=progress, batch=_BATCH)
 
 
 # ---------- tag lookup ----------

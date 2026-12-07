@@ -10,6 +10,7 @@ CLI and ``scripts/price_trends.py`` only relay :func:`render_markdown`.
 """
 from __future__ import annotations
 
+import bisect
 import re
 import statistics
 from dataclasses import asdict, dataclass, field
@@ -124,6 +125,8 @@ def basket(selector: str, *, owned: bool) -> list[Item]:
             and not any(m.kind == "owned" for m in sel.modifiers)):
         text = selector + " owned"
     rows = selectors.materialize_or_raise(text)
+    if owned and sel.term.kind == "wishlist":
+        rows = selectors._modifier_owned(rows)  # copies held, not copies wanted
     merged: dict[tuple[str, str], Item] = {}
     for r in rows:
         key = (r.scryfall_id, r.finish)
@@ -144,40 +147,70 @@ def basket(selector: str, *, owned: bool) -> list[Item]:
 
 # ---------- history lookups ----------
 
-def _one_source(c, source: str, keys: set[tuple[str, str]], lo: str, hi: str) -> dict[tuple[str, str], float]:
-    """Newest price in ``[lo, hi]`` per ``(scryfall_id, finish)`` for one source."""
-    ids = price_history.series_ids(c, ((sid, fin, source) for sid, fin in keys), create=False)
-    by_series = {series_id: (sid, fin) for (sid, fin, _src), series_id in ids.items()}
-    lo_n, hi_n = price_history.day_num(lo), price_history.day_num(hi)
-    found: dict[tuple[str, str], tuple[int, int]] = {}
-    for chunk in util.chunks(sorted(by_series), 500):
-        marks = ",".join("?" * len(chunk))
-        for series_id, day, cents in c.execute(
-                f"SELECT series_id, day, cents FROM card_price_history WHERE series_id IN ({marks}) "
-                f"AND day BETWEEN ? AND ?", (*chunk, lo_n, hi_n)):
-            key = by_series[series_id]
-            if key not in found or day > found[key][0]:
-                found[key] = (day, cents)           # the newest day wins
-    return {k: cents / 100 for k, (_d, cents) in found.items()}
+class _PriceIndex:
+    """History for a set of ``(scryfall_id, finish)`` keys over ``[lo, hi]``,
+    loaded once per source into per-series sorted day lists so any number of
+    :meth:`at` lookups are in memory. Lookup rule (one place): the newest row in
+    ``[day - TOLERANCE_DAYS, day]``; the requested source first, then — for
+    ``tcgplayer`` only — ``scryfall``; a still-missing foil key falls back to the
+    printing's ``etched`` series (inventory stores etched as foil) by the same rule."""
+
+    def __init__(self, keys: list[tuple[str, str]], source: str,
+                 series: dict[tuple[str, str, str], tuple[list[int], list[int]]]):
+        self.keys = keys
+        self.sources = [source] + (["scryfall"] if source == "tcgplayer" else [])
+        self._series = series
+
+    @classmethod
+    def load(cls, keys: Iterable[tuple[str, str]], lo: date, hi: date, source: str, conn=None) -> "_PriceIndex":
+        wanted = list(dict.fromkeys(keys))
+        index = cls(wanted, source, {})
+        lookup = list(dict.fromkeys(wanted + [(sid, "etched") for sid, fin in wanted if fin == "foil"]))
+        lo_n, hi_n = price_history.day_num(lo), price_history.day_num(hi)
+        with db.transaction(conn) as c:
+            for src in index.sources:
+                ids = price_history.series_ids(c, ((sid, fin, src) for sid, fin in lookup), create=False)
+                by_series = {series_id: key for key, series_id in ids.items()}
+                for chunk in util.chunks(sorted(by_series), 500):
+                    marks = ",".join("?" * len(chunk))
+                    for series_id, day, cents in c.execute(
+                            f"SELECT series_id, day, cents FROM card_price_history WHERE series_id IN ({marks}) "
+                            f"AND day BETWEEN ? AND ? ORDER BY day", (*chunk, lo_n, hi_n)):
+                        days, vals = index._series.setdefault(by_series[series_id], ([], []))
+                        days.append(day)
+                        vals.append(cents)
+        return index
+
+    def _find(self, sid: str, finish: str, day_n: int) -> float | None:
+        for src in self.sources:
+            s = self._series.get((sid, finish, src))
+            if s:
+                i = bisect.bisect_right(s[0], day_n) - 1
+                if i >= 0 and s[0][i] >= day_n - TOLERANCE_DAYS:
+                    return s[1][i] / 100
+        return None
+
+    def at(self, day: date, keys: Iterable[tuple[str, str]] | None = None) -> dict[tuple[str, str], float]:
+        day_n = price_history.day_num(day)
+        out: dict[tuple[str, str], float] = {}
+        for sid, fin in (self.keys if keys is None else keys):
+            p = self._find(sid, fin, day_n)
+            if p is None and fin == "foil":
+                p = self._find(sid, "etched", day_n)
+            if p is not None:
+                out[(sid, fin)] = p
+        return out
 
 
 def prices_at(keys: Iterable[tuple[str, str]], day: date, *, source: str, conn=None) -> dict[tuple[str, str], float]:
     """Unit price per ``(scryfall_id, finish)``: the newest row in
     ``[day - TOLERANCE_DAYS, day]``. For ``tcgplayer`` gaps are filled from
-    ``scryfall`` rows by the same rule — never the reverse."""
-    wanted = set(keys)
+    ``scryfall`` rows by the same rule — never the reverse. A foil key with no
+    foil series falls back to the printing's etched series."""
+    wanted = list(dict.fromkeys(keys))
     if not wanted:
         return {}
-    lo, hi = (day - timedelta(days=TOLERANCE_DAYS)).isoformat(), day.isoformat()
-    with db.transaction(conn) as c:
-        out = {k: p for k, p in _one_source(c, source, wanted, lo, hi).items() if k in wanted}
-        if source == "tcgplayer":
-            gap = wanted - out.keys()
-            if gap:
-                for k, p in _one_source(c, "scryfall", gap, lo, hi).items():
-                    if k not in out:
-                        out[k] = p
-    return out
+    return _PriceIndex.load(wanted, day - timedelta(days=TOLERANCE_DAYS), day, source, conn).at(day)
 
 
 def _history_bounds(conn=None) -> tuple[date | None, date | None]:
@@ -240,7 +273,6 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
         raise ValueError(f"bad source {source!r}: use tcgplayer|scryfall")
     today = today or datetime.now(timezone.utc).date()
     first, last = _history_bounds()
-    start = parse_since(since, today=today, first_day=first)
     if until:
         try:
             end = date.fromisoformat(until)
@@ -248,18 +280,22 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
             raise ValueError(f"bad --until {until!r}: use YYYY-MM-DD") from None
     else:
         end = last or today
+    start = parse_since(since, today=end, first_day=first)
     if start > end:
         raise ValueError(f"window starts {start} after it ends {end}")
     items = basket(selector, owned=owned)
     notes: list[str] = []
+    if not until and last is not None and last < today - timedelta(days=TOLERANCE_DAYS):
+        notes.append(f"history ends {last} — run mm prices capture to bring it up to date")
     if first is None:
         notes.append("no history loaded — run mm prices backfill")
     elif start < first - timedelta(days=TOLERANCE_DAYS):
         notes.append(f"history only starts {first}; earlier prices are unavailable")
 
     keys = [(i.scryfall_id, i.finish) for i in items]
-    p_start = prices_at(keys, start, source=source)
-    p_end = prices_at(keys, end, source=source)
+    idx = _PriceIndex.load(keys, start - timedelta(days=TOLERANCE_DAYS), end, source)
+    p_start = idx.at(start)
+    p_end = idx.at(end)
     movers = [Mover(i, p_start[(i.scryfall_id, i.finish)], p_end[(i.scryfall_id, i.finish)])
               for i in items if (i.scryfall_id, i.finish) in p_start and (i.scryfall_id, i.finish) in p_end]
     unpriced = [i for i in items if (i.scryfall_id, i.finish) not in p_start
@@ -273,7 +309,7 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
     for label, days in _ANCHORS:
         d = end - timedelta(days=days)
         if start < d < end and pkeys:
-            pm = prices_at(pkeys, d, source=source)
+            pm = idx.at(d, pkeys)
             if covered(pm):
                 anchors.append((label, pm))
             else:
@@ -305,7 +341,7 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
     if movers:
         d = start + timedelta(days=(7 - start.weekday()) % 7)
         while d <= end:
-            pm = prices_at(pkeys, d, source=source)
+            pm = idx.at(d, pkeys)
             if covered(pm):
                 weekly.append((d.isoformat(), _value(movers, pm)))
             d += timedelta(days=7)

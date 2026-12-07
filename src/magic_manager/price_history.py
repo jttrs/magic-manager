@@ -37,7 +37,6 @@ import json
 import os
 import sys
 import tempfile
-import tomllib
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -60,23 +59,16 @@ class Retention:
     weekly_weekday: int = 0  # Monday
 
 
-def _config_path() -> Path:
-    return config_mod.config_dir() / "price_history.toml"
-
-
 def retention() -> Retention:
     """The retention rule from ``config/price_history.toml`` ``[retention]``,
     falling back to the baked-in defaults for a missing file or key."""
     ret = Retention()
+    data = config_mod.load_toml("price_history.toml").get("retention") or {}
     try:
-        with open(_config_path(), "rb") as f:
-            data = (tomllib.load(f).get("retention") or {})
         return Retention(daily_days=int(data.get("daily_days", ret.daily_days)),
                          weekly_weekday=int(data.get("weekly_weekday", ret.weekly_weekday)))
-    except FileNotFoundError:
-        return ret
-    except Exception as e:  # noqa: BLE001 — bad config shouldn't break the run
-        print(f"  warn: could not parse {_config_path()} ({e!r}); using defaults", file=sys.stderr)
+    except (ValueError, TypeError) as e:  # bad config shouldn't break the run
+        print(f"  warn: bad [retention] in price_history.toml ({e!r}); using defaults", file=sys.stderr)
         return ret
 
 
@@ -240,6 +232,7 @@ class BackfillResult:
     days_failed: int = 0
     rows: int = 0
     failures: list[tuple[str, str]] = field(default_factory=list)
+    note: str | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -297,6 +290,7 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
             for sid, finish in targets:
                 prices[(sid, finish)] = float(price)
     except Exception as e:  # noqa: BLE001 — corrupt/unreadable archive: a failed day, not a crash
+        path.unlink(missing_ok=True)  # so the next run downloads it again
         return settle("failed", 0, f"{type(e).__name__}: {e}")
     with db.transaction(conn) as c:
         write_prices(c, [(sid, fin, SOURCE_ARCHIVE, ds, p) for (sid, fin), p in prices.items()])
@@ -305,9 +299,10 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
     return DayResult(ds, "loaded", len(prices))
 
 
-def _day_records(conn) -> dict[str, tuple[str, str | None]]:
-    return {d: (st, h) for d, st, h in conn.execute(
-        "SELECT day, status, universe_hash FROM price_history_days WHERE source = ?", (SOURCE_ARCHIVE,))}
+def _day_records(conn) -> dict[str, tuple[str, str | None, str | None]]:
+    return {d: (st, h, at) for d, st, h, at in conn.execute(
+        "SELECT day, status, universe_hash, loaded_at FROM price_history_days WHERE source = ?",
+        (SOURCE_ARCHIVE,))}
 
 
 def backfill(*, start: str | None = None, end: str | None = None,
@@ -328,16 +323,23 @@ def backfill(*, start: str | None = None, end: str | None = None,
     roots = {f.lower() for f in families} if topup else sets.owned_family_roots()
     rhash = universe_hash(roots)
     uni = universe(families=roots)
+    res = BackfillResult()
+    if not uni and not topup:
+        res.note = ("you own no set families yet" if not roots else
+                    "no owned printings have TCGplayer ids — run `mm set backfill-tcgplayer-ids` first")
+        return res
     with db.transaction() as c:
         records = _day_records(c)
-    res = BackfillResult()
     days = wanted_days(first, last, today=today, ret=ret)
     for i, d in enumerate(days, start=1):
         ds = d.isoformat()
         rec = records.get(ds)
         if not force and not topup and rec:
-            status, h = rec
-            retry = status == "failed" or (status == "missing" and (today - d).days <= _RECENT_RETRY_DAYS)
+            status, h, checked_at = rec
+            # a 'missing' day checked soon after it happened may just not be published yet
+            retry = status == "failed" or (
+                status == "missing" and checked_at is not None
+                and (date.fromisoformat(checked_at[:10]) - d).days <= _RECENT_RETRY_DAYS)
             if not retry and (status == "missing" or (status == "loaded" and h == rhash)):
                 res.days_skipped += 1
                 continue

@@ -1885,46 +1885,45 @@ def backfill_released_at(*, conn=None) -> int:
         return _do(c)
 
 
+_TCGPLAYER_IDS_KEY = "tcgplayer_ids.backfilled"
+
+
 def unfilled_tcgplayer_count(*, conn=None) -> int:
-    """Cards with neither TCGplayer id yet (the skip guard for the backfill)."""
+    """Cards with neither TCGplayer id yet."""
     with db.transaction(conn) as c:
         return c.execute(
             "SELECT COUNT(*) FROM cards WHERE tcgplayer_id IS NULL AND tcgplayer_etched_id IS NULL"
         ).fetchone()[0]
 
 
+def tcgplayer_ids_backfilled(*, conn=None) -> bool:
+    """True once :func:`backfill_tcgplayer_ids` has completed (the skip guard:
+    sync projects ids for new cards, so old rows are filled exactly once —
+    cards the bulk file has no id for stay NULL forever and don't count)."""
+    with db.transaction(conn) as c:
+        return db.catalog_setting(c, _TCGPLAYER_IDS_KEY) is not None
+
+
 def backfill_tcgplayer_ids(*, refresh: bool = False, progress=None) -> int:
     """Fill NULL ``cards.tcgplayer_id`` / ``tcgplayer_etched_id`` from Scryfall's
     ``default_cards`` bulk file (streamed). Only NULL columns are touched;
-    returns rows changed."""
+    returns rows changed and records the run in ``catalog_settings``."""
     say = progress or (lambda _m: None)
     say("Resolving Scryfall default_cards bulk file…")
     path = scryfall.bulk_file("default_cards", refresh=refresh)
-    sql = ("UPDATE cards SET tcgplayer_id = COALESCE(tcgplayer_id, ?), "
-           "tcgplayer_etched_id = COALESCE(tcgplayer_etched_id, ?) "
-           "WHERE scryfall_id = ? AND (tcgplayer_id IS NULL OR tcgplayer_etched_id IS NULL)")
-    updated = seen = 0
-    batch: list[tuple] = []
-    with db.connect() as conn:
-        def flush() -> None:
-            nonlocal updated
-            before = conn.total_changes
-            conn.executemany(sql, batch)
-            updated += conn.total_changes - before
-            batch.clear()
 
-        say(f"Streaming {path.name}…")
-        for card in scryfall.iter_bulk(path):
-            seen += 1
-            tid, eid = card.get("tcgplayer_id"), card.get("tcgplayer_etched_id")
-            if (tid or eid) and card.get("id"):
-                batch.append((tid, eid, card["id"]))
-            if len(batch) >= 2000:
-                flush()
-        flush()
-        conn.commit()
-    say(f"Scanned {seen} cards; filled {updated} rows.")
-    return updated
+    def row(card: dict) -> tuple | None:
+        tid, eid = card.get("tcgplayer_id"), card.get("tcgplayer_etched_id")
+        return (tid, eid, card["id"]) if (tid or eid) and card.get("id") else None
+
+    n = scryfall.backfill_from_bulk(
+        "UPDATE cards SET tcgplayer_id = COALESCE(tcgplayer_id, ?), "
+        "tcgplayer_etched_id = COALESCE(tcgplayer_etched_id, ?) "
+        "WHERE scryfall_id = ? AND (tcgplayer_id IS NULL OR tcgplayer_etched_id IS NULL)",
+        row, progress=progress, path=path)
+    with db.transaction() as c:
+        db.set_catalog_setting(c, _TCGPLAYER_IDS_KEY, path.name)
+    return n
 
 
 def _rollup_deck_prices(

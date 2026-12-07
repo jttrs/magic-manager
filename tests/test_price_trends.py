@@ -215,3 +215,41 @@ def test_cli_trend(env):
                  ["inventory", "--card", "Alpha Card"], ["inventory", "--by", "color"]):
         res = runner.invoke(app, ["prices", "trend", *args])
         assert res.exit_code == 2, (args, res.output)
+
+
+def test_owned_wishlist_weights_by_copies_held(env):
+    from magic_manager import wishlist
+    wishlist.wishlist_add("a1", "nonfoil", "want", 4)   # 3 held, 4 wanted
+    wishlist.wishlist_add("a4", "nonfoil", "want", 2)   # not held
+    items = pt.basket("wishlist", owned=True)
+    assert {(i.scryfall_id, i.finish): i.weight for i in items} == {("a1", "nonfoil"): 3}
+    assert {i.scryfall_id: i.weight for i in pt.basket("wishlist", owned=False)} == {"a1": 1, "a4": 1}
+
+
+def test_etched_only_printing_is_priced_via_foil_key(env, make_card, seed_cards):
+    seed_cards([make_card(id="e1", name="Etched Card", collector_number="7", finishes=["etched"]),
+                make_card(id="e2", name="Both Card", collector_number="8", finishes=["foil", "etched"])])
+    with db.connect() as conn:
+        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('e1', 'foil', 2)")
+        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('e2', 'foil', 1)")
+    T = "tcgplayer"
+    _hist([("e1", "etched", T, "2025-04-01", 10.0), ("e1", "etched", T, "2025-06-30", 15.0),
+           ("e2", "etched", T, "2025-04-01", 99.0), ("e2", "etched", T, "2025-06-30", 99.0),
+           ("e2", "foil", T, "2025-04-01", 4.0), ("e2", "foil", T, "2025-06-30", 6.0)])
+    # a1/a2 (nonfoil, held) are in the basket too; look only at the foil positions
+    r = pt.trend("inventory", owned=True, since="2025-04-01", today=TODAY)
+    assert not [i for i in r.unpriced if i.scryfall_id in ("e1", "e2")]
+    foil = {m.item.scryfall_id: (m.start, m.end) for m in r.risers + r.fallers if m.item.finish == "foil"}
+    assert foil == {"e1": (10.0, 15.0), "e2": (4.0, 6.0)}  # e2 uses its foil series, not etched
+    assert r.total.start_value == pytest.approx(130.0 + 2 * 10.0 + 4.0)   # e2 uses its foil series, not etched
+    assert r.total.end_value == pytest.approx(136.0 + 2 * 15.0 + 6.0)
+    assert pt.prices_at([("e1", "foil")], date(2025, 6, 30), source="tcgplayer") == {("e1", "foil"): 15.0}
+
+
+def test_relative_window_counts_back_from_last_loaded_day(env):
+    late = date(2025, 7, 20)   # last loaded day is 2025-06-30: 20 days ago
+    r = pt.trend("inventory", owned=True, since="7d", today=late)
+    assert (r.start_day, r.end_day) == ("2025-06-23", "2025-06-30")
+    assert "history ends 2025-06-30 — run mm prices capture to bring it up to date" in r.notes
+    r = pt.trend("inventory", owned=True, since="7d", until="2025-06-30", today=late)
+    assert not any(n.startswith("history ends") for n in r.notes)
