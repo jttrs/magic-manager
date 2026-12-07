@@ -144,19 +144,6 @@ Small PRs, one per item.
   More families, authored the same way (`card-functions-author`): the six so far cover about a
   third of Commander cards; next by EDHREC weight are removal, card draw, ramp, counterspells and
   protection.
-- **Card-function probe gaps** (found by comparing unlisted Tagger tags against the catalog). The
-  family probes never see these wordings, so no function can tag them — widen each probe, then
-  bring coverage back to zero unexplained shapes:
-  - graveyard hate worded "exile all graveyards" / "exile target player's graveyard" / "exile …
-    cards **in** your graveyard" (the probe only reads "**from** … graveyard"; ~60 cards: Thraben
-    Charm, Kaya's Guile, Mizzix's Mastery) → `graveyard.exile.hate` / `.yours`;
-  - collect evidence (24 cards; its reminder text is stripped) → `graveyard.exile.cost`;
-  - "put there from the battlefield this turn" and gravestorm (27: Brought Back, Second Sunrise,
-    Faith's Reward) → `dies.trigger.this_turn`;
-  - moving counters of any kind (18: The Ozolith, Nesting Grounds, Resourceful Defense) →
-    `counters.move`;
-  - small: shuffle a graveyard into a library (3), reanimate cards "in/of" an opponent's graveyard
-    (4: Supper for Spiders, Bone Dancer), "each player …, then creates" (Awaken the Erstwhile).
 
 ## 4. Deferred by decision
 
