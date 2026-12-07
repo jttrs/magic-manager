@@ -321,6 +321,38 @@ export type ArtTagsOut = {
 };
 
 /**
+ * BelowPledgedOut
+ */
+export type BelowPledgedOut = {
+    /**
+     * Scryfall Id
+     */
+    scryfall_id: string;
+    /**
+     * Finish
+     */
+    finish: 'nonfoil' | 'foil';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Qty
+     */
+    qty: number;
+    /**
+     * Pledged
+     */
+    pledged: number;
+    /**
+     * Decks
+     *
+     * Built decks holding the pledged copies.
+     */
+    decks: Array<string>;
+};
+
+/**
  * BlockerOut
  */
 export type BlockerOut = {
@@ -1139,6 +1171,60 @@ export type ChecklistOut = {
      * Rows
      */
     rows: Array<CountRowOut>;
+};
+
+/**
+ * ChecklistPreviewOut
+ *
+ * What saving these changes would do — nothing is written.
+ */
+export type ChecklistPreviewOut = {
+    /**
+     * Rows
+     *
+     * Cells that would change.
+     */
+    rows: Array<PlanRowOut>;
+    /**
+     * Unknown
+     */
+    unknown: Array<string>;
+    /**
+     * Stale
+     */
+    stale: Array<StaleRowOut>;
+    /**
+     * Below Pledged
+     */
+    below_pledged: Array<BelowPledgedOut>;
+    /**
+     * Copies Added
+     */
+    copies_added: number;
+    /**
+     * Copies Removed
+     */
+    copies_removed: number;
+    /**
+     * Value Change
+     */
+    value_change: number;
+    /**
+     * Unpriced
+     */
+    unpriced: number;
+    /**
+     * Mode
+     *
+     * additive = only adds, so the save can be reverted from History.
+     */
+    mode: 'additive' | 'replace';
+    /**
+     * Ok
+     *
+     * No problems: the save would be accepted as is.
+     */
+    ok: boolean;
 };
 
 /**
@@ -2115,6 +2201,8 @@ export type CopyIn = {
 
 /**
  * CountIn
+ *
+ * One cell: either ``qty`` (set the count) or ``add`` (copies to add to the live count).
  */
 export type CountIn = {
     /**
@@ -2127,12 +2215,20 @@ export type CountIn = {
     finish: 'nonfoil' | 'foil';
     /**
      * Qty
+     *
+     * The new count (modify).
      */
-    qty: number;
+    qty?: number | null;
+    /**
+     * Add
+     *
+     * Copies to add to whatever is owned when saved (add). Never stale.
+     */
+    add?: number | null;
     /**
      * Expected
      *
-     * Count the editor started from; refused (409) if the collection moved since.
+     * Count the editor started from (qty rows); refused (409) if the collection moved since.
      */
     expected?: number | null;
 };
@@ -4924,6 +5020,56 @@ export type PieceOut = {
 };
 
 /**
+ * PlanRowOut
+ */
+export type PlanRowOut = {
+    /**
+     * Scryfall Id
+     */
+    scryfall_id: string;
+    /**
+     * Finish
+     */
+    finish: 'nonfoil' | 'foil';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Set Code
+     */
+    set_code: string;
+    /**
+     * Collector Number
+     */
+    collector_number: string;
+    /**
+     * Kind
+     */
+    kind: 'add' | 'set';
+    /**
+     * Old
+     */
+    old: number;
+    /**
+     * New
+     */
+    new: number;
+    /**
+     * Delta
+     */
+    delta: number;
+    /**
+     * Pledged
+     */
+    pledged: number;
+    /**
+     * Unit Usd
+     */
+    unit_usd: number | null;
+};
+
+/**
  * PreconOptionOut
  */
 export type PreconOptionOut = {
@@ -6730,6 +6876,28 @@ export type SldEditionOut = {
      * Its TCGplayer product page — the link a watched drop tracks.
      */
     tcgplayer_url?: string | null;
+};
+
+/**
+ * StaleRowOut
+ */
+export type StaleRowOut = {
+    /**
+     * Scryfall Id
+     */
+    scryfall_id: string;
+    /**
+     * Finish
+     */
+    finish: 'nonfoil' | 'foil';
+    /**
+     * Expected
+     */
+    expected: number;
+    /**
+     * Current
+     */
+    current: number;
 };
 
 /**
@@ -9701,6 +9869,31 @@ export type CollectionBuyListResponses = {
 };
 
 export type CollectionBuyListResponse = CollectionBuyListResponses[keyof CollectionBuyListResponses];
+
+export type CollectionChecklistPreviewData = {
+    body: ChecklistIn;
+    path?: never;
+    query?: never;
+    url: '/api/collection/checklist/preview';
+};
+
+export type CollectionChecklistPreviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CollectionChecklistPreviewError = CollectionChecklistPreviewErrors[keyof CollectionChecklistPreviewErrors];
+
+export type CollectionChecklistPreviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChecklistPreviewOut;
+};
+
+export type CollectionChecklistPreviewResponse = CollectionChecklistPreviewResponses[keyof CollectionChecklistPreviewResponses];
 
 export type CollectionChecklistData = {
     body: ChecklistIn;

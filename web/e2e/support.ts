@@ -23,6 +23,34 @@ export function rankingPage<T extends { rows: { name: string; facts: { owned?: n
   return { ...r, rows: hits.slice(offset, offset + limit), total: hits.length, offset };
 }
 
+type PlanCard = { scryfall_id: string; name: string; set_code: string; collector_number: string; owned: Record<string, number>; pledged: Record<string, number>; price_usd: number | null; price_usd_foil: number | null };
+type PlanChange = { scryfall_id: string; finish: 'nonfoil' | 'foil'; qty?: number | null; add?: number | null };
+
+/** The server's dry run (POST /api/collection/checklist/preview), offline: rows for the cells that change. */
+export function planPreview(cards: readonly PlanCard[], changes: readonly PlanChange[]) {
+  const byId = new Map(cards.map((c) => [c.scryfall_id, c]));
+  const rows = changes.flatMap((ch) => {
+    const c = byId.get(ch.scryfall_id);
+    if (!c) return [];
+    const old = c.owned[ch.finish] ?? 0;
+    const target = ch.add != null ? old + ch.add : (ch.qty ?? old);
+    if (target === old) return [];
+    return [{
+      scryfall_id: c.scryfall_id, finish: ch.finish, name: c.name, set_code: c.set_code, collector_number: c.collector_number,
+      kind: ch.add != null ? 'add' : 'set', old, new: target, delta: target - old, pledged: c.pledged[ch.finish] ?? 0,
+      unit_usd: ch.finish === 'foil' ? c.price_usd_foil : c.price_usd,
+    }];
+  });
+  const copies_added = rows.reduce((n, r) => n + Math.max(0, r.delta), 0);
+  const copies_removed = rows.reduce((n, r) => n + Math.max(0, -r.delta), 0);
+  return {
+    rows, unknown: [], stale: [], below_pledged: [], copies_added, copies_removed,
+    value_change: Math.round(rows.reduce((v, r) => v + r.delta * (r.unit_usd ?? 0), 0) * 100) / 100,
+    unpriced: rows.filter((r) => r.unit_usd == null).length,
+    mode: copies_removed ? 'replace' : 'additive', ok: true,
+  };
+}
+
 export const fixtures = { compare, commanders, families, collectionBlb, decks, recipes, deckDetail, ranking, rankingOptions };
 
 export async function mockApi(page: Page, overrides: Record<string, (url: URL) => { status?: number; json: unknown }> = {}) {
@@ -47,6 +75,10 @@ export async function mockApi(page: Page, overrides: Record<string, (url: URL) =
     if (url.pathname === '/api/edhrec/commanders') return route.fulfill({ json: commanders });
     if (url.pathname === '/api/collection/families') return route.fulfill({ json: families });
     if (url.pathname === '/api/collection') return route.fulfill({ json: collectionBlb });
+    if (url.pathname === '/api/collection/checklist/preview') {
+      const body = route.request().postDataJSON() as { changes: PlanChange[] };
+      return route.fulfill({ json: planPreview(collectionBlb.cards, body.changes) });
+    }
     if (url.pathname === '/api/collection/buy-list') {
       const body = route.request().postDataJSON() as { target: string; items: { scryfall_id: string }[] };
       const text = body.items.map((i) => `1 ${i.scryfall_id} [${body.target}]`).join('\n');

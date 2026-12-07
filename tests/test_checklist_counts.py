@@ -54,6 +54,71 @@ def test_zero_removes_and_records_negative_delta(two):
     assert d["delta"] == -3
 
 
+def _ledger():
+    with db.connect() as c:
+        return (c.execute("SELECT COUNT(*) FROM inventory_events").fetchone()[0],
+                c.execute("SELECT COUNT(*) FROM ingest_events").fetchone()[0],
+                c.execute("SELECT scryfall_id, finish, quantity FROM inventory ORDER BY 1, 2").fetchall())
+
+
+def test_plan_writes_nothing_and_matches_the_save(two):
+    changes = [CountChange("a", "nonfoil", 1, expected=3), CountChange("b", "foil", add=2),
+               CountChange("c", "foil", 1, expected=1)]   # no-op
+    before = [tuple(r) for r in _ledger()[2]], _ledger()[:2]
+    plan = sets.plan_counts(changes)
+    assert ([tuple(r) for r in _ledger()[2]], _ledger()[:2]) == before
+    assert plan["ok"] and plan["mode"] == "replace"
+    assert [(r["scryfall_id"], r["kind"], r["old"], r["new"]) for r in plan["rows"]] == [
+        ("a", "set", 3, 1), ("b", "add", 0, 2)]
+    assert (plan["copies_added"], plan["copies_removed"]) == (2, 2)
+    res = sets.apply_counts(changes, label="web:checklist · Test")
+    assert [(r["scryfall_id"], r["old_qty"], r["new_qty"]) for r in res["rows"]] == [
+        (r["scryfall_id"], r["old"], r["new"]) for r in plan["rows"]]
+
+
+def test_add_row_resolves_against_the_live_count_and_is_never_stale(two):
+    plan = sets.plan_counts([CountChange("a", "nonfoil", add=2)])
+    inventory.inventory_add("a", "nonfoil", 1)          # someone else wrote since the review
+    res = sets.apply_counts([CountChange("a", "nonfoil", add=2)], label="web:checklist · Test")
+    assert plan["rows"][0]["new"] == 5 and _qty("a", "nonfoil") == 6
+    assert res["rows"] == [{"scryfall_id": "a", "finish": "nonfoil", "old_qty": 4, "new_qty": 6}]
+
+
+def test_all_adds_is_additive_and_revertible_mixed_is_not(two):
+    res = sets.apply_counts([CountChange("a", "nonfoil", add=1), CountChange("b", "foil", 2, expected=0)],
+                            label="web:checklist · Test")
+    ev = _events()[-1]
+    assert ev["mode"] == "additive"
+    assert ingest.not_revertible_reason("checklist", ev["mode"], ev["label"], ev["status"]) is None
+    sets.apply_counts([CountChange("a", "nonfoil", add=1), CountChange("c", "foil", 0, expected=1)],
+                      label="web:checklist · Test")
+    ev = _events()[-1]
+    assert ev["mode"] == "replace"
+    assert ingest.not_revertible_reason("checklist", ev["mode"], ev["label"], ev["status"]) is not None
+    assert res["ingest_id"] is not None
+
+
+def test_plan_lists_every_problem_instead_of_raising(two):
+    with db.connect() as c:
+        c.execute("INSERT INTO decks (slug, name, created_at, updated_at) VALUES ('d', 'Deck', '2025-01-01', '2025-01-01')")
+        did = c.execute("SELECT deck_id FROM decks WHERE slug='d'").fetchone()[0]
+        c.execute("INSERT INTO deck_assignments VALUES (?, 'a', 'nonfoil', 2, '2025-01-01')", (did,))
+    plan = sets.plan_counts([CountChange("a", "nonfoil", 1, expected=3), CountChange("c", "foil", 3, expected=0),
+                             CountChange("zz", "foil", add=1)])
+    assert not plan["ok"] and plan["unknown"] == ["zz"]
+    assert plan["stale"] == [{"scryfall_id": "c", "finish": "foil", "expected": 0, "current": 1}]
+    assert plan["below_pledged"][0]["decks"] == ["Deck"] and plan["below_pledged"][0]["pledged"] == 2
+    with pytest.raises(sets.BelowPledged) as e:
+        sets.apply_counts([CountChange("a", "nonfoil", 1)], label="x")
+    assert e.value.rows[0]["decks"] == ["Deck"]
+
+
+def test_request_shape_errors_raise(two):
+    for bad in (CountChange("a", "nonfoil"), CountChange("a", "nonfoil", 1, add=1), CountChange("a", "nonfoil", add=0)):
+        with pytest.raises(ValueError):
+            sets.plan_counts([bad])
+
+
 def test_noop_leaves_no_event(two):
     res = sets.apply_counts([CountChange("a", "nonfoil", 3)], label="x")
     assert res["ingest_id"] is None and res["rows"] == []
@@ -111,7 +176,22 @@ def test_route(two, monkeypatch):
             c.execute("INSERT INTO deck_assignments VALUES (?, 'a', 'nonfoil', 2, '2025-01-01')", (did,))
         r = client.post("/api/collection/checklist", json={
             "family": "Test", "changes": [{"scryfall_id": "a", "finish": "nonfoil", "qty": 1}]})
-        assert r.status_code == 409 and "built decks" in r.json()["detail"]
+        assert r.status_code == 409 and "built decks" in r.json()["detail"]["message"]
+        assert r.json()["detail"]["below"] == [{"scryfall_id": "a", "finish": "nonfoil", "name": r.json()["detail"]["below"][0]["name"],
+                                                "qty": 1, "pledged": 2, "decks": ["D"]}]
+        # The preview reports the same problem without writing (and without the write guard).
+        r = client.post("/api/collection/checklist/preview", json={
+            "family": "Test", "changes": [{"scryfall_id": "a", "finish": "nonfoil", "qty": 1},
+                                          {"scryfall_id": "a", "finish": "foil", "add": 2}]})
+        assert r.status_code == 200, r.text
+        p = r.json()
+        assert not p["ok"] and p["below_pledged"][0]["decks"] == ["D"]
+        assert [(x["finish"], x["kind"], x["old"], x["new"]) for x in p["rows"]] == [
+            ("nonfoil", "set", 4, 1), ("foil", "add", 0, 2)]
+        assert p["mode"] == "replace"
+        r = client.post("/api/collection/checklist", json={
+            "family": "Test", "changes": [{"scryfall_id": "a", "finish": "nonfoil", "qty": 1, "add": 1}]})
+        assert r.status_code == 422
         r = client.post("/api/collection/checklist", json={
             "family": "Test", "changes": [{"scryfall_id": "a", "finish": "nonfoil", "qty": 5},
                                           {"scryfall_id": "a", "finish": "nonfoil", "qty": 6}]})

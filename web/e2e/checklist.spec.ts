@@ -1,21 +1,39 @@
-import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, mockApi, test } from './support';
+import type { Page } from '@playwright/test';
+import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, planPreview, test } from './support';
 
-const COUNT_URL = `${COLLECTION_URL}&count=true`;
+// The spreadsheet is the list view; `edit` picks what a typed number means (add = copies acquired).
+const COUNT_URL = `${COLLECTION_URL}&count=true&view=list`;
 const STALE_ID = fixtures.collectionBlb.cards.find((c) => c.name === 'Azure Beastbinder')!.scryfall_id;
 
-test('checklist mode: type counts, keyboard walks the column, Save sends one batch', async ({ page }) => {
-  let body: { family: string; changes: { scryfall_id: string; finish: string; qty: number; expected: number }[] } | null = null;
-  await mockApi(page, {
-    '/api/collection/checklist': () => ({ json: { ingest_id: 7, added: 0, updated: 1, zeroed: 0, copies_added: 2, copies_removed: 0, rows: [{ scryfall_id: 'x', finish: 'nonfoil', old_qty: 1, new_qty: 3 }] } }),
+type Change = { scryfall_id: string; finish: 'nonfoil' | 'foil'; qty?: number; add?: number; expected?: number };
+type Body = { family: string; changes: Change[] };
+
+const saved = (n: number, added: number, removed = 0) => ({
+  ingest_id: 7, added: 0, updated: n, zeroed: 0, copies_added: added, copies_removed: removed,
+  rows: Array.from({ length: n }, (_, i) => ({ scryfall_id: `x${i}`, finish: 'nonfoil', old_qty: 1, new_qty: 3 })),
+});
+
+/** Records every save body and answers it (the preview keeps its default offline plan). */
+async function mockSave(page: Page, bodies: Body[], respond: (n: number) => { status?: number; json: unknown }) {
+  await page.route('**/api/collection/checklist', (r) => {
+    bodies.push(r.request().postDataJSON() as Body);
+    const { status = 200, json } = respond(bodies.length);
+    return r.fulfill({ status, json });
   });
-  await page.route('**/api/collection/checklist', async (r) => {
-    body = r.request().postDataJSON();
-    await r.fallback();
-  });
-  await page.goto(COLLECTION_ALL_URL); // Enter walks past missing printings too
-  await page.getByRole('button', { name: 'Bulk modify counts' }).click();
+}
+
+const review = (page: Page) => page.getByRole('alertdialog');
+
+test('checklist mode: type counts, keyboard walks the column, Review then Approve sends one batch', async ({ page }) => {
+  const bodies: Body[] = [];
+  await mockSave(page, bodies, () => ({ json: saved(1, 2) }));
+  await page.goto(`${COLLECTION_ALL_URL}&view=list`); // Enter walks past missing printings too
+  await page.getByRole('button', { name: 'Edit counts' }).click();
   await expect(page).toHaveURL(/count=true/);
-  await expect(page.getByText(/^Modifying counts · type how many/)).toBeVisible();
+  await expect(page.getByText(/^Adding · type the copies you acquired/)).toBeVisible();
+  await page.getByRole('group', { name: 'Edit mode' }).getByRole('button', { name: 'Modify' }).click();
+  await expect(page).toHaveURL(/edit=modify/);
+  await expect(page.getByText(/^Modifying · type the count you own/)).toBeVisible();
 
   await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
   await page.keyboard.type('4');
@@ -31,23 +49,71 @@ test('checklist mode: type counts, keyboard walks the column, Save sends one bat
   await page.keyboard.press('Escape');
 
   await expect(page.getByText(/^To add · 1 printing · 2 copies · \+\$1\.08 at market/)).toBeVisible();
-  await page.getByRole('button', { name: 'Add 2 copies' }).click();
+  await page.getByRole('button', { name: 'Review 2 copies to add…' }).click();
+  await expect(review(page).getByRole('region', { name: 'Adding' })).toContainText('Azure Beastbinder');
+  expect(bodies).toHaveLength(0); // nothing is written until Approve
+  await review(page).getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('Added 2 copies')).toBeVisible();
-  expect(body!.changes).toEqual([expect.objectContaining({ finish: 'nonfoil', qty: 4, expected: 2 })]);
-  expect(body!.family).toBe('Bloomburrow');
+  expect(bodies[0].changes).toEqual([expect.objectContaining({ finish: 'nonfoil', qty: 4, expected: 2 })]);
+  expect(bodies[0].family).toBe('Bloomburrow');
+});
+
+test('Add mode stages copies to add; Modify mode sets a count; the review lists each and the save body says which', async ({ page }) => {
+  const bodies: Body[] = [];
+  await mockSave(page, bodies, () => ({ json: saved(2, 2, 2) }));
+  await page.goto(COUNT_URL);
+  const mode = page.getByRole('group', { name: 'Edit mode' });
+  await expect(mode.getByRole('button', { name: 'Add' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Add: type the copies you acquired (owned 2 → +2).
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
+  await page.keyboard.type('2');
+  await mode.getByRole('button', { name: 'Modify' }).click();
+  await expect(mode.getByRole('button', { name: 'Modify' })).toHaveAttribute('aria-pressed', 'true');
+  // Modify: type the count you own (owned 6 → 4).
+  await expect(page.getByLabel('Agate-Blade Assassin BLB 82 nonfoil')).toHaveValue('6');
+  await page.getByLabel('Agate-Blade Assassin BLB 82 nonfoil').click();
+  await page.keyboard.type('4');
+
+  await page.getByRole('button', { name: 'Review 2 changes…' }).click();
+  const adding = review(page).getByRole('region', { name: 'Adding' });
+  const lowering = review(page).getByRole('region', { name: 'Lowering' });
+  await expect(adding.getByRole('listitem')).toHaveCount(1);
+  await expect(adding).toContainText('Azure Beastbinder');
+  await expect(adding).toContainText('2 → 4');
+  await expect(lowering.getByRole('listitem')).toHaveCount(1);
+  await expect(lowering).toContainText('Agate-Blade Assassin');
+  await expect(lowering).toContainText('6 → 4');
+  await expect(review(page).getByText(/can’t be reverted from History/)).toBeVisible();
+
+  await review(page).getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Saved 2 counts · +2 −2 copies')).toBeVisible();
+  const sent = Object.fromEntries(bodies[0].changes.map((c) => [c.scryfall_id, c]));
+  expect(sent[STALE_ID]).toEqual({ scryfall_id: STALE_ID, finish: 'nonfoil', add: 2 });
+  const agate = fixtures.collectionBlb.cards.find((c) => c.name === 'Agate-Blade Assassin')!.scryfall_id;
+  expect(sent[agate]).toEqual({ scryfall_id: agate, finish: 'nonfoil', qty: 4, expected: 6 });
+});
+
+test('the spreadsheet columns: set, number, linked name, rarity, treatment and prices', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  const row = page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil').locator('xpath=ancestor::div[contains(@class,"ruled")][1]');
+  await expect(row.getByRole('link', { name: 'Alania, Divergent Storm' })).toHaveAttribute('href', 'https://scryfall.com/card/blb/327');
+  await expect(row).toContainText('Borderless');
+  await expect(row).toContainText('$2.09');
+  await expect(row).toContainText('$2.94');
 });
 
 test('checklist draft survives a reload; Discard asks first and clears it', async ({ page }) => {
   await page.goto(COUNT_URL);
   const cell = page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil');
   await cell.click();
-  await page.keyboard.type('5');
+  await page.keyboard.type('5'); // Add mode: five copies to add
   await page.reload();
   await expect(page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil')).toHaveValue('5');
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.getByRole('button', { name: 'Discard copies' }).click();
-  await expect(page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil')).toHaveValue('1');
-  await expect(page.getByRole('button', { name: /^Add \d+ cop/ })).toHaveCount(0);
+  await expect(page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil')).toHaveValue('');
+  await expect(page.getByRole('button', { name: /^Review/ })).toHaveCount(0);
 });
 
 test('checklist warns before leaving Collection with unsaved counts', async ({ page }) => {
@@ -61,57 +127,75 @@ test('checklist warns before leaving Collection with unsaved counts', async ({ p
 });
 
 test('checklist refuses counting below copies in built decks', async ({ page }) => {
-  await page.goto(COUNT_URL);
+  await page.goto(`${COUNT_URL}&edit=modify`);
   await page.getByLabel('Alania, Divergent Storm BLB 204 nonfoil').click();
   await page.keyboard.type('0');
   await expect(page.getByText(/in built decks — break it down before setting fewer/)).toBeVisible();
-  await expect(page.getByRole('button', { name: /Save 1 change/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Review 1 change/ })).toBeDisabled();
 });
 
-test('checklist: a stale save flags the moved cells; Enter keeps your count and the retry sends the new baseline', async ({ page }) => {
-  const bodies: { changes: { qty: number; expected: number }[] }[] = [];
-  await mockApi(page, {
-    '/api/collection/checklist': () =>
-      bodies.length === 1
-        ? { status: 409, json: { detail: { message: '1 count changed since you started counting', stale: [{ scryfall_id: STALE_ID, finish: 'nonfoil', expected: 2, current: 3 }] } } }
-        : { json: { ingest_id: 9, added: 0, updated: 1, zeroed: 0, copies_added: 1, copies_removed: 0, rows: [{ scryfall_id: STALE_ID, finish: 'nonfoil', old_qty: 3, new_qty: 4 }] } },
+test('checklist: a stale preview blocks Approve; Keep my counts re-previews and the save sends the new baseline', async ({ page }) => {
+  const bodies: Body[] = [];
+  const previews: Body[] = [];
+  await page.route('**/api/collection/checklist/preview', (r) => {
+    const body = r.request().postDataJSON() as Body;
+    previews.push(body);
+    const plan = planPreview(fixtures.collectionBlb.cards, body.changes);
+    return r.fulfill({
+      json: previews.length === 1
+        ? { ...plan, ok: false, stale: [{ scryfall_id: STALE_ID, finish: 'nonfoil', expected: 2, current: 3 }] }
+        : plan,
+    });
   });
-  await page.route('**/api/collection/checklist', async (r) => {
-    bodies.push(r.request().postDataJSON());
-    await r.fallback();
-  });
-  await page.goto(COUNT_URL);
+  await mockSave(page, bodies, () => ({ json: saved(1, 1) }));
+  await page.goto(`${COUNT_URL}&edit=modify`);
   const cell = page.getByLabel('Azure Beastbinder BLB 41 nonfoil');
   await cell.click();
   await page.keyboard.type('4');
-  await page.getByRole('button', { name: 'Add 2 copies' }).click();
-  await expect(page.getByText(/1 count changed in your collection since you started editing counts/)).toBeVisible();
-  await expect(cell).toHaveValue('4');
-  await expect(page.getByText('now 3')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Add 1 copy/ })).toBeDisabled();
-  await cell.click();
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Add 1 copy' }).click();
+  await page.getByRole('button', { name: 'Review 2 copies to add…' }).click();
+
+  const dialog = review(page);
+  await expect(dialog.getByText(/1 count changed in your collection since you started editing counts/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Keep my counts' }).click();
+  await expect(dialog.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  expect(previews.length).toBeGreaterThanOrEqual(2);
+  expect(previews[1].changes[0].expected).toBe(3);
+  await dialog.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('Added 1 copy')).toBeVisible();
-  expect(bodies.map((b) => b.changes[0].expected)).toEqual([2, 3]);
+  expect(bodies.map((b) => b.changes[0].expected)).toEqual([3]);
+});
+
+test('checklist: a below-pledged refusal from the server shows its message, not an object', async ({ page }) => {
+  const bodies: Body[] = [];
+  await mockSave(page, bodies, () => ({
+    status: 409,
+    json: { detail: { message: 'Alania, Divergent Storm has 1 copy in built decks', below: [{ scryfall_id: 'x', finish: 'nonfoil', name: 'Alania, Divergent Storm', qty: 0, pledged: 1, decks: ['Otters'] }] } },
+  }));
+  await page.goto(COUNT_URL);
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
+  await page.keyboard.type('1');
+  await page.getByRole('button', { name: 'Review 1 copy to add…' }).click();
+  await review(page).getByRole('button', { name: 'Approve' }).click();
+  await expect(review(page).getByRole('alert')).toContainText('Couldn’t save: Alania, Divergent Storm has 1 copy in built decks');
 });
 
 test('checklist: counts typed while a save is in flight are kept', async ({ page }) => {
+  const bodies: Body[] = [];
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
-  await mockApi(page, {
-    '/api/collection/checklist': () => ({ json: { ingest_id: 9, added: 0, updated: 1, zeroed: 0, copies_added: 2, copies_removed: 0, rows: [] } }),
-  });
   await page.route('**/api/collection/checklist', async (r) => {
+    bodies.push(r.request().postDataJSON() as Body);
     await held;
-    await r.fallback();
+    await r.fulfill({ json: saved(1, 2) });
   });
-  await page.goto(COUNT_URL);
+  await page.goto(`${COUNT_URL}&edit=modify`);
   await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
   await page.keyboard.type('4');
-  await page.getByRole('button', { name: 'Add 2 copies' }).click();
-  await page.getByLabel('Agate-Blade Assassin BLB 82 nonfoil').click();
-  await page.keyboard.type('9');
+  await page.getByRole('button', { name: 'Review 2 copies to add…' }).click();
+  await review(page).getByRole('button', { name: 'Approve' }).click();
+  await expect.poll(() => bodies.length).toBe(1);
+  await page.getByLabel('Agate-Blade Assassin BLB 82 nonfoil').fill('9'); // typed while the save waits
   release();
   await expect(page.getByText(/^To add · 1 printing · 3 copies/)).toBeVisible();
   await expect(page.getByLabel('Agate-Blade Assassin BLB 82 nonfoil')).toHaveValue('9');

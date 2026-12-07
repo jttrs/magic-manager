@@ -73,6 +73,11 @@ Small PRs, one per item.
   data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings
   when only owned cards are shown, fetching the rest when Missing is switched on.
 
+- **Edit counts draft on the server:** Collection's Edit counts draft lives in browser storage
+  (`mm.collection.checklist`), so it doesn't follow you to another device or browser. Store it
+  per user (a user table, so via the `db-upgrade` skill) and keep localStorage as the offline
+  cache. Owner decision 2026-12-06: browser storage first, server side later.
+
 - **CLI account delete and undo:** `mm auth delete-user` doesn't hold the web undo guard lock
   (the web route does) — a restore in flight could race the delete.
 - **Split paths with spaces/symlinks:** `db._open_split` opens through `file:` URIs; no test covers
