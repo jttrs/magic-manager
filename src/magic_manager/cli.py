@@ -582,7 +582,7 @@ app.add_typer(prices_app, name="prices")
 
 
 def _prices_result(res, as_json: bool) -> None:
-    """Print a BackfillResult; exit 1 when any day failed or it had nothing to load (note)."""
+    """Print a BackfillResult; exit 1 when any day failed, it was rate limited, or it had nothing to load."""
     if as_json:
         typer.echo(json.dumps(res.as_dict()))
     else:
@@ -590,7 +590,7 @@ def _prices_result(res, as_json: bool) -> None:
                    f"missing {res.days_missing}, failed {res.days_failed}; {res.rows} rows")
         for day, detail in res.failures:
             typer.echo(f"  failed {day}: {detail}", err=True)
-    if res.note and not res.days_loaded:
+    if res.note and (res.rate_limited or not res.days_loaded):
         typer.echo(f"error: {res.note}", err=True)
         raise typer.Exit(1)
     if res.days_failed:

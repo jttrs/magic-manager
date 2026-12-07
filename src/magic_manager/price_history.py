@@ -233,6 +233,7 @@ class BackfillResult:
     rows: int = 0
     failures: list[tuple[str, str]] = field(default_factory=list)
     note: str | None = None
+    rate_limited: bool = False
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -274,6 +275,8 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
             path = tcgcsv.archive_day(ds, archive_dir())
         except tcgcsv.NoArchive as e:
             return settle("missing", 0, str(e))
+        except tcgcsv.RateLimited:
+            raise  # not this day's fault: the caller stops the run, the day stays unrecorded
         except tcgcsv.TcgcsvError as e:
             return settle("failed", 0, str(e))
     try:
@@ -343,7 +346,14 @@ def backfill(*, start: str | None = None, end: str | None = None,
             if not retry and (status == "missing" or (status == "loaded" and h == rhash)):
                 res.days_skipped += 1
                 continue
-        r = load_day(d, uni=uni, roots_hash=rhash, record=not topup)
+        try:
+            r = load_day(d, uni=uni, roots_hash=rhash, record=not topup)
+        except tcgcsv.RateLimited as e:
+            res.rate_limited = True
+            res.note = (f"stopped at {ds}: tcgcsv.com is rate limiting downloads — run it again in a few "
+                        f"minutes; loaded days are kept ({e})")
+            say(f"[{i}/{len(days)}] {ds}: rate limited — stopping")
+            break
         say(f"[{i}/{len(days)}] {ds}: {r.status}" + (f" ({r.rows} rows)" if r.status == "loaded" else
                                                       f" — {r.detail}" if r.detail else ""))
         if r.status == "loaded":

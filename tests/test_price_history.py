@@ -321,3 +321,43 @@ def test_recent_missing_day_retried_only_if_checked_early(env, archives, monkeyp
     now["v"] = "2025-06-30T12:00:00Z"
     r = ph.backfill(start="2025-06-16", end="2025-06-16")
     assert (r.days_loaded, r.days_skipped) == (0, 1)
+
+
+def test_backfill_stops_on_rate_limit(env, archives, monkeypatch):
+    """A 429 stops the run at once (no further requests), the limited day stays
+    unrecorded, earlier days are kept, and the CLI exits 1 naming the stop."""
+    monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 6))
+    archives["have"]["2025-06-02"] = ROWS
+    real = tcgcsv.archive_day
+
+    def limited(day, dest):
+        if day == "2025-06-03":
+            archives["calls"].append(day)
+            raise tcgcsv.RateLimited("429")
+        return real(day, dest)
+    monkeypatch.setattr(tcgcsv, "archive_day", limited)
+    res = ph.backfill(start="2025-06-02", end="2025-06-06")
+    assert res.rate_limited and res.days_loaded == 1 and "rate limiting" in res.note
+    assert archives["calls"] == ["2025-06-02", "2025-06-03"]   # nothing asked after the 429
+    with db.connect() as conn:
+        days = dict(conn.execute("SELECT day, status FROM price_history_days"))
+    assert days == {"2025-06-02": "loaded"}                     # 06-03 left for the next run
+
+    from typer.testing import CliRunner
+    from magic_manager.cli import app
+    out = CliRunner().invoke(app, ["prices", "backfill", "--from", "2025-06-02", "--to", "2025-06-06"])
+    assert out.exit_code == 1 and "rate limiting" in out.output
+
+
+@pytest.mark.parametrize("rc,exc", [(5, tcgcsv.NoArchive), (7, tcgcsv.RateLimited), (3, tcgcsv.RateLimited),
+                                    (6, tcgcsv.TcgcsvError)])
+def test_archive_day_exit_codes(tmp_path, monkeypatch, rc, exc):
+    import subprocess
+
+    from magic_manager import util
+    monkeypatch.setattr(util, "run_wrapper",
+                        lambda *a, **k: subprocess.CompletedProcess(a, rc, "", "msg"))
+    with pytest.raises(exc) as e:
+        tcgcsv.archive_day("2025-06-02", tmp_path)
+    if exc is tcgcsv.TcgcsvError:
+        assert not isinstance(e.value, (tcgcsv.NoArchive, tcgcsv.RateLimited))
