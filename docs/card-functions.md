@@ -101,7 +101,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | outlet | `activated` (+ `.free`), `spell_cost`, `optional`, `required` |
 | | forces (enabler) | `each_player` (implies `opponent`), `opponent`, `target_player`, `punisher` |
 | | self (enabler) | `activated` (Treasure-style, fetch lands), `drawback` (end step, upkeep, evoke, echo, blitz …) |
-| dies | trigger (payoff) | `yours`, `opponent`, `any` (implies both), `self` (+ undying, persist, modular, afterlife …), `attached`, `damaged` (a creature dealt damage this turn), `this_turn` (morbid), `doubler` |
+| dies | trigger (payoff) | `yours`, `opponent`, `any` (implies both), `self` (+ undying, persist, modular, afterlife …), `attached`, `damaged` (a creature dealt damage this turn), `delayed` ("when that creature dies this turn" on a creature the card marks), `this_turn` (morbid), `doubler` |
 | graveyard | leave (payoff) | `yours`, `opponent`, `this_turn`, `enters_from`, `cast_from` |
 | | return (enabler) | `battlefield` (+ `.small`, mana value ≤ N — Squall), `hand`, `library`, `search` |
 | | self | `return` (unearth, dredge …), `cast` (flashback, escape …), `ability` (works while in the graveyard) |
@@ -110,7 +110,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | play | `play_trigger` (*plays* a land — not landfall), `play.extra`, `play.from_graveyard`, `play.from_elsewhere` |
 | | put (enabler) | `from_hand`, `search` (+ `.fetch`; Lander tokens count), `from_graveyard`, `revealed` |
 | | to graveyard | `to_graveyard` |
-| tokens | create (enabler) | `creature` (+ amass, afterlife, fabricate, mobilize, recruit, endure, living weapon …), `noncreature` (Treasure, Clue, Food, Role … + investigate, incubate), `copy` (+ populate, embalm, encore, myriad, offspring …) |
+| tokens | create (enabler) | `creature` (+ amass, afterlife, fabricate, mobilize, recruit, endure, living weapon …; symmetric effects that can give you the token — "each player creates", "each player who …", "whenever a player …, that player creates"), `noncreature` (Treasure, Clue, Food, Role … + investigate, incubate), `copy` (+ populate, embalm, encore, myriad, offspring …) |
 | | trigger (payoff) | `created` (a token enters / you create one), `leaves` |
 | | matters (payoff) | `anthem`, `count`, `affects` (targets, untaps, replaces or triggers on your tokens) |
 | | doubler | `double` (twice / plus one / copy each token) |
@@ -154,6 +154,10 @@ used: it mixes populate, Clue/Food payoffs and nontoken wipes.
    are broader than one function). A Tagger miss whose every probe hit is a
    family `ignore` counts as explained but is listed by name in the report —
    check those cards: the function's real wording may be outside the probe.
+   The listed slugs only check what a function already claims; to find
+   wording the probe never sees, compare the corpus against Tagger tags *not*
+   listed anywhere that mostly overlap one function, and read the cards they
+   hold that the family doesn't catch.
 5. **Parity.** `… --scryfall` runs each function's query (rate-limited,
    cached): *missing from query* must be zero. Query-only cards are expected —
    Scryfall's `o:` text still contains reminder text and can't tell a
