@@ -385,19 +385,26 @@ export function CollectionView() {
     ) : (
       <EmptyNote title="Nothing matches">No printings match these filters. Check a card type back on, or show both owned and missing cards.</EmptyNote>
     );
-  } else if (counting) {
+  } else if (counting && search.view === 'list') {
     const familyNames = new Map(q.data.families.map((f) => [f.code, f.name]));
     body = (
       <div className="flex h-full min-h-0 flex-col">
         {!checklist.dirty && !checklist.saved && (
-          <p role="status" aria-live="polite" className="mx-sheet py-2 text-sm tabular text-ink-muted">{summaryLine(checklist.summary, null)}</p>
+          <p role="status" aria-live="polite" className="mx-sheet py-2 text-sm tabular text-ink-muted">{summaryLine(checklist.summary, null, search.edit)}</p>
         )}
         <ChecklistNotes checklist={checklist} />
-        <ChecklistTable sections={sections} byId={view.byId} familyNames={familyNames} checklist={checklist} />
+        <ChecklistTable sections={sections} byId={view.byId} familyNames={familyNames} checklist={checklist} mode={search.edit} />
       </div>
     );
   } else {
-    body = <VirtualGuide sections={sections} density={search.view} selected={selected} onToggle={toggle} label="Collection cards" minCardWidth={128} tally={tally} />;
+    const guide = <VirtualGuide sections={sections} density={search.view} selected={selected} onToggle={toggle} label="Collection cards" minCardWidth={128} tally={tally} />;
+    // Counting in the grid: the same add buttons, with the save notes above (the list view is the spreadsheet).
+    body = counting ? (
+      <div className="flex h-full min-h-0 flex-col">
+        <ChecklistNotes checklist={checklist} />
+        <div className="min-h-0 flex-1">{guide}</div>
+      </div>
+    ) : guide;
   }
 
   return (
@@ -432,12 +439,21 @@ export function CollectionView() {
         }
         actions={
           <>
+            {counting && (
+              <span role="group" aria-label="Edit mode" className="flex items-center gap-1">
+                {(['add', 'modify'] as const).map((m) => (
+                  <Button key={m} emphasis={search.edit === m ? 'primary' : 'quiet'} aria-pressed={search.edit === m} onClick={() => set({ edit: m })}>
+                    {m === 'add' ? 'Add' : 'Modify'}
+                  </Button>
+                ))}
+              </span>
+            )}
             <IconAction
               Icon={CountCardsMark}
               aria-pressed={counting}
-              label={counting ? 'Done modifying counts' : checklist.dirty ? `Bulk modify counts · ${fmtInt(checklist.summary.cells)} unsaved` : 'Bulk modify counts'}
+              label={counting ? 'Done editing counts' : checklist.dirty ? `Edit counts · ${fmtInt(checklist.summary.cells)} unsaved` : 'Edit counts'}
               disabled={!scope.length}
-              disabledReason="No set families to modify"
+              disabledReason="No set families to edit"
               onClick={() => set({ count: !search.count })}
             />
             <AddCardsDialog trigger={<IconAction Icon={AddCardMark} label="Add cards" />} />

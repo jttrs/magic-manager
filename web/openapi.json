@@ -2656,6 +2656,47 @@
         }
       }
     },
+    "/api/collection/checklist/preview": {
+      "post": {
+        "tags": [
+          "collection"
+        ],
+        "summary": "Collection Checklist Preview",
+        "operationId": "collection_checklist_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistPreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/collection/checklist": {
       "post": {
         "tags": [
@@ -5479,6 +5520,52 @@
         ],
         "title": "ArtTagsOut"
       },
+      "BelowPledgedOut": {
+        "properties": {
+          "scryfall_id": {
+            "type": "string",
+            "title": "Scryfall Id"
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil"
+            ],
+            "title": "Finish"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "pledged": {
+            "type": "integer",
+            "title": "Pledged"
+          },
+          "decks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Decks",
+            "description": "Built decks holding the pledged copies."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_id",
+          "finish",
+          "name",
+          "qty",
+          "pledged",
+          "decks"
+        ],
+        "title": "BelowPledgedOut"
+      },
       "BlockerOut": {
         "properties": {
           "code": {
@@ -6961,6 +7048,84 @@
           "rows"
         ],
         "title": "ChecklistOut"
+      },
+      "ChecklistPreviewOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PlanRowOut"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Cells that would change."
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unknown"
+          },
+          "stale": {
+            "items": {
+              "$ref": "#/components/schemas/StaleRowOut"
+            },
+            "type": "array",
+            "title": "Stale"
+          },
+          "below_pledged": {
+            "items": {
+              "$ref": "#/components/schemas/BelowPledgedOut"
+            },
+            "type": "array",
+            "title": "Below Pledged"
+          },
+          "copies_added": {
+            "type": "integer",
+            "title": "Copies Added"
+          },
+          "copies_removed": {
+            "type": "integer",
+            "title": "Copies Removed"
+          },
+          "value_change": {
+            "type": "number",
+            "title": "Value Change"
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "additive",
+              "replace"
+            ],
+            "title": "Mode",
+            "description": "additive = only adds, so the save can be reverted from History."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "No problems: the save would be accepted as is."
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "unknown",
+          "stale",
+          "below_pledged",
+          "copies_added",
+          "copies_removed",
+          "value_change",
+          "unpriced",
+          "mode",
+          "ok"
+        ],
+        "title": "ChecklistPreviewOut",
+        "description": "What saving these changes would do \u2014 nothing is written."
       },
       "ChoiceOut": {
         "properties": {
@@ -8692,10 +8857,32 @@
             "title": "Finish"
           },
           "qty": {
-            "type": "integer",
-            "maximum": 9999.0,
-            "minimum": 0.0,
-            "title": "Qty"
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty",
+            "description": "The new count (modify)."
+          },
+          "add": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Add",
+            "description": "Copies to add to whatever is owned when saved (add). Never stale."
           },
           "expected": {
             "anyOf": [
@@ -8708,16 +8895,16 @@
               }
             ],
             "title": "Expected",
-            "description": "Count the editor started from; refused (409) if the collection moved since."
+            "description": "Count the editor started from (qty rows); refused (409) if the collection moved since."
           }
         },
         "type": "object",
         "required": [
           "scryfall_id",
-          "finish",
-          "qty"
+          "finish"
         ],
-        "title": "CountIn"
+        "title": "CountIn",
+        "description": "One cell: either ``qty`` (set the count) or ``add`` (copies to add to the live count)."
       },
       "CountRowOut": {
         "properties": {
@@ -13460,6 +13647,84 @@
         ],
         "title": "PieceOut"
       },
+      "PlanRowOut": {
+        "properties": {
+          "scryfall_id": {
+            "type": "string",
+            "title": "Scryfall Id"
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil"
+            ],
+            "title": "Finish"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "collector_number": {
+            "type": "string",
+            "title": "Collector Number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "add",
+              "set"
+            ],
+            "title": "Kind"
+          },
+          "old": {
+            "type": "integer",
+            "title": "Old"
+          },
+          "new": {
+            "type": "integer",
+            "title": "New"
+          },
+          "delta": {
+            "type": "integer",
+            "title": "Delta"
+          },
+          "pledged": {
+            "type": "integer",
+            "title": "Pledged"
+          },
+          "unit_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_id",
+          "finish",
+          "name",
+          "set_code",
+          "collector_number",
+          "kind",
+          "old",
+          "new",
+          "delta",
+          "pledged",
+          "unit_usd"
+        ],
+        "title": "PlanRowOut"
+      },
       "PreconOptionOut": {
         "properties": {
           "file_name": {
@@ -16599,6 +16864,38 @@
           "finish"
         ],
         "title": "SldEditionOut"
+      },
+      "StaleRowOut": {
+        "properties": {
+          "scryfall_id": {
+            "type": "string",
+            "title": "Scryfall Id"
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil"
+            ],
+            "title": "Finish"
+          },
+          "expected": {
+            "type": "integer",
+            "title": "Expected"
+          },
+          "current": {
+            "type": "integer",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_id",
+          "finish",
+          "expected",
+          "current"
+        ],
+        "title": "StaleRowOut"
       },
       "StoreTabsOut": {
         "properties": {

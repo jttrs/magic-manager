@@ -563,6 +563,13 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
     def collection_buy_list(body: collection_api.BuyListIn):
         return collection_api.buy_list(body)
 
+    @app.post("/api/collection/checklist/preview", response_model=collection_api.ChecklistPreviewOut, tags=["collection"])
+    def collection_checklist_preview(body: collection_api.ChecklistIn):
+        try:
+            return collection_api.preview_checklist(body)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
     @app.post("/api/collection/checklist", response_model=collection_api.ChecklistOut, tags=["collection"], dependencies=[write("before saving a checklist")])
     def collection_checklist(body: collection_api.ChecklistIn):
         try:
@@ -571,7 +578,7 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
             # The editor rebases and flags exactly these cells (structured detail).
             raise HTTPException(status_code=409, detail={"message": str(e), "stale": e.rows}) from e
         except sets_mod.BelowPledged as e:
-            raise HTTPException(status_code=409, detail=str(e)) from e
+            raise HTTPException(status_code=409, detail={"message": str(e), "below": e.rows}) from e
         except LookupError as e:
             raise HTTPException(status_code=404, detail=str(e)) from e
         except ValueError as e:

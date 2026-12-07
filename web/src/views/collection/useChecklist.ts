@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { collectionChecklist, type ChecklistOut, type CollectionCardOut } from '../../core/api';
-import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, readDraft, rebaseStale, setCell, setPending, summarize, toChanges, type Draft, type Finish, type StaleRow } from '../../core/checklist';
+import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, readDraft, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
 
 const KEY = 'mm.collection.checklist';
 
@@ -45,6 +45,26 @@ export function useChecklist() {
     setDraft((d) => setPending(d, card, finish, n, family));
   }, []);
 
+  /** A typed cell in the active edit mode (add stages copies to add, modify sets the count). */
+  const type = useCallback((card: CollectionCardOut, finish: Finish, n: number | null, mode: EditMode, family: string) => {
+    setSaved(null);
+    setDraft((d) => typeCell(d, card, finish, n, mode, family));
+  }, []);
+
+  /** Rebase the cells a preview/save found stale on the collection's current counts (flags them). */
+  const rebase = useCallback((rows: readonly StaleRow[]) => {
+    setDraft((d) => rebaseStale(d, rows));
+  }, []);
+
+  /** Throw away the listed cells (keys from `cellKey`), back to what you own. */
+  const revert = useCallback((keys: readonly string[]) => {
+    setDraft((d) => {
+      const next = { ...d };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  }, []);
+
   /** Keep your count in a flagged cell (all flagged cells when no card is given). */
   const confirm = useCallback((card?: CollectionCardOut, finish?: Finish) => {
     setDraft((d) => confirmMoved(d, card && finish ? cellKey(card.scryfall_id, finish) : undefined));
@@ -52,7 +72,7 @@ export function useChecklist() {
 
   const refresh = () => Promise.all(['collection', 'holdings', 'undo', 'decks'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     const sent = draft;
     setSaving(true);
     setError(null);
@@ -65,18 +85,23 @@ export function useChecklist() {
           await qc.invalidateQueries({ queryKey: ['collection'] });
           // ChecklistNotes explains the flagged cells (summary.moved).
           setDraft((d) => rebaseStale(d, detail.stale));
+        } else if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') {
+          // Structured refusals (below pledged: {message, below}) carry their words in `message`.
+          setError((detail as { message: string }).message);
         } else {
           setError(apiErrorFrom(r.error, r.response).message);
         }
-        return;
+        return false;
       }
       // Fresh counts first, so saved cells never flash their old value and an
       // edit made meanwhile starts from the right count.
       await refresh();
       setDraft((d) => dropSaved(d, sent));
       setSaved(r.data);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -93,7 +118,7 @@ export function useChecklist() {
     withResolver: true,
   });
 
-  return { draft, summary, dirty, set, add, setToAdd, confirm, save, saving, error, saved, discard, blocker };
+  return { draft, summary, dirty, set, type, rebase, revert, add, setToAdd, confirm, save, saving, error, saved, discard, blocker };
 }
 
 export type Checklist = ReturnType<typeof useChecklist>;
