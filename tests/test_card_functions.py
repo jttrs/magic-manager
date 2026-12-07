@@ -203,6 +203,15 @@ def test_explain_statuses(catalog, named):
     assert [h.status for h in cf.explain(odd, catalog, "sacrifice")] == ["unexplained"]
 
 
+def test_graveyard_threshold_count_is_ignored(catalog):
+    # Far Wanderings: a count of cards in your graveyard is not a card leaving it
+    card = _card("Search your library for a basic land card, put that card onto the battlefield tapped, "
+                 "then shuffle.\nThreshold — If there are seven or more cards in your graveyard, instead "
+                 "search your library for up to three basic land cards, put them onto the battlefield "
+                 "tapped, then shuffle.")
+    assert [h.status for h in cf.explain(card, catalog, "graveyard")] == ["ignored"]
+
+
 @pytest.mark.parametrize("family", ["sacrifice", "dies", "graveyard", "land"])
 def test_fixture_has_no_unexplained_wording(catalog, cards, family):
     shapes = cf.mine(cards, catalog, family)

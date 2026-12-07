@@ -101,11 +101,11 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | outlet | `activated` (+ `.free`), `spell_cost`, `optional`, `required` |
 | | forces (enabler) | `each_player` (implies `opponent`), `opponent`, `target_player`, `punisher` |
 | | self (enabler) | `activated` (Treasure-style, fetch lands), `drawback` (end step, upkeep, evoke, echo, blitz …) |
-| dies | trigger (payoff) | `yours`, `opponent`, `any` (implies both), `self` (+ undying, persist, modular, afterlife …), `attached`, `damaged` (a creature dealt damage this turn), `delayed` ("when that creature dies this turn" on a creature the card marks), `this_turn` (morbid), `doubler` |
+| dies | trigger (payoff) | `yours`, `opponent`, `any` (implies both), `self` (+ undying, persist, modular, afterlife …), `attached`, `damaged` (a creature dealt damage this turn), `delayed` ("when that creature dies this turn" on a creature the card marks), `this_turn` (morbid; cards "put there from the battlefield this turn"; gravestorm), `doubler` |
 | graveyard | leave (payoff) | `yours`, `opponent`, `this_turn`, `enters_from`, `cast_from` |
-| | return (enabler) | `battlefield` (+ `.small`, mana value ≤ N — Squall), `hand`, `library`, `search` |
+| | return (enabler) | `battlefield` (+ `.small`, mana value ≤ N — Squall; cards "in/of" an opponent's graveyard), `hand`, `library` (incl. shuffling a graveyard with other zones into a library), `search` |
 | | self | `return` (unearth, dredge …), `cast` (flashback, escape …), `ability` (works while in the graveyard) |
-| | other | `cast_from`, `exile.cost` (delve, escape), `exile.yours`, `exile.hate`, `copy` |
+| | other | `cast_from`, `exile.cost` (delve, escape, collect evidence), `exile.yours`, `exile.hate` (incl. a whole graveyard: "exile all opponents' graveyards", cards "in" a graveyard), `copy` |
 | land | landfall (payoff) | `yours`, `opponent`, `any` (implies both), `this_turn`, `doubler` |
 | | play | `play_trigger` (*plays* a land — not landfall), `play.extra`, `play.from_graveyard`, `play.from_elsewhere` |
 | | put (enabler) | `from_hand`, `search` (+ `.fetch`; Lander tokens count), `from_graveyard`, `revealed` |
@@ -116,7 +116,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | doubler | `double` (twice / plus one / copy each token) |
 | counters | place (enabler) | `self` (+ adapt, evolve, outlast, explore, connive, endure, undying …), `others` (+ bolster, backup, mentor, support, amass, incubate, Mutagen tokens …) |
 | | payoff | `trigger` (counters are put on), `matters` (with counters on it, for each counter) |
-| | outlet / other | `remove` (a cost), `move`, `double`, `proliferate` (+ "another counter of each kind") |
+| | outlet / other | `remove` (a cost), `move` (counters of any kind, incl. a leaving creature's counters onto another), `double`, `proliferate` (+ "another counter of each kind") |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
