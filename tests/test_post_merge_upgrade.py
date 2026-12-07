@@ -46,6 +46,7 @@ def upgrade_db(tmp_db, seed_cards, make_card, monkeypatch):
     monkeypatch.setattr(scryfall_tags, "sync_kinds", lambda: "stubbed")
     monkeypatch.setattr(decks, "unclassified_precon_count", lambda **k: 0)
     monkeypatch.setattr(scryfall_art, "backfill_illustration_ids", lambda: 0)
+    monkeypatch.setattr(sets, "backfill_tcgplayer_ids", lambda: 0)
     return tmp_db
 
 

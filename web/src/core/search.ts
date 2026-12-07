@@ -94,6 +94,8 @@ export const collectionSearch = z.object({
   view,
   /** Checklist mode: count owned copies inline (views/collection/Checklist*). */
   count: z.boolean().catch(false).default(false),
+  /** Edit counts mode: `add` = type the copies you acquired, `modify` = type the count you own. */
+  edit: z.enum(['add', 'modify']).catch('add').default('add'),
 });
 export type CollectionSearch = z.infer<typeof collectionSearch>;
 

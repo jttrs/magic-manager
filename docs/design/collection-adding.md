@@ -1,13 +1,13 @@
 # Design brief — adding cards in Collection (replaces the XLSX checklist)
 
-Status: **implemented** (2026-11-27; shaped with impeccable `shape`). Read with DESIGN.md (§ Collection sidebar, § Bulk modify counts, § CardTile and CardRow).
+Status: **implemented** (2026-11-27; shaped with impeccable `shape`). Read with DESIGN.md (§ Collection sidebar, § Edit counts, § CardTile and CardRow).
 
 ## 1. Job and audience
 
 - **Who:** the owner (later: any collector) at the desk with a stack of cards, a fresh booster or a binder page, the Collection view open. Mode: **Operate**. Desktop first; phone is a real second (tapping in cards from a pack on the couch).
 - **Two speeds of the same job:**
   - *Ad hoc* — "I just pulled these 6 cards": find the card in the grid, tap, tap, tap, confirm.
-  - *Checklist* — "I'm cataloguing a whole set": walk a family printing by printing. Today that's the XLSX `master-list → fill → ingest` ritual; in the app it's **Bulk modify counts**.
+  - *Checklist* — "I'm cataloguing a whole set": walk a family printing by printing. Today that's the XLSX `master-list → fill → ingest` ritual; in the app it's **Edit counts**.
 - **Blocker today:** the Set families picker only lists families you already own, so a new family can't be opened, browsed or filled. And the only way to add from the grid is the Add cards modal, which makes you search again for a card that's already on screen.
 
 ## 2. Outcome and proof
@@ -17,7 +17,7 @@ Status: **implemented** (2026-11-27; shaped with impeccable `shape`). Read with 
 
 ## 3. Direction — one draft, two ways to fill it
 
-**The thesis:** the grid's tap-to-add and Bulk modify counts' table are two inputs on **the same staged draft** (`useChecklist`, `mm.collection.checklist`, `sets.apply_counts`). A tap writes the cell `owned + pending` with `expected = owned`; the table writes the cell directly. Same running status line, same Discard / Save, same stale-count protection, same leave-guard. No second pending model, no new engine for the write path (DRY rule 2).
+**The thesis:** the grid's tap-to-add and Edit counts' table are two inputs on **the same staged draft** (`useChecklist`, `mm.collection.checklist`, `sets.apply_counts`). A tap writes the cell `owned + pending` with `expected = owned`; the table writes the cell directly. Same running status line, same Discard / Save, same stale-count protection, same leave-guard. No second pending model, no new engine for the write path (DRY rule 2).
 
 - What you see while staging is the card's own **Holdings caption** turning into the control — the count you read is the thing you press. Nothing overlays the art (DESIGN.md rule kept).
 - The commit lives where the draft status already lives: the in-sheet status line, promoted to a **sticky ruled bar** at the foot of the sheet while the draft is non-empty.
@@ -27,12 +27,12 @@ Status: **implemented** (2026-11-27; shaped with impeccable `shape`). Read with 
 In scope:
 1. **Set families picker — "families you don't own" switch** (off by default).
 2. **Tally controls** on every card in grid and list (nonfoil + foil), click = +1, press-and-hold = amount picker.
-3. **Pending bar** shared with Bulk modify counts.
+3. **Pending bar** shared with Edit counts.
 4. Behaviour when the scope is a family you own nothing from.
 
-Untouched: the Add cards modal (still the route for *search across everything*, decklists, products, imports), Bulk modify counts' table and keys, sort/arrange controls, the mark toggle and inspector.
+Untouched: the Add cards modal (still the route for *search across everything*, decklists, products, imports), Edit counts' table and keys, sort/arrange controls, the mark toggle and inspector.
 
-Anti-goals: a cart/tray drawer that floats over the grid; a +/− stepper on every tile (doubles the noise of a price guide); removals by tap (setting a count *down* stays in Bulk modify counts, where it's deliberate); amber used to decorate pending cards beyond the existing highlighter.
+Anti-goals: a cart/tray drawer that floats over the grid; a +/− stepper on every tile (doubles the noise of a price guide); removals by tap (setting a count *down* stays in Edit counts, where it's deliberate); amber used to decorate pending cards beyond the existing highlighter.
 
 ## 5. The pieces
 
@@ -83,14 +83,14 @@ no foil printing            [☰]  [＋ 0]                    ← ✦ button abs
   2 owned → 5                    $78.40 at market
   [ Remove from draft ]                    [ Add 3 ]
   ```
-  The number is the **pending amount** (a delta), not a total — the grid is for adding; setting totals is Bulk modify counts. Field is focused + selected on open; typing replaces; Enter applies, Esc closes unchanged. `−` floors at 0; 0 + Enter = remove from draft. `4` is the quick-chip ceiling (a playset). Over 99 asks nothing — it's a number field.
+  The number is the **pending amount** (a delta), not a total — the grid is for adding; setting totals is Edit counts. Field is focused + selected on open; typing replaces; Enter applies, Esc closes unchanged. `−` floors at 0; 0 + Enter = remove from draft. `4` is the quick-chip ceiling (a playset). Over 99 asks nothing — it's a number field.
 - **Shift-click = −1 pending** (undo a mis-tap without the picker). Never goes below 0 pending; never removes owned copies.
 - **List view:** the same two buttons sit in the row's right edge, aligned as columns (`Nonfoil · Foil ✦`) so a list reads like the count table, compact.
 - **A11y:** accessible name `Add one nonfoil — 2 owned, 3 to add`; the picker is a labelled dialog; the pending bar is the `aria-live="polite"` region (`3 to add · Sheoldred, nonfoil`) — tiles don't announce on their own.
 
 ### 5.4 The pending bar
 
-The Bulk modify counts status line, promoted to a sticky bar at the sheet's foot whenever the draft is non-empty (grid, list or table — it's one draft):
+The Edit counts status line, promoted to a sticky bar at the sheet's foot whenever the draft is non-empty (grid, list or table — it's one draft):
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -104,7 +104,7 @@ The Bulk modify counts status line, promoted to a sticky bar at the sheet's foot
 - After saving: the bar collapses to the highlighter status `Added 23 copies · 14 printings` with *Undo* (the session undo already covers it) for 8 s, then goes.
 - Everything else is inherited unchanged: draft survives reloads and family switches, *Leave with unsaved counts?*, built-deck floor, stale flags with *Keep all my counts*.
 
-### 5.5 Bulk modify counts (checklist mode) — what changes
+### 5.5 Edit counts (checklist mode) — what changes
 
 Nothing in its table or keys. It inherits the unowned-families switch (so a new family can be filled printing by printing), and its status line becomes the pending bar. This is the XLSX replacement; the tally buttons are the ad hoc path into the same draft.
 

@@ -56,10 +56,35 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
+- **Price history — web chart:** `price_trends.trend` already returns a weekly series and
+  checkpoints. Surface it as a chart in the card inspector (one printing) and on Collection
+  (the shown families, owned copies), via an `api/` adapter over the same engine.
+- **Price history — daily capture on the server:** `mm prices capture` is manual for now (owner
+  decision, 2026-12-04). Once the mini runs, add a `com.magic-manager.hosted.price-capture`
+  agent (daily `mm prices capture` against `catalog.db`, notify on failure) following
+  `catalog-backup`'s plist + `bin/*.sh` + `install.sh SERVICES` pattern. Until then, gaps
+  close themselves while they're inside tcgcsv's archive (back to 2024-02-08).
+- **Price history — families you start owning later:** `backfill` re-reads every kept archive
+  when the owned-family set changes (local files only, ~5 min). If that gets annoying, top up
+  only the new roots (`mm prices backfill --families <new>`) automatically instead.
+
 - **Collection's all-families payload:** Collection now opens on every family you own, which
   sends every catalogued printing of ~37 families (~19 MB uncompressed, ~1.5 s on the owner's
   data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings
   when only owned cards are shown, fetching the rest when Missing is switched on.
+
+- **Edit counts draft on the server:** Collection's Edit counts draft lives in browser storage
+  (`mm.collection.checklist`), so it doesn't follow you to another device or browser. Store it
+  per user (a user table, so via the `db-upgrade` skill) and keep localStorage as the offline
+  cache. Owner decision 2026-12-06: browser storage first, server side later.
+- **Edit counts engine follow-ups (review of the Edit counts PR, 2026-12-07):** move
+  `CountChange`/`StaleCounts`/`BelowPledged`/`plan_counts`/`apply_counts` out of the ~3.5k-line
+  `sets.py` into their own module (re-exported); add `name` to `plan_counts`' stale rows (drops
+  `apply_counts`' extra lookup and lets the Review dialog name moved cards); run the plan + write
+  under `BEGIN IMMEDIATE` so a concurrent CLI write can't land between them; the sheet's running
+  totals (`core/checklist.ts summarize`) and the server plan compute the same sums twice and can
+  drift — consider showing only the server's in the strip; a web test for the Review dialog's
+  stale path (preview stale → flag → Keep my counts → Approve).
 
 - **CLI account delete and undo:** `mm auth delete-user` doesn't hold the web undo guard lock
   (the web route does) — a restore in flight could race the delete.

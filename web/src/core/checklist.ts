@@ -1,7 +1,7 @@
 // Checklist mode (Collection): an in-browser draft of owned counts per printing
 // + finish, its running diff, and the save payload. Framework-free; the engine
 // (sets.apply_counts) does the write.
-import type { ChecklistOut, CollectionCardOut, CountIn } from './api';
+import type { ChecklistOut, ChecklistPreviewOut, CollectionCardOut, CountIn } from './api';
 import { fmtInt, fmtUsd } from './format';
 
 export type Finish = 'nonfoil' | 'foil';
@@ -32,6 +32,9 @@ type DraftEntry = {
 
 export type Draft = Readonly<Record<string, DraftEntry>>;
 
+/** Edit counts mode: `add` = type the copies you acquired, `modify` = type the count you own. */
+export type EditMode = 'add' | 'modify';
+
 export const cellKey = (id: string, finish: Finish) => `${id}|${finish}`;
 
 /** Finishes a printing can be counted in (etched counts as foil, like the ledger). */
@@ -49,6 +52,20 @@ export const unitOf = (c: Pick<CollectionCardOut, 'price_usd' | 'price_usd_foil'
 /** The count shown in a cell: the draft's, else what you own. */
 export function cellValue(draft: Draft, c: CollectionCardOut, f: Finish): number {
   return draft[cellKey(c.scryfall_id, f)]?.qty ?? ownedOf(c, f);
+}
+
+/** The text in a cell's input for the mode: modify shows the count; add shows the copies to add
+ *  (blank for a cell with nothing staged, or one set to a count in Modify mode). */
+export function cellText(draft: Draft, c: CollectionCardOut, f: Finish, mode: EditMode): string {
+  if (mode === 'modify') return String(cellValue(draft, c, f));
+  const e = draft[cellKey(c.scryfall_id, f)];
+  return e?.adds ? String(e.qty - e.was) : '';
+}
+
+/** Apply a typed cell (null = cleared) for the mode. Modify sets a count; add stages copies to add. */
+export function typeCell(draft: Draft, c: CollectionCardOut, f: Finish, n: number | null, mode: EditMode, familyName: string): Draft {
+  if (mode === 'modify') return setCell(draft, c, f, n, familyName);
+  return n == null || n === 0 ? setCell(draft, c, f, null, familyName) : setPending(draft, c, f, n, familyName);
 }
 
 /** Parse a typed cell: whole numbers 0–9999; '' = back to what you own; anything else = invalid. */
@@ -91,11 +108,12 @@ export function setPending(draft: Draft, c: CollectionCardOut, f: Finish, n: num
   return markAdds(setCell(draft, c, f, was + Math.max(0, n), familyName), key);
 }
 
-/** Add n copies (negative = take some back off). A cell lowered in Bulk modify counts stays a
+/** Add n copies (negative = take some back off). A cell lowered in Edit counts stays a
  *  count: the step moves its typed number (never below 0) instead of replacing it with an add. */
 export function addPending(draft: Draft, c: CollectionCardOut, f: Finish, n: number, familyName: string): Draft {
   const e = draft[cellKey(c.scryfall_id, f)];
-  if (e && !e.adds && e.qty < e.was) return setCell(draft, c, f, Math.max(0, e.qty + n), familyName);
+  // A typed (Modify) count stays a count, up or down: it keeps its stale check.
+  if (e && !e.adds) return setCell(draft, c, f, Math.max(0, e.qty + n), familyName);
   return setPending(draft, c, f, Math.max(0, pendingOf(draft, c.scryfall_id, f)) + n, familyName);
 }
 
@@ -183,7 +201,11 @@ export function dropSaved(draft: Draft, sent: Draft): Draft {
 export function toChanges(draft: Draft): CountIn[] {
   return Object.values(draft)
     .filter((e) => e.qty !== e.was)
-    .map((e) => ({ scryfall_id: e.id, finish: e.finish, qty: e.qty, expected: e.was }));
+    .map((e): CountIn =>
+      e.adds && e.qty > e.was
+        ? { scryfall_id: e.id, finish: e.finish, add: e.qty - e.was }
+        : { scryfall_id: e.id, finish: e.finish, qty: e.qty, expected: e.was },
+    );
 }
 
 /** "Final Fantasy" · "Final Fantasy, Bloomburrow" · "Final Fantasy +2". */
@@ -244,17 +266,21 @@ export function nextCell(
 const copies = (plus: number, minus: number) =>
   `${[plus ? `+${fmtInt(plus)}` : '', minus ? `−${fmtInt(minus)}` : ''].filter(Boolean).join(' ') || '±0'} ${plus + minus === 1 ? 'copy' : 'copies'}`;
 
-/** The sheet summary while bulk-modifying counts: the running diff (or the last save) in plain numbers. */
-export function summaryLine(s: DraftSummary, saved: ChecklistOut | null): string {
+/** The sheet summary while editing counts: the running diff (or the last save) in plain numbers. */
+export function summaryLine(s: DraftSummary, saved: ChecklistOut | null, mode: EditMode = 'modify'): string {
   if (saved && !s.cells) {
     const n = saved.rows.length;
     return n
       ? `Saved ${fmtInt(n)} ${n === 1 ? 'count' : 'counts'} · ${copies(saved.copies_added, saved.copies_removed)}`
       : 'Nothing to save — every count matched';
   }
-  if (!s.cells) return 'Modifying counts · type how many you have; Enter moves down, ←/→ switch finish, Esc undoes a cell';
+  const lead = mode === 'add' ? 'Adding' : 'Modifying';
+  if (!s.cells) {
+    const how = mode === 'add' ? 'type the copies you acquired' : 'type the count you own';
+    return `${lead} · ${how}; Enter moves down, ←/→ switch finish, Esc undoes a cell`;
+  }
   const val = `${s.value >= 0 ? '+' : '−'}${fmtUsd(Math.abs(s.value))}`;
-  return `Modifying counts · ${fmtInt(s.cells)} ${s.cells === 1 ? 'change' : 'changes'} · ${copies(s.added, s.removed)} · ${val} at market${s.unpriced ? ` (${fmtInt(s.unpriced)} unpriced)` : ''}`;
+  return `${lead} · ${fmtInt(s.cells)} ${s.cells === 1 ? 'change' : 'changes'} · ${copies(s.added, s.removed)} · ${val} at market${s.unpriced ? ` (${fmtInt(s.unpriced)} unpriced)` : ''}`;
 }
 
 /** The pending bar's status line: what the draft adds ("To add"), what the last save added, or the
@@ -264,6 +290,54 @@ export function pendingBarLine(s: DraftSummary, saved: ChecklistOut | null): str
   if (!s.addsOnly) return summaryLine(s, saved);
   const val = `+${fmtUsd(s.value)}`;
   return `To add · ${fmtInt(s.cells)} ${s.cells === 1 ? 'printing' : 'printings'} · ${fmtInt(s.added)} ${s.added === 1 ? 'copy' : 'copies'} · ${val} at market${s.unpriced ? ` (${fmtInt(s.unpriced)} unpriced)` : ''}`;
+}
+
+const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
+
+export type ReviewGroups = { adding: PlanRow[]; lowering: PlanRow[]; removing: PlanRow[] };
+type PlanRow = ChecklistPreviewOut['rows'][number];
+
+/** The review's rows in three plain groups: copies going up, counts going down, counts going to zero. */
+export function reviewGroups(p: ChecklistPreviewOut): ReviewGroups {
+  const g: ReviewGroups = { adding: [], lowering: [], removing: [] };
+  for (const r of p.rows) {
+    if (r.delta > 0) g.adding.push(r);
+    else if (r.delta < 0) (r.new === 0 ? g.removing : g.lowering).push(r);
+  }
+  return g;
+}
+
+/** The review's one-line totals: "+12 copies · −3 copies · +$41.20 at market · 2 unpriced". */
+export function reviewTotals(p: ChecklistPreviewOut): string {
+  const parts: string[] = [];
+  if (p.copies_added) parts.push(`+${plural(p.copies_added, 'copy', 'copies')}`);
+  if (p.copies_removed) parts.push(`−${plural(p.copies_removed, 'copy', 'copies')}`);
+  if (!parts.length) parts.push('No copies change');
+  const v = Math.round(p.value_change * 100) / 100;
+  parts.push(`${v >= 0 ? '+' : '−'}${fmtUsd(Math.abs(v))} at market`);
+  if (p.unpriced) parts.push(`${fmtInt(p.unpriced)} unpriced`);
+  return parts.join(' · ');
+}
+
+/** Whether Approve can be undone from History. */
+export function reviewRevertNote(p: ChecklistPreviewOut): string {
+  return p.mode === 'additive'
+    ? 'Only adds copies — you can revert it from History.'
+    : 'Lowers some counts — it can’t be reverted from History (Undo restores it).';
+}
+
+const finishWord = (f: string) => (f === 'foil' ? 'foil' : 'nonfoil');
+
+/** What stops Approve, in plain words (empty when nothing does). */
+export function reviewProblems(p: ChecklistPreviewOut): string[] {
+  const out: string[] = [];
+  if (p.unknown.length) out.push(`${plural(p.unknown.length, 'printing isn’t', 'printings aren’t')} in the catalog — remove ${p.unknown.length === 1 ? 'it' : 'them'} from the sheet.`);
+  if (p.stale.length) out.push(`${plural(p.stale.length, 'count', 'counts')} changed in your collection since you started editing counts.`);
+  for (const b of p.below_pledged) {
+    const decks = b.decks.length ? ` (${b.decks.join(', ')})` : '';
+    out.push(`${b.name} ${finishWord(b.finish)}: ${b.qty} is below the ${b.pledged} in built decks${decks} — fix it in the sheet.`);
+  }
+  return out;
 }
 
 /** The printings the draft touches (any finish). */

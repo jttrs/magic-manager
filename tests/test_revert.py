@@ -173,7 +173,8 @@ def test_v35_migration_from_v34(tmp_path, monkeypatch, make_card):
     raw.executescript(db.MIGRATIONS[0])
     for i in range(1, 34):
         raw.executescript(db.MIGRATIONS[i])
-    db.upsert_card(raw, make_card(id="a"))
+    raw.execute("INSERT INTO cards (scryfall_id, oracle_id, name, set_code, collector_number, rarity) "
+                "VALUES ('a', 'o', 'A', 'tst', '1', 'rare')")  # raw: upsert_card targets the current cards shape
     raw.execute("INSERT INTO schema_version (version) VALUES (34)")
     raw.execute("INSERT INTO ingest_events (ingest_id, at, method, label) VALUES (7, '2026-01-01', 'adhoc', 'x')")
     raw.execute("INSERT INTO inventory_events (ingest_id, scryfall_id, finish, delta, at) VALUES (7, 'a', 'nonfoil', 1, '2026-01-01')")

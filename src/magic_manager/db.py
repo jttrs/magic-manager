@@ -1250,6 +1250,49 @@ CREATE TABLE IF NOT EXISTS card_earmarks (
 CREATE INDEX IF NOT EXISTS card_earmarks_deck_idx ON card_earmarks (deck_id);
 """
 
+# V38 — card price history (catalog target). A card's price over time lives in
+# compact table, ``card_price_history`` (series, day → cents; ``price_series``
+# maps (printing, finish, source) → series_id),
+# fed by two sources: ``tcgplayer`` (the tcgcsv.com daily archive, loaded by
+# ``price_history.backfill``/``capture``, keyed by TCGplayer product id) and
+# ``scryfall`` (the prices every ``sets.sync`` already fetches, recorded going
+# forward). ``cards.tcgplayer_id`` / ``tcgplayer_etched_id`` are the join from an
+# archive product to a printing (projected on sync, filled for old rows by
+# ``sets.backfill_tcgplayer_ids`` — `mm set backfill-tcgplayer-ids`).
+# ``price_history_days`` records which archive days were loaded / missing /
+# failed (and for which universe of families), so a re-run resumes. Everything
+# here is re-derivable from the archive/Scryfall — not precious. No FK into
+# ``cards`` (V36: the catalog must be able to live alone).
+SCHEMA_V38 = """
+ALTER TABLE cards ADD COLUMN tcgplayer_id INTEGER;
+ALTER TABLE cards ADD COLUMN tcgplayer_etched_id INTEGER;
+CREATE INDEX IF NOT EXISTS cards_tcgplayer_idx ON cards (tcgplayer_id);
+CREATE INDEX IF NOT EXISTS cards_tcgplayer_etched_idx ON cards (tcgplayer_etched_id);
+CREATE TABLE IF NOT EXISTS price_series (
+    series_id   INTEGER PRIMARY KEY,
+    scryfall_id TEXT NOT NULL,
+    finish      TEXT NOT NULL CHECK (finish IN ('nonfoil','foil','etched')),
+    source      TEXT NOT NULL CHECK (source IN ('tcgplayer','scryfall')),
+    UNIQUE (scryfall_id, finish, source)
+);
+CREATE TABLE IF NOT EXISTS card_price_history (
+    series_id   INTEGER NOT NULL,      -- price_series.series_id (no FK, V36 style)
+    day         INTEGER NOT NULL,      -- days since 1970-01-01
+    cents       INTEGER NOT NULL,      -- round(price * 100)
+    PRIMARY KEY (series_id, day)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS price_history_days (
+    source        TEXT NOT NULL,
+    day           TEXT NOT NULL,
+    status        TEXT NOT NULL CHECK (status IN ('loaded','missing','failed')),
+    rows          INTEGER NOT NULL DEFAULT 0,
+    universe_hash TEXT,                -- sha1 of the sorted family roots it was loaded for
+    detail        TEXT,
+    loaded_at     TEXT NOT NULL,
+    PRIMARY KEY (source, day)
+);
+"""
+
 # ---------- migration-authoring convention ----------
 #
 # Always-safe ops in a migration: CREATE TABLE, ALTER TABLE ADD COLUMN,
@@ -1300,6 +1343,8 @@ CREATE INDEX IF NOT EXISTS card_earmarks_deck_idx ON card_earmarks (deck_id);
 #                       — a cache over Scryfall's official oracle_tags bulk file
 #   - illustration_art_tags   (V30) rebuilt by `mm scryfall tags sync --kind art`;
 #                       cards.illustration_id by `mm set backfill-illustrations`
+#   - card_price_history / price_history_days   (V38) re-loaded by `mm prices
+#                       backfill`; cards.tcgplayer_id by `mm set backfill-tcgplayer-ids`
 #
 # Copy-rebuild dance for destructive changes:
 #   BEGIN;
@@ -1354,6 +1399,7 @@ MIGRATIONS: list[str] = [
     SCHEMA_V35,
     SCHEMA_V36,
     SCHEMA_V37,
+    SCHEMA_V38,
 ]
 CURRENT_VERSION = len(MIGRATIONS)
 
@@ -1364,7 +1410,7 @@ CURRENT_VERSION = len(MIGRATIONS)
 # The single layout runs every entry. Add ``<version>: 'catalog'|'user'`` here
 # with each new MIGRATIONS entry.
 SPLIT_BASE_VERSION = 36
-MIGRATION_TARGETS: dict[int, str] = {37: "user"}
+MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog"}
 SPLIT_TARGETS = ("catalog", "user")
 
 
@@ -2484,7 +2530,8 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             frame_effects, finishes, oracle_text,
             flavor_name, promo_types, border_color, full_art,
             security_stamp, is_reskin,
-            legalities, keywords, game_changer, released_at, illustration_id
+            legalities, keywords, game_changer, released_at, illustration_id,
+            tcgplayer_id, tcgplayer_etched_id
         ) VALUES (
             :scryfall_id, :oracle_id, :name, :set_code, :collector_number,
             :rarity, :mana_cost, :cmc, :type_line, :colors, :color_identity,
@@ -2493,7 +2540,8 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             :frame_effects, :finishes, :oracle_text,
             :flavor_name, :promo_types, :border_color, :full_art,
             :security_stamp, :is_reskin,
-            :legalities, :keywords, :game_changer, :released_at, :illustration_id
+            :legalities, :keywords, :game_changer, :released_at, :illustration_id,
+            :tcgplayer_id, :tcgplayer_etched_id
         )
         ON CONFLICT(scryfall_id) DO UPDATE SET
             oracle_id          = excluded.oracle_id,
@@ -2526,7 +2574,9 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             keywords           = excluded.keywords,
             game_changer       = excluded.game_changer,
             released_at        = COALESCE(excluded.released_at, cards.released_at),
-            illustration_id    = COALESCE(excluded.illustration_id, cards.illustration_id)
+            illustration_id    = COALESCE(excluded.illustration_id, cards.illustration_id),
+            tcgplayer_id       = COALESCE(excluded.tcgplayer_id, cards.tcgplayer_id),
+            tcgplayer_etched_id = COALESCE(excluded.tcgplayer_etched_id, cards.tcgplayer_etched_id)
         """,
         _card_row(card, priced_at=priced_at),
     )
@@ -2634,6 +2684,9 @@ def _card_row(c: dict, *, priced_at: str | None = None) -> dict:
         "released_at":      f("released_at"),
         # V30 — the artwork id; multi-face cards carry it per face.
         "illustration_id":  card_illustration_id(c),
+        # V38 — TCGplayer product ids (the price-history archive join key).
+        "tcgplayer_id":        f("tcgplayer_id"),
+        "tcgplayer_etched_id": f("tcgplayer_etched_id"),
     }
 
 

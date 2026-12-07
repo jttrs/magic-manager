@@ -4,7 +4,7 @@ import { usePressHold } from './usePressHold';
 type Props = {
   finish: 'nonfoil' | 'foil';
   owned: number;
-  /** The draft's change to this finish: copies to add, or negative for a count lowered in Bulk modify counts. */
+  /** The draft's change to this finish: copies to add, or negative for a count lowered in Edit counts. */
   pending: number;
   cardName: string;
   /** +1 on click, −1 on shift-click. */

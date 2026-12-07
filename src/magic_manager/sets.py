@@ -212,6 +212,16 @@ def paper_families() -> list[dict]:
     return out
 
 
+def family_root(code: str, *, by_code: dict | None = None) -> str | None:
+    """Lowercase root code of ``code``'s family (Scryfall parent chain walked to
+    the top), or None for a code Scryfall doesn't list. Pass ``by_code``
+    (``{code: set}``) when calling in a loop."""
+    if by_code is None:
+        by_code = {s["code"].lower(): s for s in scryfall.all_sets()}
+    start = by_code.get((code or "").lower())
+    return _walk_to_parent(by_code, start)["code"].lower() if start else None
+
+
 def owned_family_roots(*, conn=None) -> set[str]:
     """Lowercase root codes (Scryfall parent chain walked to the top) of every
     set you own a copy from — cheap: one query + the cached set list."""
@@ -220,7 +230,7 @@ def owned_family_roots(*, conn=None) -> set[str]:
         codes = [r[0].lower() for r in c.execute(
             "SELECT DISTINCT c.set_code FROM cards c JOIN inventory i ON i.scryfall_id = c.scryfall_id "
             "WHERE i.quantity > 0 AND c.set_code IS NOT NULL")]
-    return {_walk_to_parent(by_code, by_code[code])["code"].lower() for code in codes if code in by_code}
+    return {r for code in codes if (r := family_root(code, by_code=by_code))}
 
 
 def _walk_to_parent(by_code: dict, start: dict) -> dict:
@@ -310,6 +320,11 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
     batches = [codes[i:i + _MAX_CODES_PER_QUERY]
                for i in range(0, len(codes), _MAX_CODES_PER_QUERY)]
     n = 0
+    try:  # price history: only owned families are recorded; never breaks a sync
+        from . import price_history
+        history_roots = owned_family_roots()
+    except Exception:  # noqa: BLE001
+        price_history, history_roots = None, set()
     for bi, batch in enumerate(batches, start=1):
         query = "(" + " or ".join(f"e:{c}" for c in batch) + ") lang:en"
         try:
@@ -318,9 +333,17 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
             # db.connect() re-runs _ensure_schema each time, but that's idempotent
             # CREATE-IF-NOT-EXISTS work — negligible vs. the network fetch.)
             with db.connect() as conn:
+                fetched: list[dict] = []
                 for card in scryfall.search(query, unique="prints"):
                     db.upsert_card(conn, card, priced_at=priced_at)
+                    fetched.append(card)
                     n += 1
+                if price_history is not None and history_roots:
+                    try:
+                        price_history.record_sync_prices(
+                            conn, fetched, day=priced_at[:10], roots=history_roots)
+                    except Exception:  # noqa: BLE001 — history is a bonus, never a sync failure
+                        pass
                 if (partial := _partial_codes(conn)) & set(batch):
                     _save_partial_codes(conn, partial - set(batch))  # pulled whole now
         except Exception as e:
@@ -1014,13 +1037,19 @@ def _write_count(conn, ingest_id: int, scryfall_id: str, finish: str, qty: int) 
 
 @dataclass(frozen=True)
 class CountChange:
-    """One edited checklist cell: set ``(scryfall_id, finish)`` to ``qty``.
-    ``expected`` is the count the editor started from; when given, the write is
-    refused if the collection moved underneath (another write since loading)."""
+    """One edited checklist cell. Exactly one of:
+
+    * ``qty`` — SET ``(scryfall_id, finish)`` to ``qty`` (modify semantics).
+      ``expected`` is the count the editor started from; when given, the write is
+      refused if the collection moved underneath (another write since loading).
+    * ``add`` — add ``add`` copies to whatever is owned when the write happens
+      (add-mode checklist semantics: never stale, so ``expected`` is ignored).
+    """
     scryfall_id: str
     finish: str
-    qty: int
+    qty: int | None = None
     expected: int | None = None
+    add: int | None = None
 
 
 class StaleCounts(ValueError):
@@ -1033,44 +1062,64 @@ class StaleCounts(ValueError):
 
 
 class BelowPledged(ValueError):
-    """A count would drop below the copies pledged to built decks."""
+    """A count would drop below the copies pledged to built decks.
+    ``rows`` lists every such cell: ``{scryfall_id, finish, name, qty, pledged, decks}``."""
+
+    def __init__(self, message: str, rows: list[dict] | None = None):
+        super().__init__(message)
+        self.rows = rows or []
 
 
-def apply_counts(changes: Iterable[CountChange], *, label: str, conn=None) -> dict:
-    """Apply checklist counts as ONE ``checklist`` ingest event (modify-mode
-    semantics): each change SETS its row to ``qty``; rows not listed are never
-    touched. All-or-nothing — every change is validated (known card, valid
-    finish, non-negative qty, no duplicates, ``expected`` still current, not
-    below pledged copies) before anything is written.
-
-    Returns ``{"ingest_id", "added", "updated", "zeroed", "copies_added",
-    "copies_removed", "rows": [{scryfall_id, finish, old_qty, new_qty}]}``;
-    ``ingest_id`` is None when nothing changed (no event is left behind).
-    """
-    from . import ingest as ingest_mod
-
-    items = list(changes)
+def _validate_changes(items: list[CountChange]) -> None:
+    """Request-shape checks (raise ValueError): finish, exactly one of qty/add,
+    whole non-negative numbers, no cell listed twice."""
     seen: set[tuple[str, str]] = set()
     for ch in items:
         if ch.finish not in ("nonfoil", "foil"):
             raise ValueError(f"finish must be nonfoil or foil, got {ch.finish!r}")
-        if not isinstance(ch.qty, int) or ch.qty < 0:
+        if (ch.qty is None) == (ch.add is None):
+            raise ValueError(f"{ch.scryfall_id} ({ch.finish}): give exactly one of a count or copies to add")
+        if ch.qty is not None and (not isinstance(ch.qty, int) or ch.qty < 0):
             raise ValueError(f"count must be a whole number ≥ 0, got {ch.qty!r}")
+        if ch.add is not None and (not isinstance(ch.add, int) or ch.add < 1):
+            raise ValueError(f"copies to add must be a whole number ≥ 1, got {ch.add!r}")
         key = (ch.scryfall_id, ch.finish)
         if key in seen:
             raise ValueError(f"{ch.scryfall_id} ({ch.finish}) is listed twice")
         seen.add(key)
 
+
+def plan_counts(changes: Iterable[CountChange], *, conn=None) -> dict:
+    """What :func:`apply_counts` would do, without writing anything — the review
+    step of the web Edit counts mode, and the first half of ``apply_counts``.
+
+    Raises ``ValueError`` only for a malformed request (see ``_validate_changes``).
+    Per-row problems are RETURNED, not raised, so a reviewer sees all of them:
+
+    ``{"rows": [{scryfall_id, finish, name, set_code, collector_number, kind
+    ('add'|'set'), old, new, delta, pledged, unit_usd}], "unknown": [scryfall_id],
+    "stale": [{scryfall_id, finish, expected, current}], "below_pledged":
+    [{scryfall_id, finish, name, qty, pledged, decks}], "copies_added",
+    "copies_removed", "value_change", "unpriced", "mode" ('additive'|'replace'),
+    "ok"}``. ``rows`` lists only cells that would change; ``value_change`` sums
+    delta × the finish's market price (unpriced copies count $0 and are tallied
+    in ``unpriced``). ``mode`` is the ingest-event mode the write would use
+    (additive = every row only goes up, so the event is revertible).
+    """
+    items = list(changes)
+    _validate_changes(items)
     with db.transaction(conn) as c:
         ids = list({ch.scryfall_id for ch in items})
-        names: dict[str, str] = {}
+        cards: dict[str, tuple] = {}
         owned: dict[tuple[str, str], int] = {}
         pledged: dict[tuple[str, str], int] = {}
         for i in range(0, len(ids), 300):
             part = ids[i:i + 300]
             ph = ",".join("?" * len(part))
-            names.update(c.execute(
-                f"SELECT scryfall_id, name FROM cards WHERE scryfall_id IN ({ph})", part).fetchall())
+            for sid, name, sc, cn, usd, usd_foil in c.execute(
+                    f"SELECT scryfall_id, name, set_code, collector_number, prices_usd, prices_usd_foil "
+                    f"FROM cards WHERE scryfall_id IN ({ph})", part).fetchall():
+                cards[sid] = (name, sc, cn, usd, usd_foil)
             for sid, fin, q in c.execute(
                     f"SELECT scryfall_id, finish, quantity FROM inventory WHERE scryfall_id IN ({ph})",
                     part).fetchall():
@@ -1080,45 +1129,112 @@ def apply_counts(changes: Iterable[CountChange], *, label: str, conn=None) -> di
                     f"WHERE scryfall_id IN ({ph}) GROUP BY scryfall_id, finish", part).fetchall():
                 pledged[(sid, fin)] = q or 0
 
-        unknown = [ch.scryfall_id for ch in items if ch.scryfall_id not in names]
-        if unknown:
-            raise LookupError(f"unknown printing(s): {', '.join(unknown[:5])}")
-        db.require_cards(c, names)  # all present (checked above); one batch, warms the per-row seams
-        stale = [ch for ch in items
-                 if ch.expected is not None and owned.get((ch.scryfall_id, ch.finish), 0) != ch.expected]
-        if stale:
-            n = len(stale)
+        unknown = sorted({ch.scryfall_id for ch in items if ch.scryfall_id not in cards})
+        rows: list[dict] = []
+        stale: list[dict] = []
+        low: list[dict] = []
+        plus = minus = unpriced = 0
+        value = 0.0
+        for ch in items:
+            if ch.scryfall_id not in cards:
+                continue
+            key = (ch.scryfall_id, ch.finish)
+            name, sc, cn, usd, usd_foil = cards[ch.scryfall_id]
+            old = owned.get(key, 0)
+            if ch.add is not None:
+                kind, new = "add", old + ch.add
+            else:
+                kind, new = "set", ch.qty
+                if ch.expected is not None and old != ch.expected:
+                    stale.append({"scryfall_id": ch.scryfall_id, "finish": ch.finish,
+                                  "expected": ch.expected, "current": old})
+            floor = pledged.get(key, 0)
+            if new < floor:
+                low.append({"scryfall_id": ch.scryfall_id, "finish": ch.finish, "name": name,
+                            "qty": new, "pledged": floor, "decks": []})
+            if new == old:
+                continue
+            unit = (usd_foil if usd_foil is not None else usd) if ch.finish == "foil" else usd
+            delta = new - old
+            plus += max(0, delta)
+            minus += max(0, -delta)
+            if unit is None:
+                unpriced += abs(delta)
+            else:
+                value += delta * unit
+            rows.append({"scryfall_id": ch.scryfall_id, "finish": ch.finish, "name": name,
+                         "set_code": sc, "collector_number": cn, "kind": kind,
+                         "old": old, "new": new, "delta": delta, "pledged": floor,
+                         "unit_usd": unit})
+        if low:
+            want = {(r["scryfall_id"], r["finish"]) for r in low}
+            sids = sorted({k[0] for k in want})
+            ph = ",".join("?" * len(sids))
+            by_key: dict[tuple[str, str], list[str]] = {}
+            for sid, fin, dname in c.execute(
+                    f"SELECT a.scryfall_id, a.finish, d.name FROM deck_assignments a "
+                    f"JOIN decks d ON d.deck_id = a.deck_id WHERE a.scryfall_id IN ({ph}) "
+                    f"ORDER BY d.name", sids).fetchall():
+                if (sid, fin) in want:
+                    by_key.setdefault((sid, fin), []).append(dname)
+            for r in low:
+                r["decks"] = by_key.get((r["scryfall_id"], r["finish"]), [])
+    additive = all(r["delta"] > 0 for r in rows)
+    return {"rows": rows, "unknown": unknown, "stale": stale, "below_pledged": low,
+            "copies_added": plus, "copies_removed": minus,
+            "value_change": round(value, 2), "unpriced": unpriced,
+            "mode": "additive" if additive else "replace",
+            "ok": not (unknown or stale or low)}
+
+
+def apply_counts(changes: Iterable[CountChange], *, label: str, conn=None) -> dict:
+    """Apply checklist counts as ONE ``checklist`` ingest event: a ``qty``
+    change SETS its row, an ``add`` change adds to the live count; rows not
+    listed are never touched. All-or-nothing — :func:`plan_counts` validates
+    every change (known card, valid finish, no duplicates, ``expected`` still
+    current, not below pledged copies) before anything is written, inside the
+    same transaction.
+
+    Returns ``{"ingest_id", "added", "updated", "zeroed", "copies_added",
+    "copies_removed", "rows": [{scryfall_id, finish, old_qty, new_qty}]}``;
+    ``ingest_id`` is None when nothing changed (no event is left behind).
+    """
+    from . import ingest as ingest_mod
+
+    items = list(changes)
+    with db.transaction(conn) as c:
+        plan = plan_counts(items, conn=c)
+        if plan["unknown"]:
+            raise LookupError(f"unknown printing(s): {', '.join(plan['unknown'][:5])}")
+        if plan["stale"]:
+            n = len(plan["stale"])
+            first = next(r for r in plan["stale"])
+            name = c.execute("SELECT name FROM cards WHERE scryfall_id = ?",
+                             (first["scryfall_id"],)).fetchone()[0]
             raise StaleCounts(
                 f"{n} {'count' if n == 1 else 'counts'} changed since you started counting "
-                f"(e.g. {names[stale[0].scryfall_id]}) — check the flagged "
-                f"{'cell' if n == 1 else 'cells'} and save again",
-                [{"scryfall_id": ch.scryfall_id, "finish": ch.finish, "expected": ch.expected,
-                  "current": owned.get((ch.scryfall_id, ch.finish), 0)} for ch in stale])
-        low = [ch for ch in items if ch.qty < pledged.get((ch.scryfall_id, ch.finish), 0)]
-        if low:
-            ch = low[0]
+                f"(e.g. {name}) — check the flagged "
+                f"{'cell' if n == 1 else 'cells'} and save again", plan["stale"])
+        if plan["below_pledged"]:
+            r = plan["below_pledged"][0]
             raise BelowPledged(
-                f"{names[ch.scryfall_id]} ({ch.finish}) has "
-                f"{pledged[(ch.scryfall_id, ch.finish)]} copies in built decks — "
-                f"break those decks down before counting fewer")
+                f"{r['name']} ({r['finish']}) has {r['pledged']} copies in built decks — "
+                f"break those decks down before counting fewer", plan["below_pledged"])
+        db.require_cards(c, {r["scryfall_id"] for r in plan["rows"]})
 
         tally = {"added": 0, "updated": 0, "zeroed": 0}
         rows: list[dict] = []
         plus = minus = 0
-        # Adds-only saves are a pure addition on the ledger, so they can be reverted.
-        additive = all(ch.qty >= owned.get((ch.scryfall_id, ch.finish), 0) for ch in items)
-        with ingest_mod.open_ingest_event("checklist", label=label,
-                                          mode="additive" if additive else "replace", conn=c) as rec:
-            for ch in items:
-                old = owned.get((ch.scryfall_id, ch.finish), 0)
-                outcome = _write_count(c, rec.ingest_id, ch.scryfall_id, ch.finish, ch.qty)
+        with ingest_mod.open_ingest_event("checklist", label=label, mode=plan["mode"], conn=c) as rec:
+            for r in plan["rows"]:
+                outcome = _write_count(c, rec.ingest_id, r["scryfall_id"], r["finish"], r["new"])
                 if outcome is None:
                     continue
                 tally[outcome] += 1
-                plus += max(0, ch.qty - old)
-                minus += max(0, old - ch.qty)
-                rows.append({"scryfall_id": ch.scryfall_id, "finish": ch.finish,
-                             "old_qty": old, "new_qty": ch.qty})
+                plus += max(0, r["delta"])
+                minus += max(0, -r["delta"])
+                rows.append({"scryfall_id": r["scryfall_id"], "finish": r["finish"],
+                             "old_qty": r["old"], "new_qty": r["new"]})
             rec.rows_added, rec.rows_updated, rec.rows_zeroed = (
                 tally["added"], tally["updated"], tally["zeroed"])
             ingest_id = rec.ingest_id
@@ -1860,6 +1976,47 @@ def backfill_released_at(*, conn=None) -> int:
 
     with db.transaction(conn) as c:
         return _do(c)
+
+
+_TCGPLAYER_IDS_KEY = "tcgplayer_ids.backfilled"
+
+
+def unfilled_tcgplayer_count(*, conn=None) -> int:
+    """Cards with neither TCGplayer id yet."""
+    with db.transaction(conn) as c:
+        return c.execute(
+            "SELECT COUNT(*) FROM cards WHERE tcgplayer_id IS NULL AND tcgplayer_etched_id IS NULL"
+        ).fetchone()[0]
+
+
+def tcgplayer_ids_backfilled(*, conn=None) -> bool:
+    """True once :func:`backfill_tcgplayer_ids` has completed (the skip guard:
+    sync projects ids for new cards, so old rows are filled exactly once —
+    cards the bulk file has no id for stay NULL forever and don't count)."""
+    with db.transaction(conn) as c:
+        return db.catalog_setting(c, _TCGPLAYER_IDS_KEY) is not None
+
+
+def backfill_tcgplayer_ids(*, refresh: bool = False, progress=None) -> int:
+    """Fill NULL ``cards.tcgplayer_id`` / ``tcgplayer_etched_id`` from Scryfall's
+    ``default_cards`` bulk file (streamed). Only NULL columns are touched;
+    returns rows changed and records the run in ``catalog_settings``."""
+    say = progress or (lambda _m: None)
+    say("Resolving Scryfall default_cards bulk file…")
+    path = scryfall.bulk_file("default_cards", refresh=refresh)
+
+    def row(card: dict) -> tuple | None:
+        tid, eid = card.get("tcgplayer_id"), card.get("tcgplayer_etched_id")
+        return (tid, eid, card["id"]) if (tid or eid) and card.get("id") else None
+
+    n = scryfall.backfill_from_bulk(
+        "UPDATE cards SET tcgplayer_id = COALESCE(tcgplayer_id, ?), "
+        "tcgplayer_etched_id = COALESCE(tcgplayer_etched_id, ?) "
+        "WHERE scryfall_id = ? AND (tcgplayer_id IS NULL OR tcgplayer_etched_id IS NULL)",
+        row, progress=progress, path=path)
+    with db.transaction() as c:
+        db.set_catalog_setting(c, _TCGPLAYER_IDS_KEY, path.name)
+    return n
 
 
 def _rollup_deck_prices(

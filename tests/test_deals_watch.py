@@ -27,6 +27,13 @@ def test_v32_seeds_history_from_existing_asking_prices(tmp_path, monkeypatch):
         pass
     with sqlite3.connect(path) as c:      # pretend the DB predates V32, with one priced + one unpriced link
         c.execute("DROP TABLE earmark_prices")
+        c.execute("DROP TABLE card_price_history")  # V38 would re-run on the rewound DB
+        c.execute("DROP TABLE price_series")
+        c.execute("DROP TABLE price_history_days")
+        c.execute("DROP INDEX cards_tcgplayer_idx")
+        c.execute("DROP INDEX cards_tcgplayer_etched_idx")
+        c.execute("ALTER TABLE cards DROP COLUMN tcgplayer_id")
+        c.execute("ALTER TABLE cards DROP COLUMN tcgplayer_etched_id")
         c.execute("UPDATE schema_version SET version = 31")
         c.execute("INSERT INTO earmarked_products (set_code, product_name, earmarked_at) VALUES ('c13', 'Deck', '2026-09-05T00:00:00+00:00')")
         c.execute("INSERT INTO earmark_links (product_id, store_url, asking_price, captured_at) VALUES (1, 'https://a/x', 59.99, '2026-09-05T19:04:29+00:00')")

@@ -23,6 +23,7 @@ The `<anchor>` may be the family parent (`snc`, `tmt`) **or any member** (`ncc`,
 - Auditing a Mana Pool cart → [[cart-check]].
 - Per-scene completion tables → `scripts/scene_table.py`.
 - Free-form DB questions → [[inventory-query]].
+- Price trends over time → [[price-trends]].
 
 ## The canonical recipe
 
