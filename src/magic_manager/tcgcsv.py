@@ -31,6 +31,27 @@ class TcgcsvError(RuntimeError):
     """Raised when the wrapper exits non-zero or returns non-JSON."""
 
 
+class NoArchive(TcgcsvError):
+    """The daily price archive has no file for that day (wrapper exit 5)."""
+
+
+def archive_day(day: str, dest: Path) -> Path:
+    """Download (or find) the TCGplayer price archive for ``day`` (YYYY-MM-DD)
+    into ``dest`` and return its path. :class:`NoArchive` when there is none."""
+    if not WRAPPER.exists():
+        raise TcgcsvError(f"wrapper missing: {WRAPPER}")
+    res = util.run_wrapper([str(WRAPPER), "archive", day, str(dest)], error=TcgcsvError,
+                           service="TCGcsv", timeout=util.WRAPPER_BULK_TIMEOUT)
+    if res.returncode == 5:
+        raise NoArchive(f"no TCGplayer price archive for {day}")
+    if res.returncode != 0:
+        raise TcgcsvError(
+            f"tcgcsv.sh archive {day} exited {res.returncode}: "
+            f"{res.stderr.strip() or res.stdout.strip()}"
+        )
+    return Path(res.stdout.strip().splitlines()[-1]) if res.stdout.strip() else dest / f"prices-{day}.ppmd.7z"
+
+
 def _run(args: list[str]) -> dict:
     if not WRAPPER.exists():
         raise TcgcsvError(f"wrapper missing: {WRAPPER}")

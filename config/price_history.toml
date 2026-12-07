@@ -1,0 +1,5 @@
+# Card price history (price_history.py). Daily points for the last
+# `daily_days` days; older history keeps one point a week (weekday 0 = Monday).
+[retention]
+daily_days = 120
+weekly_weekday = 0

@@ -197,6 +197,15 @@ def _at_v36(path):
     import sqlite3
     con = sqlite3.connect(path)
     con.execute("DROP TABLE IF EXISTS card_earmarks")
+    # V38 (catalog) is part of the pretend-V36 rewind, wherever the file has it.
+    con.execute("DROP TABLE IF EXISTS card_price_history")
+    con.execute("DROP TABLE IF EXISTS price_series")
+    con.execute("DROP TABLE IF EXISTS price_history_days")
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'cards'").fetchone():
+        con.execute("DROP INDEX IF EXISTS cards_tcgplayer_idx")
+        con.execute("DROP INDEX IF EXISTS cards_tcgplayer_etched_idx")
+        con.execute("ALTER TABLE cards DROP COLUMN tcgplayer_id")
+        con.execute("ALTER TABLE cards DROP COLUMN tcgplayer_etched_id")
     con.execute("UPDATE schema_version SET version = 36")
     con.commit()
     con.close()
@@ -236,7 +245,7 @@ def test_v37_migration_single_and_split(tmp_path, monkeypatch):
         con.close()
         _at_v36(dst)
     assert db.MIGRATION_TARGETS[37] == "user"
-    assert db.migrate_split_file(catalog, "catalog") == []           # nothing for the catalog
+    assert db.migrate_split_file(catalog, "catalog") == [38]         # no user entry (V37) for the catalog
     assert db.migrate_split_file(user, "user") == [37]
     with sqlite3.connect(user) as u:
         assert u.execute("SELECT COUNT(*) FROM card_earmarks").fetchone()[0] == 0

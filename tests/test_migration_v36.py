@@ -83,7 +83,8 @@ def test_v36_drops_only_card_fks_and_keeps_everything_else(v35):
         stripped = re.sub(r",\s*FOREIGN KEY \(scryfall_id\) REFERENCES cards\(scryfall_id\)", "", before["sql"][t])
         assert after["sql"][t] == stripped                    # columns, CHECKs, comments intact
     # catalog_settings is V36's own; tables added by later migrations aren't V36's concern.
-    assert [i for i in after["indexes"] if i[1] not in {"catalog_settings", "card_earmarks"}] == before["indexes"]
+    later = {"catalog_settings", "card_earmarks", "card_price_history", "price_history_days", "price_series"}
+    assert [i for i in after["indexes"] if i[1] not in later and not i[0].startswith("cards_tcgplayer")] == before["indexes"]
     assert after["seq"]["inventory_events"] == before["seq"]["inventory_events"] == 3
     assert after["sql"]["list_rows"] == before["sql"]["list_rows"]  # legacy left alone
 
