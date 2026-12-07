@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { lastSearch, rememberSearch } from './lastSearch';
+import { forgetSearches, lastSearch, rememberSearch } from './lastSearch';
 
-function stubSession(opts: { failWrites?: boolean } = {}) {
+function stubSession(opts: { failReads?: boolean; failWrites?: boolean } = {}) {
   const m = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
-    getItem: (k: string) => { if (opts.failWrites) throw new Error('blocked'); return m.get(k) ?? null; },
-    setItem: (k: string, v: string) => { if (opts.failWrites) throw new Error('blocked'); m.set(k, v); },
+    getItem: (k: string) => { if (opts.failReads) throw new Error('blocked'); return m.get(k) ?? null; },
+    setItem: (k: string, v: string) => { if (opts.failWrites) throw new Error('full'); m.set(k, v); },
+    removeItem: (k: string) => { m.delete(k); },
   });
+  return m;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  forgetSearches();
+  vi.unstubAllGlobals();
+});
 
 describe('lastSearch', () => {
   it('returns each page as it was left, and nothing for a page never seen', () => {
@@ -23,8 +28,30 @@ describe('lastSearch', () => {
   });
 
   it('keeps working in memory when storage is blocked', () => {
-    stubSession({ failWrites: true });
+    stubSession({ failReads: true, failWrites: true });
     rememberSearch('/decks', { status: 'built' });
     expect(lastSearch('/decks')).toEqual({ status: 'built' });
+  });
+
+  it('keeps the newest search when storage is full (writes fail, reads work)', () => {
+    const stored = stubSession();
+    rememberSearch('/decks', { status: 'built' });
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: () => { throw new Error('full'); },
+      removeItem: (k: string) => { stored.delete(k); },
+    });
+    rememberSearch('/decks', { status: 'unbuilt' });
+    rememberSearch('/market', { subject: 'sld' });
+    expect(lastSearch('/decks')).toEqual({ status: 'unbuilt' });
+    expect(lastSearch('/market')).toEqual({ subject: 'sld' });
+  });
+
+  it('forgets everything when the session ends', () => {
+    const stored = stubSession();
+    rememberSearch('/decks', { q: 'secret' });
+    forgetSearches();
+    expect(lastSearch('/decks')).toEqual({});
+    expect(stored.size).toBe(0);
   });
 });
