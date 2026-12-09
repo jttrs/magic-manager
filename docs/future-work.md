@@ -166,9 +166,8 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  More families, authored the same way (`card-functions-author`): the six so far cover about a
-  third of Commander cards; next by EDHREC weight are removal, card draw, ramp, counterspells and
-  protection.
+  More families, authored the same way (`card-functions-author`): next by EDHREC weight are card
+  draw, ramp, counterspells and protection.
 
 ## 4. Deferred by decision
 

@@ -81,6 +81,52 @@ def test_every_exclude_is_pinned_by_a_golden(fid, catalog, named):
             "add a card it excludes, or delete the exclude if no real card reaches it")
 
 
+def _alternatives(pattern: str) -> list[str]:
+    """The top-level ``|`` branches of a regex (outside groups and classes),
+    each carrying the pattern's leading inline flags."""
+    flags = re.match(r"\(\?[aiLmsux]+\)", pattern)
+    flags = flags.group(0) if flags else ""
+    out, buf, depth, in_class, i = [], "", 0, False, len(flags)
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\":
+            buf += pattern[i:i + 2]
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch in "()":
+            depth += 1 if ch == "(" else -1
+        elif ch == "|" and depth == 0:
+            out.append(flags + buf)
+            buf, i = "", i + 1
+            continue
+        buf += ch
+        i += 1
+    return [*out, flags + buf]
+
+
+def test_alternatives_split_at_top_level_only():
+    assert _alternatives(r"(?m)a(?:b|c)|[|x]d|\|e") == [r"(?m)a(?:b|c)", r"(?m)[|x]d", r"(?m)\|e"]
+
+
+@pytest.mark.parametrize("fid", [f.id for f in cf.load_catalog().functions.values()
+                                 if any(len(_alternatives(r.source)) > 1 for r in f.match)])
+def test_every_match_alternative_has_a_golden(fid, catalog, named):
+    """Each top-level ``|`` branch of a match rule matches, alone, a ``must``
+    golden in the rule's scope — so a branch that stops matching (or one no
+    real card reaches) fails a test instead of hiding behind its siblings."""
+    fn = catalog.functions[fid]
+    units = [cf._card_units(cf.normalize(named[n.lower()])) for n in fn.must]
+    bare = [f"{r.scope}: {alt[:80]!r}" for r in fn.match for alt in _alternatives(r.source)
+            if not any(re.compile(alt, r.pattern.flags).search(u)
+                       for us in units for u in us[r.scope])]
+    assert not bare, (f"{fid}: no must golden exercises these branches — add a card each "
+                      "matches, or delete a branch no real card reaches:\n" + "\n".join(bare))
+
+
 def _base(**fn) -> dict:
     f = {"id": "sacrifice.x", "label": "X", "match": [{"pattern": "x"}], "scryfall": ["o:x"]}
     f.update(fn)

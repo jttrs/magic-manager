@@ -117,11 +117,14 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | counters | place (enabler) | `self` (+ adapt, evolve, outlast, explore, connive, endure, undying …), `others` (+ bolster, backup, mentor, support, amass, incubate, Mutagen tokens …) |
 | | payoff | `trigger` (counters are put on), `matters` (with counters on it, for each counter) |
 | | outlet / other | `remove` (a cost), `move` (counters of any kind, incl. a leaving creature's counters onto another), `double`, `proliferate` (+ "another counter of each kind") |
+| removal | target (enabler) | `destroy`, `exile` (not blink, which returns it), `damage` (burn that can hit a creature, incl. "choose target …, then … damage to that creature"), `shrink` (-N/-N, +N/-N, -1/-1 counters), `bounce` (to hand, or tuck onto or into a library; airbend), `fight` (fight and bite), `combat` (kills what it blocks or is blocked by — Basilisks, Cockatrice, Wall of Tears) — each incl. auras that act on the creature they enchant and "each opponent exiles/returns one they control" |
+| | wipe (enabler) | `destroy`, `exile`, `damage`, `shrink`, `bounce` — all or each (or each one an opponent controls), incl. overload |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
 recursion, token makers → token payoffs and sacrifice outlets, counter
-placement → counter payoffs, doublers and proliferate. The commander report
+placement → counter payoffs, doublers and proliferate, removal that kills
+(destroy, damage, -X/-X, fight, combat, and their wipes) → dies triggers. The commander report
 (§6) follows these edges.
 
 Tagger cross-check for tokens and counters: Tagger's tags span several of our
@@ -129,6 +132,16 @@ leaves (`gains-pp-counters` = "this creature gets counters", including "each
 creature you control"), so their slugs sit on the group (`tokens.create`,
 `counters.place`) or on every function they span. `synergy-token` is not
 used: it mixes populate, Clue/Food payoffs and nontoken wipes.
+
+Removal: effects on your own permanents (blink, a cost, a drawback), damage
+to players only, moving cards in a graveyard or exile, and back-references to
+a permanent the card already chose (a kicker's extra -2/-2) are family
+`ignore`s; edicts are `sacrifice.forces`. Tagger's `removal` is a parent with
+no direct taggings and `spot-removal` is far broader than removal, so the
+cross-check uses the leaf slugs (`removal-destroy`, `removal-exile`,
+`removal-bounce`, `removal-tuck`, `removal-toughness`, `removal-fight`,
+`burn-creature`) on both groups, plus `sweeper` on `removal.wipe` and on
+`sacrifice.forces` (edict wipes).
 
 ## 4. Method: authoring or extending a function
 
@@ -142,6 +155,10 @@ used: it mixes populate, Clue/Food payoffs and nontoken wipes.
    near-misses as `must_not`. Every `exclude` needs a `must_not` card that it
    alone keeps out (`test_every_exclude_is_pinned_by_a_golden` drops each
    exclude in turn); an exclude no real card reaches is dead — delete it.
+   Likewise every top-level `|` branch of a match rule needs a `must` card
+   it matches on its own (`test_every_match_alternative_has_a_golden`), so a
+   branch that stops matching can't hide behind its siblings; a branch no
+   real card reaches is dead — delete it.
    Rebuild the offline fixture: `uv run python scripts/function_fixture.py`.
 4. **Coverage.** `uv run python scripts/function_coverage.py --family F` until
    clean (exit 0; 1 = needs attention, 2 = bad catalog/invocation, 3 = a data
