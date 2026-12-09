@@ -618,8 +618,8 @@ def revert_event(ingest_id: int, *, dry_run: bool = True) -> RevertPlan:
     from . import inventory as inv
 
     with db.connect() as conn:
-        if not dry_run and not conn.in_transaction:
-            conn.execute("BEGIN IMMEDIATE")   # plan + write see one state
+        if not dry_run:
+            db.begin_user_write(conn)   # plan + write see one state (user file only in split)
         plan = _plan(conn, ingest_id)
         if dry_run:
             return plan

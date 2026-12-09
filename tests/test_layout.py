@@ -334,3 +334,41 @@ def test_single_connect_unchanged(tmp_db, monkeypatch):
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert set(layout.USER_TABLES) | layout.CATALOG_TABLES <= tables
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == db.CURRENT_VERSION
+
+
+def _probe(path: Path) -> str:
+    """Try to take the write lock on one file from another connection, without waiting."""
+    other = sqlite3.connect(str(path), timeout=0)
+    try:
+        other.execute("BEGIN IMMEDIATE")
+        other.rollback()
+        return "free"
+    except sqlite3.OperationalError:
+        return "locked"
+    finally:
+        other.close()
+
+
+def test_split_user_write_lock_leaves_the_catalog_free(split_env):
+    """db.begin_user_write locks the user's file only — never the shared catalog."""
+    catalog, user = split_env
+    with db.connect() as c:
+        db.begin_user_write(c)
+        assert (_probe(user), _probe(catalog)) == ("locked", "free")
+
+
+def test_split_checklist_save_never_locks_the_catalog(split_env, monkeypatch):
+    from magic_manager import count_edit
+    catalog, user = split_env
+    real = count_edit.plan_counts
+    seen: list[tuple[str, str]] = []
+
+    def plan_and_probe(items, *, conn=None):
+        seen.append((_probe(user), _probe(catalog)))
+        return real(items, conn=conn)
+
+    monkeypatch.setattr(count_edit, "plan_counts", plan_and_probe)
+    count_edit.apply_counts([count_edit.CountChange("c-1", "nonfoil", add=1)], label="web:checklist · Test")
+    assert seen == [("locked", "free")]
+    with db.connect() as c:
+        assert c.execute("SELECT quantity FROM inventory WHERE scryfall_id='c-1' AND finish='nonfoil'").fetchone()[0] == 4

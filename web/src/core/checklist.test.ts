@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import totals from '../../../tests/fixtures/checklist/totals.json' with { type: 'json' };
 import type { ChecklistPreviewOut, CollectionCardOut } from './api';
-import { addPending, cellText, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, typeCell, draftedIds, onlyDrafted, pendingBarLine, pendingOf, setPending, confirmMoved, dropSaved, rebaseStale, summaryLine, cellValue, countFinishes, familyLabel, nextCell, parseCount, readDraft, setCell, summarize, toChanges, type Draft } from './checklist';
+import { addPending, cellText, movedLines, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, typeCell, draftedIds, onlyDrafted, pendingBarLine, pendingOf, setPending, confirmMoved, dropSaved, rebaseStale, summaryLine, cellValue, countFinishes, familyLabel, nextCell, parseCount, readDraft, setCell, summarize, toChanges, type Draft } from './checklist';
 
 const card = (over: Partial<CollectionCardOut> = {}): CollectionCardOut => ({
   scryfall_id: 'a', oracle_id: null, name: 'Alpha', family: 'tst', set_code: 'tst', collector_number: '1', rarity: 'rare',
@@ -266,12 +267,59 @@ describe('review', () => {
     const p = preview({
       ok: false,
       unknown: ['z'],
-      stale: [{ scryfall_id: 'a', finish: 'nonfoil', expected: 1, current: 2 }],
+      stale: [{ scryfall_id: 'a', finish: 'nonfoil', name: 'Alpha', set_code: 'tst', collector_number: '1', expected: 1, current: 2 }],
       below_pledged: [{ scryfall_id: 'a', finish: 'foil', name: 'Alpha', qty: 0, pledged: 2, decks: ['Goblins', 'Elves'] }],
     });
     const msgs = reviewProblems(p);
-    expect(msgs).toHaveLength(3);
-    expect(msgs[2]).toBe('Alpha foil: 0 is below the 2 in built decks (Goblins, Elves) — fix it in the sheet.');
+    expect(msgs).toHaveLength(4);
+    expect(msgs[2]).toBe('Alpha · TST 1 nonfoil: you started from 1, it’s 2 now.');
+    expect(msgs[3]).toBe('Alpha foil: 0 is below the 2 in built decks (Goblins, Elves) — fix it in the sheet.');
     expect(reviewProblems(preview())).toEqual([]);
+  });
+});
+
+describe('review totals', () => {
+  it('matches the golden totals the server is pinned to', () => {
+    const byId = new Map(totals.cards.map((c) => [c.scryfall_id, card({ ...c, owned: c.owned as Record<string, number>, pledged: c.pledged as Record<string, number>, finishes: ['nonfoil', 'foil'] })]));
+    let d: Draft = {};
+    for (const ch of totals.changes) {
+      const c = byId.get(ch.scryfall_id)!;
+      const f = ch.finish as 'nonfoil' | 'foil';
+      d = ch.add != null ? setPending(d, c, f, ch.add, 'Test') : setCell(d, c, f, ch.qty ?? null, 'Test');
+    }
+    const s = summarize(d);
+    const want = totals.expected;
+    expect(s.added).toBe(want.copies_added);
+    expect(s.removed).toBe(want.copies_removed);
+    expect(s.value).toBeCloseTo(want.value_change, 2);
+    expect(s.unpriced).toBe(want.unpriced);
+    expect(s.belowPledged.map((e) => ({ scryfall_id: e.id, finish: e.finish }))).toEqual(want.below_pledged);
+    expect(s.addsOnly).toBe(want.mode === 'additive');
+  });
+});
+
+describe('stale and moved wording', () => {
+  const stale = (n: number) => Array.from({ length: n }, (_, i) => ({
+    scryfall_id: `s${i}`, finish: i === 0 ? ('foil' as const) : ('nonfoil' as const), name: `Card ${i}`, set_code: 'blb', collector_number: String(i + 1), expected: 2, current: 3,
+  }));
+  const plan = (rows: ReturnType<typeof stale>): ChecklistPreviewOut => ({
+    rows: [], unknown: [], stale: rows, below_pledged: [], copies_added: 0, copies_removed: 0, value_change: 0, unpriced: 0, mode: 'additive', ok: false,
+  });
+
+  it('names each moved card after the summary, ten at most', () => {
+    expect(reviewProblems(plan(stale(2)))).toEqual([
+      '2 counts changed in your collection since you started editing counts.',
+      'Card 0 · BLB 1 foil: you started from 2, it’s 3 now.',
+      'Card 1 · BLB 2 nonfoil: you started from 2, it’s 3 now.',
+    ]);
+    const many = reviewProblems(plan(stale(13)));
+    expect(many).toHaveLength(1 + 10 + 1);
+    expect(many.at(-1)).toBe('and 3 more');
+  });
+
+  it('names the flagged cells of the draft', () => {
+    const d = rebaseStale(setCell({}, card({ name: 'Azure Beastbinder' }), 'nonfoil', 4, 'T'), [{ scryfall_id: 'a', finish: 'nonfoil', expected: 3, current: 2 }]);
+    expect(movedLines(d)).toEqual(['Azure Beastbinder nonfoil: now 2 in your collection, your count 4.']);
+    expect(movedLines({})).toEqual([]);
   });
 });

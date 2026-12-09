@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from .. import card_earmarks, collection_view, family_status, gallery, scenes, scryfall, scryfall_tags, sets
+from .. import card_earmarks, collection_view, count_edit, family_status, gallery, scenes, scryfall, scryfall_tags, sets
 from .edhrec import FunctionRootOut, function_roots
 from .ids import SetCode
 from .jobs import Artifact, JobResult, JobSpec, ProgressEvent, ProgressFn, register
@@ -169,6 +169,9 @@ class PlanRowOut(BaseModel):
 class StaleRowOut(BaseModel):
     scryfall_id: str
     finish: Literal["nonfoil", "foil"]
+    name: str
+    set_code: str
+    collector_number: str
     expected: int
     current: int
 
@@ -287,19 +290,19 @@ def buy_list(req: BuyListIn) -> BuyListOut:
     return BuyListOut(text=text, lines=len([ln for ln in text.splitlines() if ln.strip()]))
 
 
-def _changes(req: ChecklistIn) -> list[sets.CountChange]:
-    return [sets.CountChange(c.scryfall_id, c.finish, qty=c.qty, expected=c.expected, add=c.add)
+def _changes(req: ChecklistIn) -> list[count_edit.CountChange]:
+    return [count_edit.CountChange(c.scryfall_id, c.finish, qty=c.qty, expected=c.expected, add=c.add)
             for c in req.changes]
 
 
 def preview_checklist(req: ChecklistIn) -> ChecklistPreviewOut:
     """Dry run of :func:`save_checklist`: every change old → new + any problem. Writes nothing."""
-    return ChecklistPreviewOut(**sets.plan_counts(_changes(req)))
+    return ChecklistPreviewOut(**count_edit.plan_counts(_changes(req)))
 
 
 def save_checklist(req: ChecklistIn) -> ChecklistOut:
     """Edited checklist counts → ONE ``checklist`` ingest event (set and add rows)."""
-    res = sets.apply_counts(_changes(req), label=f"web:checklist · {req.family}")
+    res = count_edit.apply_counts(_changes(req), label=f"web:checklist · {req.family}")
     return ChecklistOut(**res)
 
 
