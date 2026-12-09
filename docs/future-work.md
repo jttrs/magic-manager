@@ -80,6 +80,11 @@ Small PRs, one per item.
   data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings
   when only owned cards are shown, fetching the rest when Missing is switched on.
 
+- **Edit counts draft on the server:** Collection's Edit counts draft lives in browser storage
+  (`mm.collection.checklist`), so it doesn't follow you to another device or browser. Store it
+  per user (a user table, so via the `db-upgrade` skill) and keep localStorage as the offline
+  cache. Owner decision 2026-12-06: browser storage first, server side later.
+
 - **CLI account delete and undo:** `mm auth delete-user` doesn't hold the web undo guard lock
   (the web route does) — a restore in flight could race the delete.
 - **Split paths with spaces/symlinks:** `db._open_split` opens through `file:` URIs; no test covers
@@ -160,22 +165,8 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  More families, authored the same way (`card-functions-author`): the six so far cover about a
-  third of Commander cards; next by EDHREC weight are removal, card draw, ramp, counterspells and
-  protection.
-- **Card-function probe gaps** (found by comparing unlisted Tagger tags against the catalog). The
-  family probes never see these wordings, so no function can tag them — widen each probe, then
-  bring coverage back to zero unexplained shapes:
-  - graveyard hate worded "exile all graveyards" / "exile target player's graveyard" / "exile …
-    cards **in** your graveyard" (the probe only reads "**from** … graveyard"; ~60 cards: Thraben
-    Charm, Kaya's Guile, Mizzix's Mastery) → `graveyard.exile.hate` / `.yours`;
-  - collect evidence (24 cards; its reminder text is stripped) → `graveyard.exile.cost`;
-  - "put there from the battlefield this turn" and gravestorm (27: Brought Back, Second Sunrise,
-    Faith's Reward) → `dies.trigger.this_turn`;
-  - moving counters of any kind (18: The Ozolith, Nesting Grounds, Resourceful Defense) →
-    `counters.move`;
-  - small: shuffle a graveyard into a library (3), reanimate cards "in/of" an opponent's graveyard
-    (4: Supper for Spiders, Bone Dancer), "each player …, then creates" (Awaken the Erstwhile).
+  More families, authored the same way (`card-functions-author`): next by EDHREC weight are card
+  draw, ramp, counterspells and protection.
 
 ## 4. Deferred by decision
 

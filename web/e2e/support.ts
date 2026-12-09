@@ -8,6 +8,7 @@ import recipes from './fixtures/recipes.json' with { type: 'json' };
 import deckDetail from './fixtures/deck-detail.json' with { type: 'json' };
 import ranking from './fixtures/ranking-mono-red.json' with { type: 'json' };
 import rankingOptions from './fixtures/ranking-options.json' with { type: 'json' };
+import { planPreview } from './planPreview';
 import companionErrors from '../../extension/errors.json' with { type: 'json' };
 
 // 1×1 transparent PNG stands in for every Scryfall image.
@@ -22,6 +23,8 @@ export function rankingPage<T extends { rows: { name: string; facts: { owned?: n
   const hits = r.rows.filter((x) => (own === 'owned' ? (x.facts.owned ?? 0) > 0 : own === 'unused' ? (x.facts.free ?? 0) > 0 : true) && (!q || x.name.toLowerCase().includes(q)));
   return { ...r, rows: hits.slice(offset, offset + limit), total: hits.length, offset };
 }
+
+export { planPreview };
 
 export const fixtures = { compare, commanders, families, collectionBlb, decks, recipes, deckDetail, ranking, rankingOptions };
 
@@ -47,6 +50,10 @@ export async function mockApi(page: Page, overrides: Record<string, (url: URL) =
     if (url.pathname === '/api/edhrec/commanders') return route.fulfill({ json: commanders });
     if (url.pathname === '/api/collection/families') return route.fulfill({ json: families });
     if (url.pathname === '/api/collection') return route.fulfill({ json: collectionBlb });
+    if (url.pathname === '/api/collection/checklist/preview') {
+      const body = route.request().postDataJSON() as { changes: PlanChange[] };
+      return route.fulfill({ json: planPreview(collectionBlb.cards, body.changes) });
+    }
     if (url.pathname === '/api/collection/buy-list') {
       const body = route.request().postDataJSON() as { target: string; items: { scryfall_id: string }[] };
       const text = body.items.map((i) => `1 ${i.scryfall_id} [${body.target}]`).join('\n');

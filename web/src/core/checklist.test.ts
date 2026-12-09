@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CollectionCardOut } from './api';
-import { addPending, draftedIds, onlyDrafted, pendingBarLine, pendingOf, setPending, confirmMoved, dropSaved, rebaseStale, summaryLine, cellValue, countFinishes, familyLabel, nextCell, parseCount, readDraft, setCell, summarize, toChanges, type Draft } from './checklist';
+import totals from '../../../tests/fixtures/checklist/totals.json' with { type: 'json' };
+import type { ChecklistPreviewOut, CollectionCardOut } from './api';
+import { addPending, cellText, movedLines, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, typeCell, draftedIds, onlyDrafted, pendingBarLine, pendingOf, setPending, confirmMoved, dropSaved, rebaseStale, summaryLine, cellValue, countFinishes, familyLabel, nextCell, parseCount, readDraft, setCell, summarize, toChanges, type Draft } from './checklist';
 
 const card = (over: Partial<CollectionCardOut> = {}): CollectionCardOut => ({
   scryfall_id: 'a', oracle_id: null, name: 'Alpha', family: 'tst', set_code: 'tst', collector_number: '1', rarity: 'rare',
@@ -104,7 +105,7 @@ describe('checklist draft', () => {
 
   it('writes the running diff line', () => {
     const d = setCell(setCell({}, card(), 'nonfoil', 5, 'T'), card({ scryfall_id: 'b', owned: { foil: 1 } }), 'foil', 0, 'T');
-    expect(summaryLine(summarize(d), null)).toBe('Modifying counts · 2 changes · +2 −1 copies · −$1.00 at market');
+    expect(summaryLine(summarize(d), null)).toBe('Modifying · 2 changes · +2 −1 copies · −$1.00 at market');
     expect(summaryLine(summarize({}), { ingest_id: 1, added: 0, updated: 1, zeroed: 0, copies_added: 2, copies_removed: 0, rows: [{ scryfall_id: 'a', finish: 'nonfoil', old_qty: 3, new_qty: 5 }] })).toBe('Saved 1 count · +2 copies');
   });
 
@@ -164,6 +165,10 @@ describe('pending adds', () => {
     expect(cellValue(up, c, 'nonfoil')).toBe(2);                        // 1 → 2, not 3 + 1
     expect(cellValue(addPending(lowered, c, 'nonfoil', -1, 'Test'), c, 'nonfoil')).toBe(0);
     expect(addPending(up, c, 'nonfoil', 1, 'Test')).toEqual({});        // back to what you own
+    const raised = setCell({}, c, 'nonfoil', 5, 'Test');                // typed 3 → 5
+    const more = addPending(raised, c, 'nonfoil', 1, 'Test');
+    expect(cellValue(more, c, 'nonfoil')).toBe(6);
+    expect(toChanges(more)).toEqual([{ scryfall_id: 'a', finish: 'nonfoil', qty: 6, expected: 3 }]);
     // A stale save still asks you to recheck a typed count.
     expect(summarize(rebaseStale(lowered, [{ scryfall_id: 'a', finish: 'nonfoil', expected: 3, current: 4 }])).moved).toBe(1);
   });
@@ -194,5 +199,127 @@ describe('pending bar', () => {
     const sec = (key: string, level: 1 | 2, ...items: string[]) => ({ key, level, items: items.map((k) => ({ key: k })) });
     const out = onlyDrafted([sec('f1', 1), sec('f1:a', 2, 'a', 'x'), sec('f2', 1), sec('f2:b', 2, 'y')], draftedIds(adds));
     expect(out.map((s) => [s.key, s.items.map((i) => i.key)])).toEqual([['f1', []], ['f1:a', ['a']]]);
+  });
+});
+
+describe('edit modes', () => {
+  const c = card();
+
+  it('shows the count in modify and the copies to add in add', () => {
+    let d: Draft = {};
+    expect(cellText(d, c, 'nonfoil', 'modify')).toBe('3');
+    expect(cellText(d, c, 'nonfoil', 'add')).toBe('');
+    d = typeCell(d, c, 'nonfoil', 2, 'add', 'T');
+    expect(cellValue(d, c, 'nonfoil')).toBe(5);
+    expect(cellText(d, c, 'nonfoil', 'add')).toBe('2');
+    expect(cellText(d, c, 'nonfoil', 'modify')).toBe('5');
+    d = typeCell(d, c, 'nonfoil', 0, 'add', 'T');
+    expect(d).toEqual({});
+    d = typeCell(d, c, 'nonfoil', null, 'add', 'T');
+    expect(d).toEqual({});
+  });
+
+  it('a modify cell is a set count and blank in add mode; typing in modify clears the add flag', () => {
+    let d = typeCell({}, c, 'nonfoil', 1, 'modify', 'T');
+    expect(cellText(d, c, 'nonfoil', 'add')).toBe('');
+    expect(cellValue(d, c, 'nonfoil')).toBe(1);
+    d = typeCell({}, c, 'nonfoil', 2, 'add', 'T');
+    d = typeCell(d, c, 'nonfoil', 7, 'modify', 'T');
+    expect(d['a|nonfoil'].adds).toBeUndefined();
+    expect(cellText(d, c, 'nonfoil', 'add')).toBe('');
+  });
+
+  it('saves add cells as additions and the rest as counts with their baseline', () => {
+    let d = typeCell({}, c, 'nonfoil', 2, 'add', 'T');
+    d = typeCell(d, c, 'foil', 1, 'modify', 'T'); // owned 0 → 1
+    expect(toChanges(d)).toEqual([
+      { scryfall_id: 'a', finish: 'nonfoil', add: 2 },
+      { scryfall_id: 'a', finish: 'foil', qty: 1, expected: 0 },
+    ]);
+  });
+
+  it('says what each mode wants in its hint', () => {
+    expect(summaryLine(summarize({}), null, 'add')).toMatch(/^Adding · type the copies you acquired/);
+    expect(summaryLine(summarize({}), null, 'modify')).toMatch(/^Modifying · type the count you own/);
+  });
+});
+
+describe('review', () => {
+  const row = (over: Partial<ChecklistPreviewOut['rows'][number]>): ChecklistPreviewOut['rows'][number] => ({
+    scryfall_id: 'a', finish: 'nonfoil', name: 'Alpha', set_code: 'tst', collector_number: '1', kind: 'set',
+    old: 3, new: 3, delta: 0, pledged: 0, unit_usd: 2, ...over,
+  });
+  const preview = (over: Partial<ChecklistPreviewOut> = {}): ChecklistPreviewOut => ({
+    rows: [], unknown: [], stale: [], below_pledged: [], copies_added: 0, copies_removed: 0, value_change: 0, unpriced: 0, mode: 'additive', ok: true, ...over,
+  });
+
+  it('groups rows into adding, lowering and removing', () => {
+    const g = reviewGroups(preview({ rows: [row({ kind: 'add', new: 5, delta: 2 }), row({ scryfall_id: 'b', new: 1, delta: -2 }), row({ scryfall_id: 'c', new: 0, delta: -3 })] }));
+    expect(g.adding.map((r) => r.scryfall_id)).toEqual(['a']);
+    expect(g.lowering.map((r) => r.scryfall_id)).toEqual(['b']);
+    expect(g.removing.map((r) => r.scryfall_id)).toEqual(['c']);
+  });
+
+  it('writes the totals, the revert note and the problems in plain words', () => {
+    expect(reviewTotals(preview({ copies_added: 12, copies_removed: 3, value_change: 41.2, unpriced: 2 }))).toBe('+12 copies · −3 copies · +$41.20 at market · 2 unpriced');
+    expect(reviewRevertNote(preview())).toMatch(/revert it from History/);
+    expect(reviewRevertNote(preview({ mode: 'replace' }))).toMatch(/can’t be reverted/);
+    const p = preview({
+      ok: false,
+      unknown: ['z'],
+      stale: [{ scryfall_id: 'a', finish: 'nonfoil', name: 'Alpha', set_code: 'tst', collector_number: '1', expected: 1, current: 2 }],
+      below_pledged: [{ scryfall_id: 'a', finish: 'foil', name: 'Alpha', qty: 0, pledged: 2, decks: ['Goblins', 'Elves'] }],
+    });
+    const msgs = reviewProblems(p);
+    expect(msgs).toHaveLength(4);
+    expect(msgs[2]).toBe('Alpha · TST 1 nonfoil: you started from 1, it’s 2 now.');
+    expect(msgs[3]).toBe('Alpha foil: 0 is below the 2 in built decks (Goblins, Elves) — fix it in the sheet.');
+    expect(reviewProblems(preview())).toEqual([]);
+  });
+});
+
+describe('review totals', () => {
+  it('matches the golden totals the server is pinned to', () => {
+    const byId = new Map(totals.cards.map((c) => [c.scryfall_id, card({ ...c, owned: c.owned as Record<string, number>, pledged: c.pledged as Record<string, number>, finishes: ['nonfoil', 'foil'] })]));
+    let d: Draft = {};
+    for (const ch of totals.changes) {
+      const c = byId.get(ch.scryfall_id)!;
+      const f = ch.finish as 'nonfoil' | 'foil';
+      d = ch.add != null ? setPending(d, c, f, ch.add, 'Test') : setCell(d, c, f, ch.qty ?? null, 'Test');
+    }
+    const s = summarize(d);
+    const want = totals.expected;
+    expect(s.added).toBe(want.copies_added);
+    expect(s.removed).toBe(want.copies_removed);
+    expect(s.value).toBeCloseTo(want.value_change, 2);
+    expect(s.unpriced).toBe(want.unpriced);
+    expect(s.belowPledged.map((e) => ({ scryfall_id: e.id, finish: e.finish }))).toEqual(want.below_pledged);
+    expect(s.addsOnly).toBe(want.mode === 'additive');
+  });
+});
+
+describe('stale and moved wording', () => {
+  const stale = (n: number) => Array.from({ length: n }, (_, i) => ({
+    scryfall_id: `s${i}`, finish: i === 0 ? ('foil' as const) : ('nonfoil' as const), name: `Card ${i}`, set_code: 'blb', collector_number: String(i + 1), expected: 2, current: 3,
+  }));
+  const plan = (rows: ReturnType<typeof stale>): ChecklistPreviewOut => ({
+    rows: [], unknown: [], stale: rows, below_pledged: [], copies_added: 0, copies_removed: 0, value_change: 0, unpriced: 0, mode: 'additive', ok: false,
+  });
+
+  it('names each moved card after the summary, ten at most', () => {
+    expect(reviewProblems(plan(stale(2)))).toEqual([
+      '2 counts changed in your collection since you started editing counts.',
+      'Card 0 · BLB 1 foil: you started from 2, it’s 3 now.',
+      'Card 1 · BLB 2 nonfoil: you started from 2, it’s 3 now.',
+    ]);
+    const many = reviewProblems(plan(stale(13)));
+    expect(many).toHaveLength(1 + 10 + 1);
+    expect(many.at(-1)).toBe('and 3 more');
+  });
+
+  it('names the flagged cells of the draft', () => {
+    const d = rebaseStale(setCell({}, card({ name: 'Azure Beastbinder' }), 'nonfoil', 4, 'T'), [{ scryfall_id: 'a', finish: 'nonfoil', expected: 3, current: 2 }]);
+    expect(movedLines(d)).toEqual(['Azure Beastbinder nonfoil: now 2 in your collection, your count 4.']);
+    expect(movedLines({})).toEqual([]);
   });
 });

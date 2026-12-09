@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 import collectionZnr from './fixtures/collection-znr.json' with { type: 'json' };
 import familiesUnowned from './fixtures/families-unowned.json' with { type: 'json' };
-import { expect, mockApi, test } from './support';
+import { expect, mockApi, planPreview, test } from './support';
 
-type Body = { family: string; changes: { scryfall_id: string; finish: string; qty: number; expected: number }[] };
+type Body = { family: string; changes: { scryfall_id: string; finish: string; add: number }[] };
 
 /** The offline API plus a family you own nothing from (Zendikar Rising), listed only with include=unowned. */
 async function mockUnowned(page: Page, saves: Body[]) {
@@ -16,10 +16,14 @@ async function mockUnowned(page: Page, saves: Body[]) {
     const url = new URL(r.request().url());
     return url.pathname === '/api/collection' && url.searchParams.getAll('families').includes('znr') ? r.fulfill({ json: collectionZnr }) : r.fallback();
   });
+  await page.route('**/api/collection/checklist/preview', (r) => {
+    const body = r.request().postDataJSON() as Body;
+    return r.fulfill({ json: planPreview(collectionZnr.cards, body.changes) });
+  });
   await page.route('**/api/collection/checklist', (r) => {
     const body = r.request().postDataJSON() as Body;
     saves.push(body);
-    return r.fulfill({ json: { ingest_id: 11, added: body.changes.length, updated: 0, zeroed: 0, copies_added: 7, copies_removed: 0, rows: body.changes.map((c) => ({ scryfall_id: c.scryfall_id, finish: c.finish, old_qty: 0, new_qty: c.qty })) } });
+    return r.fulfill({ json: { ingest_id: 11, added: body.changes.length, updated: 0, zeroed: 0, copies_added: 7, copies_removed: 0, rows: body.changes.map((c) => ({ scryfall_id: c.scryfall_id, finish: c.finish, old_qty: 0, new_qty: c.add })) } });
   });
 }
 
@@ -46,7 +50,7 @@ test('open a family you own nothing from, tap in cards, hold for an amount, add 
 
   // A click on + stages one copy.
   for (const n of ['Anticausal Vestige', 'Bygone Colossus', 'Cryogen Relic']) await plus(page, n).click();
-  await expect(page.getByRole('button', { name: 'Add 3 copies' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review 3 copies to add…' })).toBeVisible();
   await expect(page.getByText(/^To add · 3 printings · 3 copies · \+\$4\.50 at market/)).toBeVisible();
 
   // Holding + opens the amount picker: how many copies to add.
@@ -59,21 +63,22 @@ test('open a family you own nothing from, tap in cards, hold for an amount, add 
   await expect(field).toBeFocused();
   await field.fill('4');
   await page.getByRole('button', { name: 'Add 4', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Add 7 copies' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review 7 copies to add…' })).toBeVisible();
 
   // Review narrows the sheet to what is staged.
-  await page.getByRole('button', { name: 'Review' }).click();
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
   await expect(page.getByText(/Showing 4 pending/)).toBeVisible();
   await page.getByRole('button', { name: 'Show all' }).click();
 
-  await page.getByRole('button', { name: 'Add 7 copies' }).click();
+  await page.getByRole('button', { name: 'Review 7 copies to add…' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('Added 7 copies')).toBeVisible();
   expect(saves).toHaveLength(1);
   expect(saves[0].family).toBe('Zendikar Rising');
   const sent = Object.fromEntries(saves[0].changes.map((c) => [c.scryfall_id, c]));
   expect(Object.keys(sent)).toHaveLength(4);
-  for (const n of ['Anticausal Vestige', 'Bygone Colossus', 'Cryogen Relic']) expect(sent[card(n).scryfall_id]).toMatchObject({ finish: 'nonfoil', qty: 1, expected: 0 });
-  expect(sent[card('Dawnstrike Vanguard').scryfall_id]).toMatchObject({ finish: 'nonfoil', qty: 4, expected: 0 });
+  for (const n of ['Anticausal Vestige', 'Bygone Colossus', 'Cryogen Relic']) expect(sent[card(n).scryfall_id]).toMatchObject({ finish: 'nonfoil', add: 1 });
+  expect(sent[card('Dawnstrike Vanguard').scryfall_id]).toMatchObject({ finish: 'nonfoil', add: 4 });
 });
 
 test('the families filter falls through to families you do not own', async ({ page }) => {

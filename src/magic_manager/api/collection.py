@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from .. import card_earmarks, collection_view, family_status, gallery, scenes, scryfall, scryfall_tags, sets
+from .. import card_earmarks, collection_view, count_edit, family_status, gallery, scenes, scryfall, scryfall_tags, sets
 from .edhrec import FunctionRootOut, function_roots
 from .ids import SetCode
 from .jobs import Artifact, JobResult, JobSpec, ProgressEvent, ProgressFn, register
@@ -126,10 +126,18 @@ class BuyListOut(BaseModel):
 
 
 class CountIn(BaseModel):
+    """One cell: either ``qty`` (set the count) or ``add`` (copies to add to the live count)."""
     scryfall_id: str
     finish: Literal["nonfoil", "foil"]
-    qty: int = Field(ge=0, le=9999)
-    expected: int | None = Field(None, ge=0, description="Count the editor started from; refused (409) if the collection moved since.")
+    qty: int | None = Field(None, ge=0, le=9999, description="The new count (modify).")
+    add: int | None = Field(None, ge=1, le=9999, description="Copies to add to whatever is owned when saved (add). Never stale.")
+    expected: int | None = Field(None, ge=0, description="Count the editor started from (qty rows); refused (409) if the collection moved since.")
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "CountIn":
+        if (self.qty is None) == (self.add is None):
+            raise ValueError("give exactly one of qty or add")
+        return self
 
 
 class ChecklistIn(BaseModel):
@@ -142,6 +150,53 @@ class CountRowOut(BaseModel):
     finish: str
     old_qty: int
     new_qty: int
+
+
+class PlanRowOut(BaseModel):
+    scryfall_id: str
+    finish: Literal["nonfoil", "foil"]
+    name: str
+    set_code: str
+    collector_number: str
+    kind: Literal["add", "set"]
+    old: int
+    new: int
+    delta: int
+    pledged: int
+    unit_usd: float | None
+
+
+class StaleRowOut(BaseModel):
+    scryfall_id: str
+    finish: Literal["nonfoil", "foil"]
+    name: str
+    set_code: str
+    collector_number: str
+    expected: int
+    current: int
+
+
+class BelowPledgedOut(BaseModel):
+    scryfall_id: str
+    finish: Literal["nonfoil", "foil"]
+    name: str
+    qty: int
+    pledged: int
+    decks: list[str] = Field(description="Built decks holding the pledged copies.")
+
+
+class ChecklistPreviewOut(BaseModel):
+    """What saving these changes would do — nothing is written."""
+    rows: list[PlanRowOut] = Field(description="Cells that would change.")
+    unknown: list[str]
+    stale: list[StaleRowOut]
+    below_pledged: list[BelowPledgedOut]
+    copies_added: int
+    copies_removed: int
+    value_change: float
+    unpriced: int
+    mode: Literal["additive", "replace"] = Field(description="additive = only adds, so the save can be reverted from History.")
+    ok: bool = Field(description="No problems: the save would be accepted as is.")
 
 
 class ChecklistOut(BaseModel):
@@ -235,12 +290,19 @@ def buy_list(req: BuyListIn) -> BuyListOut:
     return BuyListOut(text=text, lines=len([ln for ln in text.splitlines() if ln.strip()]))
 
 
+def _changes(req: ChecklistIn) -> list[count_edit.CountChange]:
+    return [count_edit.CountChange(c.scryfall_id, c.finish, qty=c.qty, expected=c.expected, add=c.add)
+            for c in req.changes]
+
+
+def preview_checklist(req: ChecklistIn) -> ChecklistPreviewOut:
+    """Dry run of :func:`save_checklist`: every change old → new + any problem. Writes nothing."""
+    return ChecklistPreviewOut(**count_edit.plan_counts(_changes(req)))
+
+
 def save_checklist(req: ChecklistIn) -> ChecklistOut:
-    """Edited checklist counts → ONE ``checklist`` ingest event (modify semantics)."""
-    res = sets.apply_counts(
-        [sets.CountChange(c.scryfall_id, c.finish, c.qty, c.expected) for c in req.changes],
-        label=f"web:checklist · {req.family}",
-    )
+    """Edited checklist counts → ONE ``checklist`` ingest event (set and add rows)."""
+    res = count_edit.apply_counts(_changes(req), label=f"web:checklist · {req.family}")
     return ChecklistOut(**res)
 
 

@@ -1,14 +1,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '../../components/Button';
-import { CardArt } from '../../components/CardFace';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CountInput } from '../../components/controls/Inputs';
 import type { GuideSection } from '../../components/VirtualGuide';
 import type { CollectionCardOut } from '../../core/api';
-import { cellKey, cellValue, countFinishes, nextCell, ownedOf, parseCount, pledgedOf, type Draft, type Finish } from '../../core/checklist';
-import { fmtInt } from '../../core/format';
-import { rarityLetter, type GuideCard } from '../../core/guideCard';
+import { cellKey, cellText, cellValue, countFinishes, nextCell, ownedOf, parseCount, pledgedOf, type Draft, type EditMode, type Finish } from '../../core/checklist';
+import { fmtInt, fmtUsd } from '../../core/format';
+import { rarityLetter, treatmentLabels, type GuideCard } from '../../core/guideCard';
+import { ReviewChanges } from './ReviewChanges';
 import type { Checklist } from './useChecklist';
 
 type Line = { kind: 'line'; key: string; card: GuideCard; data: CollectionCardOut; family: string; finishes: Finish[]; n: number };
@@ -21,11 +21,12 @@ const LINE_H = 40;
 /** Checklist mode's sheet body: one ruled line per printing with a count cell
  *  per finish. Enter/Tab walk down the finish column (Shift goes up), ←/→ switch
  *  finish, Esc puts the cell back. Virtualized for whole set families. */
-export function ChecklistTable({ sections, byId, familyNames, checklist }: {
+export function ChecklistTable({ sections, byId, familyNames, checklist, mode }: {
   sections: GuideSection[];
   byId: ReadonlyMap<string, CollectionCardOut>;
   familyNames: ReadonlyMap<string, string>;
   checklist: Checklist;
+  mode: EditMode;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
@@ -100,8 +101,15 @@ export function ChecklistTable({ sections, byId, familyNames, checklist }: {
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
-      <div aria-hidden className="mx-sheet grid grid-cols-[minmax(0,1fr)_repeat(2,5.25rem)] items-end gap-2 border-b-2 border-rule-strong pb-1 text-xs voice-semi font-medium uppercase tracking-caps-wide text-ink-muted @[26rem]:grid-cols-[var(--size-thumb)_minmax(0,1fr)_repeat(2,6rem)]">
-        <span className="@[26rem]:col-span-2">Printing</span>
+      <div aria-hidden className={`mx-sheet items-end border-b-2 border-rule-strong pb-1 text-xs voice-semi font-medium uppercase tracking-caps-wide text-ink-muted ${GRID}`}>
+        <span className="@[26rem]:hidden">Printing</span>
+        <span className="hidden @[26rem]:block">Set</span>
+        <span className="hidden @[26rem]:block">CN</span>
+        <span className="hidden @[26rem]:block">Name</span>
+        <span className="hidden @[26rem]:block">R</span>
+        <span className="hidden @[48rem]:block">Treatment</span>
+        <span className="hidden text-right @[48rem]:block">$</span>
+        <span className="hidden text-right @[48rem]:block">$ foil ✦</span>
         <span className="text-right">Nonfoil</span>
         <span className="text-right">Foil ✦</span>
       </div>
@@ -120,10 +128,11 @@ export function ChecklistTable({ sections, byId, familyNames, checklist }: {
                   <CountLine
                     line={row}
                     draft={checklist.draft}
+                    mode={mode}
                     focus={target?.id === row.data.scryfall_id ? target.finish : null}
                     grabFocus={grabFocus}
                     onFocusCell={(finish) => setTarget({ id: row.data.scryfall_id, finish })}
-                    onSet={(finish, qty) => checklist.set(row.data, finish, qty, row.family)}
+                    onSet={(finish, qty) => checklist.type(row.data, finish, qty, mode, row.family)}
                     onKey={(finish) => onKey(row, finish)}
                   />
                 )}
@@ -136,9 +145,14 @@ export function ChecklistTable({ sections, byId, familyNames, checklist }: {
   );
 }
 
+/** Column templates by container width: compact (name + two counts), spreadsheet (set · CN · name · rarity · counts),
+ *  wide (adds treatment and both prices). */
+const GRID = 'grid gap-2 grid-cols-[minmax(0,1fr)_repeat(2,5.25rem)] @[26rem]:grid-cols-[3rem_3rem_minmax(0,1fr)_1.25rem_repeat(2,6.5rem)] @[48rem]:grid-cols-[3rem_3rem_minmax(0,1fr)_1.25rem_8rem_4rem_4.5rem_repeat(2,6.5rem)]';
+
 type LineProps = {
   line: Line;
   draft: Draft;
+  mode: EditMode;
   focus: Finish | null;
   grabFocus: () => boolean;
   onFocusCell: (f: Finish) => void;
@@ -146,28 +160,41 @@ type LineProps = {
   onKey: (f: Finish) => (e: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-const CountLine = memo(function CountLine({ line, draft, focus, grabFocus, onFocusCell, onSet, onKey }: LineProps) {
+const CountLine = memo(function CountLine({ line, draft, mode, focus, grabFocus, onFocusCell, onSet, onKey }: LineProps) {
   const { card, data } = line;
   const edited = line.finishes.some((f) => draft[cellKey(data.scryfall_id, f)]);
   return (
-    <div className={`grid min-h-10 grid-cols-[minmax(0,1fr)_repeat(2,5.25rem)] items-center gap-2 ruled @[26rem]:grid-cols-[var(--size-thumb)_minmax(0,1fr)_repeat(2,6rem)] ${edited ? 'highlighter' : ''}`}>
-      <span className="hidden h-[var(--size-thumb)] w-[var(--size-thumb)] overflow-hidden rounded-xs @[26rem]:block">
-        <CardArt card={card} crop />
-      </span>
-      <span className="flex min-w-0 flex-col leading-tight">
+    <div className={`min-h-10 items-center ruled ${GRID} ${edited ? 'highlighter' : ''}`}>
+      <span className="flex min-w-0 flex-col leading-tight @[26rem]:hidden">
         <span className="truncate text-sm voice-semi text-ink">{card.name}</span>
         <span className="truncate text-2xs tabular text-ink-muted" translate="no">
           {[card.setCode, card.cn, rarityLetter(card.rarity)].filter(Boolean).join(' · ')}
           {card.tags.length > 0 && ` · ${card.tags.join(' · ')}`}
         </span>
       </span>
+      <span className="hidden truncate text-xs tabular uppercase text-ink-muted @[26rem]:block" translate="no">{data.set_code}</span>
+      <span className="hidden truncate text-xs tabular text-ink-muted @[26rem]:block" translate="no">{data.collector_number}</span>
+      <span className="hidden min-w-0 @[26rem]:block">
+        {data.scryfall_url ? (
+          <a href={data.scryfall_url} target="_blank" rel="noopener noreferrer" className="block truncate text-sm voice-semi text-ink underline-offset-2 hover:underline">{card.name}</a>
+        ) : (
+          <span className="block truncate text-sm voice-semi text-ink">{card.name}</span>
+        )}
+      </span>
+      <span className="hidden text-xs tabular text-ink-muted @[26rem]:block" title={data.rarity}>{rarityLetter(data.rarity)}</span>
+      <span className="hidden truncate text-xs text-ink-muted @[48rem]:block">{treatmentLabels(data.treatment).join(' · ')}</span>
+      <span className="hidden text-right text-xs tabular text-ink-muted @[48rem]:block">{fmtUsd(data.price_usd)}</span>
+      <span className="hidden text-right text-xs tabular text-ink-muted @[48rem]:block">{data.finishes.includes('foil') || data.finishes.includes('etched') ? fmtUsd(data.price_usd_foil) : '—'}</span>
       {(['nonfoil', 'foil'] as const).map((f) =>
         line.finishes.includes(f) ? (
           <CountCell
             key={f}
             label={`${card.name} ${card.setCode ?? ''} ${card.cn ?? ''} ${f}`}
+            mode={mode}
+            text={cellText(draft, data, f, mode)}
             was={draft[cellKey(data.scryfall_id, f)]?.was ?? ownedOf(data, f)}
             value={cellValue(draft, data, f)}
+            isAdd={!!draft[cellKey(data.scryfall_id, f)]?.adds}
             pledged={pledgedOf(data, f)}
             moved={!!draft[cellKey(data.scryfall_id, f)]?.moved}
             focused={focus === f}
@@ -184,10 +211,15 @@ const CountLine = memo(function CountLine({ line, draft, focus, grabFocus, onFoc
   );
 });
 
-function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFocus, onSet, onKeyDown }: {
+function CountCell({ label, mode, text: shown, was, value, isAdd, pledged, moved, focused, grabFocus, onFocus, onSet, onKeyDown }: {
   label: string;
+  mode: EditMode;
+  /** What the input shows when you aren't typing (`cellText`). */
+  text: string;
   was: number;
   value: number;
+  /** The cell stages copies to add (not a set count). */
+  isAdd: boolean;
   pledged: number;
   /** The collection changed under this cell: recheck it (Enter keeps your count). */
   moved: boolean;
@@ -198,14 +230,14 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
-  const [text, setText] = useState(String(value));
+  const [text, setText] = useState(shown);
   const [bad, setBad] = useState(false);
   const active = useRef(false);
 
-  // Follow the draft (discard, save, Esc) unless you're mid-typing.
+  // Follow the draft (discard, save, Esc, a mode switch) unless you're mid-typing.
   useEffect(() => {
-    if (!active.current) setText(String(value));
-  }, [value]);
+    if (!active.current) setText(shown);
+  }, [shown]);
   useEffect(() => {
     // Only keyboard navigation moves focus here; a remount never steals it.
     if (focused && document.activeElement !== ref.current && grabFocus()) {
@@ -216,10 +248,14 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
 
   const delta = value - was;
   const low = value < pledged;
+  const adding = mode === 'add';
+  // Add mode: "+n" for copies to add, "= n" for a cell set to a count in Modify mode.
+  const badge = moved ? `now ${was}` : adding && delta !== 0 && !isAdd ? `= ${value}` : delta > 0 ? `+${delta}` : delta < 0 ? `−${-delta}` : '';
+  const tone = moved || delta > 0 || (adding && !isAdd) ? 'text-accent-ink' : 'text-danger';
   return (
     <span className="flex items-center justify-end gap-1.5">
-      <span className={`min-w-6 whitespace-nowrap text-right text-2xs tabular voice-semi ${moved || delta > 0 ? 'text-accent-ink' : 'text-danger'}`} aria-hidden={delta === 0 && !moved}>
-        {moved ? `now ${was}` : delta > 0 ? `+${delta}` : delta < 0 ? `−${-delta}` : ''}
+      <span className={`min-w-6 whitespace-nowrap text-right text-2xs tabular voice-semi ${tone}`} aria-hidden={!badge}>
+        {badge}
       </span>
       <CountInput
         ref={ref}
@@ -228,7 +264,13 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
         aria-label={label}
         aria-invalid={bad || low || undefined}
         aria-description={moved ? `Changed to ${was} since you started editing counts` : undefined}
-        title={moved ? `Your collection now has ${was} — retype the count, or press Enter to keep ${value}` : pledged ? `${pledged} in built decks — break those down to count fewer` : undefined}
+        placeholder={adding ? '+0' : undefined}
+        title={
+          moved ? `Your collection now has ${was} — retype the count, or press Enter to keep ${value}`
+          : pledged ? `You own ${was} · ${pledged} in built decks — break those down to count fewer`
+          : adding ? `You own ${was}`
+          : undefined
+        }
         value={text}
         onFocus={(e) => {
           active.current = true;
@@ -238,7 +280,7 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
         onBlur={() => {
           active.current = false;
           setBad(false);
-          setText(String(value));
+          setText(shown);
         }}
         onChange={(e) => {
           const t = e.target.value;
@@ -248,7 +290,7 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
           if (n !== 'invalid') onSet(n);
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setText(String(was));
+          if (e.key === 'Escape') setText(adding ? '' : String(was));
           onKeyDown(e);
         }}
       />
@@ -256,14 +298,16 @@ function CountCell({ label, was, value, pledged, moved, focused, grabFocus, onFo
   );
 }
 
-/** Discard (confirmed) + the one commit: "Add N copies" for a draft that only adds, else "Save N changes". */
+/** Discard (confirmed) + the one commit: "Review N changes…" (adds only: "Review N copies to add…"), which opens
+ *  the review dialog — nothing is written until Approve there. */
 export function ChecklistActions({ checklist: c }: { checklist: Checklist }) {
   const [confirm, setConfirm] = useState(false);
+  const [review, setReview] = useState(false);
   const low = c.summary.belowPledged;
   const n = c.summary.cells;
   const adds = c.summary.addsOnly;
   const copies = c.summary.added;
-  const commit = adds ? `Add ${fmtInt(copies)} ${copies === 1 ? 'copy' : 'copies'}` : n ? `Save ${fmtInt(n)} ${n === 1 ? 'change' : 'changes'}` : 'Save';
+  const commit = adds ? `Review ${fmtInt(copies)} ${copies === 1 ? 'copy' : 'copies'} to add…` : n ? `Review ${fmtInt(n)} ${n === 1 ? 'change' : 'changes'}…` : 'Review changes…';
   const thrown = adds ? `${fmtInt(copies)} ${copies === 1 ? 'copy' : 'copies'}` : `${fmtInt(n)} ${n === 1 ? 'count' : 'counts'}`;
   return (
     <>
@@ -272,10 +316,11 @@ export function ChecklistActions({ checklist: c }: { checklist: Checklist }) {
         emphasis="primary"
         disabled={!c.dirty || c.saving || low.length > 0 || c.summary.moved > 0}
         title={c.summary.moved ? 'Recheck the flagged counts first' : low.length ? `${low[0].name} can’t go below the ${low[0].min} in built decks` : undefined}
-        onClick={() => void c.save()}
+        onClick={() => setReview(true)}
       >
-        {c.saving ? (adds ? 'Adding…' : 'Saving…') : commit}
+        {c.saving ? 'Saving…' : commit}
       </Button>
+      <ReviewChanges open={review && c.dirty} onOpenChange={setReview} checklist={c} />
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Discard ${thrown}?`} confirmLabel={adds ? 'Discard copies' : 'Discard counts'} onConfirm={async () => c.discard()}>
         <p>{adds ? 'Your collection stays as it was. The copies you staged are thrown away.' : 'Your collection stays as it was. The counts you typed are thrown away.'}</p>
       </ConfirmDialog>

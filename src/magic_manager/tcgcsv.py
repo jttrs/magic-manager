@@ -35,6 +35,11 @@ class NoArchive(TcgcsvError):
     """The daily price archive has no file for that day (wrapper exit 5)."""
 
 
+class RateLimited(TcgcsvError):
+    """tcgcsv.com answered 429 (wrapper exit 7) or the wrapper is still inside
+    the backoff window it recorded (exit 3): stop asking, try again later."""
+
+
 def archive_day(day: str, dest: Path) -> Path:
     """Download (or find) the TCGplayer price archive for ``day`` (YYYY-MM-DD)
     into ``dest`` and return its path. :class:`NoArchive` when there is none."""
@@ -44,6 +49,8 @@ def archive_day(day: str, dest: Path) -> Path:
                            service="TCGcsv", timeout=util.WRAPPER_BULK_TIMEOUT)
     if res.returncode == 5:
         raise NoArchive(f"no TCGplayer price archive for {day}")
+    if res.returncode in (3, 7):
+        raise RateLimited(f"tcgcsv.com is rate limiting archive downloads ({res.stderr.strip()})")
     if res.returncode != 0:
         raise TcgcsvError(
             f"tcgcsv.sh archive {day} exited {res.returncode}: "

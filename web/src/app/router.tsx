@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, stripSearchParams } from '@tanstack/react-router';
+import { rememberSearch } from './lastSearch';
 import { AppShell } from '../components/AppShell';
 import { collectionSearch, compareSearch, decksSearch, decksSearchValidator, marketSearch } from '../core/search';
 import { historySearch } from '../core/history';
@@ -141,6 +142,9 @@ export const router = createRouter({
   stringifySearch,
   parseSearch,
 });
+
+// Every page as it was last seen, so the top nav and section tabs reopen it (app/lastSearch.ts).
+router.subscribe('onResolved', ({ toLocation }) => rememberSearch(toLocation.pathname, toLocation.search as Record<string, unknown>));
 
 declare module '@tanstack/react-router' {
   interface Register {
