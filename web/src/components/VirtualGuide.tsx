@@ -5,6 +5,7 @@ import { Pressable } from './controls/Pressable';
 import type { GuideCard, GuideGroup } from '../core/guideCard';
 import { CardRow } from './CardRow';
 import { CardInspector } from './CardInspector';
+import { useInspector } from '../app/useInspector';
 import { CardTile } from './CardTile';
 import type { Tally } from './TallyControls';
 
@@ -67,7 +68,6 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
   }, [regionEl]);
 
   const columns = density === 'list' ? 1 : Math.max(1, Math.floor((width + GAP) / (minCardWidth + GAP)));
-  const [inspecting, setInspecting] = useState<GuideCard | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const toggleSection = (key: string) =>
     setCollapsed((prev) => {
@@ -108,6 +108,26 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
     overscan: density === 'list' ? 24 : 6,
   });
 
+  // The cards the inspector steps through: what the sheet shows, so not those under a collapsed section.
+  const visibleCards = useMemo(() => {
+    const out: GuideCard[] = [];
+    let parentClosed = false;
+    for (const s of sections) {
+      const level = s.level ?? 2;
+      if (level === 1) parentClosed = false;
+      else if (parentClosed) continue;
+      const closed = collapsed.has(s.key);
+      if (level === 1) parentClosed = closed;
+      if (!closed) out.push(...s.items);
+    }
+    return out;
+  }, [sections, collapsed]);
+  const scrollToCard = useCallback((c: GuideCard) => {
+    const i = rows.findIndex((r) => r.kind === 'cards' && r.items.some((x) => x.key === c.key));
+    if (i >= 0) virt.scrollToIndex(i, { align: 'auto' });
+  }, [rows, virt]);
+  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(visibleCards, scrollToCard);
+
   /** Scroll to the previous/next head of the same level, then focus its toggle. */
   const jump = (from: number, dir: 1 | -1) => {
     const level = (rows[from] as Head).level;
@@ -131,7 +151,7 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
 
   return (
     <>
-    <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
+    <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     <div ref={setRegion} role="region" aria-label={label} tabIndex={0} className="@container h-full min-h-0 overflow-y-auto overscroll-contain px-sheet pb-6 focus-visible:outline-offset-[-2px]">
       <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
         {virt.getVirtualItems().map((vi) => {
@@ -153,11 +173,11 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
                   onNext={neighbor(vi.index, 1) ? () => jump(vi.index, 1) : undefined}
                 />
               ) : density === 'list' ? (
-                row.items.map((c) => <CardRow key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={setInspecting} barLabels={barLabels} tally={tally} {...pendingOf(tally, c)} />)
+                row.items.map((c) => <CardRow key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={inspect} barLabels={barLabels} tally={tally} {...pendingOf(tally, c)} />)
               ) : (
                 <div className="grid pb-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, columnGap: GAP }}>
                   {row.items.map((c) => (
-                    <CardTile key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={setInspecting} barLabels={barLabels} tally={tally} {...pendingOf(tally, c)} />
+                    <CardTile key={c.key} card={c} selected={selected.has(c.key)} onToggle={onToggle} onInspect={inspect} barLabels={barLabels} tally={tally} {...pendingOf(tally, c)} />
                   ))}
                 </div>
               )}

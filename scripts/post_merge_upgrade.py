@@ -217,6 +217,9 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     _step("V38 backfill TCGplayer ids",
           lambda: (f"{sets.backfill_tcgplayer_ids()} card rows filled"
                    if not sets.tcgplayer_ids_backfilled() else "already filled — skipped"))
+    _step("V39 backfill card layouts",
+          lambda: (f"{sets.backfill_layouts()} card rows filled"
+                   if not sets.layouts_backfilled() else "already filled — skipped"))
     _step("built follows pledges (unpledged imports → not built)",
           lambda: decks.backfill_built_state() if (decks.unpledged_built_count() or decks.extra_built_precon_count()) else "nothing to correct — skipped")
 

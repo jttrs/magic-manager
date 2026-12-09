@@ -76,7 +76,7 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `set` is a fresh closure each render
   }, [coversAll]);
   const q = useQuery({ ...collectionQuery(scope), enabled: scope.length > 0 });
-  const { selected, toggle, clear } = useSelection('collection');
+  const { selected, toggle, clear, addMany } = useSelection('collection');
   const hasScenes = (q.data?.scenes?.length ?? 0) > 0;
   const rules = useMemo(() => activeRules(decodeSort(search.sort, COLLECTION_SORT), hasScenes), [search.sort, hasScenes]);
   const missingMeans = useMissingMeans();
@@ -196,6 +196,9 @@ export function CollectionView() {
     return reviewing ? onlyDrafted(view.sections, draftedIds(checklist.draft)) : view.sections;
   }, [view, reviewing, checklist.draft]);
   const reviewCount = useMemo(() => (reviewing ? sections.reduce((n, s) => n + s.items.length, 0) : 0), [reviewing, sections]);
+  // Every card the sheet lists (filters + review applied; collapsed sections included on purpose).
+  const shownKeys = useMemo(() => sections.flatMap((x) => x.items.map((c) => c.key)), [sections]);
+  const unmarkedShown = useMemo(() => shownKeys.filter((k) => !selected.has(k)).length, [shownKeys, selected]);
 
   // A family you picked that has no local printings yet is read for you, once per visit.
   const qc = useQueryClient();
@@ -423,7 +426,7 @@ export function CollectionView() {
               describe={() => `${marked.length ? fmtCount(marked.length, 'marked card') : fmtCount(buyPool.length, 'missing card')} · ≈ ${fmtUsd(buyTotal(buyPool, search.exclude))} at market`}
               targets={buyListTargets(buyText, { exports: true })}
               disabledReason={view && buyPool.length === 0 ? 'Nothing to buy: no missing or marked cards shown' : undefined}
-              marked={{ count: marked.length, onClear: clear }}
+              marked={{ count: marked.length, onClear: clear, onMarkAll: () => addMany(shownKeys), shown: shownKeys.length, unmarkedShown }}
             />
             {cartCheck && (
               <CartCheckDialog family={search.families.length === 1 ? search.families[0] : undefined} trigger={<IconAction label="Check my cart" Icon={CartCheckMark} />} />

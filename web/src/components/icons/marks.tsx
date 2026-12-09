@@ -525,3 +525,14 @@ export function CartCheckMark(p: MarkProps) {
     </svg>
   );
 }
+
+/** Turn a double-faced card over: a card with an arrow curling round it. */
+export function TurnOverMark(p: MarkProps) {
+  return (
+    <svg {...base} {...p}>
+      <rect x="8" y="5" width="8" height="12" rx="1.2" />
+      <path d="M4.6 14.4a7.6 7.6 0 0 0 14.8 1.8" />
+      <path d="m19.6 12.4-.2 3.8-3.6-1.2" />
+    </svg>
+  );
+}

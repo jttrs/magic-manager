@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyMarkedLabel, copyMarkedTip, markBadge } from './marks';
+import { copyMarkedLabel, copyMarkedTip, markAllLabel, markBadge } from './marks';
 
 describe('copy marked', () => {
   it('asks you to mark cards when none are marked', () => {
@@ -20,5 +20,10 @@ describe('copy marked', () => {
   it('caps the badge', () => {
     expect(markBadge(7)).toBe('7');
     expect(markBadge(140)).toBe('99+');
+  });
+  it('marks all shown cards', () => {
+    expect(markAllLabel(214)).toBe('Mark all 214 shown cards');
+    expect(markAllLabel(1)).toBe('Mark the 1 shown card');
+    expect(markAllLabel(3, 'deck')).toBe('Mark all 3 shown decks');
   });
 });

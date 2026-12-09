@@ -1,39 +1,65 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Dialog } from 'radix-ui';
-import { holdingsQuery } from '../app/queries';
+import { facesQuery, holdingsQuery } from '../app/queries';
 import type { HoldingsOut } from '../core/api';
 import { fmtInt, fmtUsd } from '../core/format';
 import { tcgplayerSearch } from '../core/surf';
 import { rarityLetter, type GuideCard } from '../core/guideCard';
-import { useId, type ComponentType, type SVGProps } from 'react';
+import { useId, useState, type ComponentType, type KeyboardEvent, type SVGProps } from 'react';
 import { Holdings, Tags } from './CardFace';
 import { CheapestPrinting } from './CheapestPrinting';
 import { EarmarkSection } from './EarmarkSection';
-import { dialogContentClass, dialogOverlayClass } from './controls/surfaces';
-import { ExploreMark, ScryfallMark, TcgplayerMark } from './icons/marks';
+import { Pressable } from './controls/Pressable';
+import { dialogOverlayClass, dialogPanelClass, dialogShellClass } from './controls/surfaces';
+import { Chevron } from './icons/Chevron';
+import { ExploreMark, ScryfallMark, TcgplayerMark, TurnOverMark } from './icons/marks';
 
 const RARITY_NAME: Record<string, string> = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', mythic: 'Mythic', special: 'Special', bonus: 'Bonus' };
 
+/** Stepping through the list the card was opened from (see `useInspector`). */
+export type InspectorNav = { prev: GuideCard | null; next: GuideCard | null; go: (c: GuideCard) => void; /** "12 of 214" */ position?: string };
+
 const large = (url: string) => url.replace('/normal/', '/large/');
 /** Inspect one card: large art, then its facts and outbound links — never over the art. */
-export function CardInspector({ card, onClose }: { card: GuideCard | null; onClose: () => void }) {
+export function CardInspector({ card, onClose, nav }: { card: GuideCard | null; onClose: () => void; nav?: InspectorNav }) {
   const parts = card ? pairParts(card) : null;
+  // ArrowLeft / ArrowRight step, unless the user is typing or holding a modifier.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!nav || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const t = e.target as HTMLElement;
+    if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+    const to = e.key === 'ArrowLeft' ? nav.prev : nav.next;
+    if (!to) return;
+    e.preventDefault();
+    nav.go(to);
+  };
   return (
     <Dialog.Root open={card != null} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={dialogOverlayClass} />
         {card && (
-          <Dialog.Content className={`${dialogContentClass('lg')} sm:flex-row`}>
-            <div className="mx-auto w-full max-w-[22rem] shrink-0 sm:mx-0 sm:w-[min(22rem,45%)]">
+          <Dialog.Content onKeyDown={onKeyDown} className={dialogShellClass('lg')}>
+            {nav && <NavButton dir="left" to={nav.prev} go={nav.go} className="max-[60rem]:hidden -left-14" />}
+            {nav && <NavButton dir="right" to={nav.next} go={nav.go} className="max-[60rem]:hidden -right-14" />}
+            <div className={`${dialogPanelClass()} sm:flex-row`}>
+            <div className="mx-auto flex w-full max-w-[22rem] shrink-0 flex-col gap-2 sm:mx-0 sm:w-[min(22rem,45%)]">
               {parts ? (
                 <div className="grid grid-cols-2 gap-2">
                   {parts.map((p) => <BigArt key={p.name} image={p.image} name={p.name} />)}
                 </div>
               ) : card.image ? (
-                <BigArt image={card.image} name={card.name} />
+                <FacedArt key={card.key} card={card} />
               ) : (
                 <div className="grid aspect-card w-full place-items-center rounded-sm border border-rule bg-paper-sunk p-4 text-center text-sm text-ink-muted">{card.name}</div>
+              )}
+              {nav && (
+                <div className="flex items-center justify-center gap-3">
+                  <NavButton dir="left" to={nav.prev} go={nav.go} inline className="min-[60rem]:hidden" />
+                  {nav.position && <span className="text-xs tabular text-ink-muted">{nav.position}</span>}
+                  <NavButton dir="right" to={nav.next} go={nav.go} inline className="min-[60rem]:hidden" />
+                </div>
               )}
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -123,10 +149,28 @@ export function CardInspector({ card, onClose }: { card: GuideCard | null; onClo
                 </div>
               </nav>
             </div>
+            </div>
           </Dialog.Content>
         )}
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** A round previous / next button: outside the paper on wide screens, under the art on narrow ones. */
+function NavButton({ dir, to, go, inline = false, className = '' }: { dir: 'left' | 'right'; to: GuideCard | null; go: (c: GuideCard) => void; inline?: boolean; className?: string }) {
+  const label = `${dir === 'left' ? 'Previous' : 'Next'} card${to ? ` · ${to.name}` : ''}`;
+  const place = inline ? '' : 'absolute top-1/2 -translate-y-1/2 border border-rule bg-paper shadow-dialog';
+  return (
+    <Pressable
+      aria-label={label}
+      title={label}
+      disabled={!to}
+      onClick={() => to && go(to)}
+      className={`touch-hit grid size-9 place-items-center rounded-pill text-ink-muted hover:bg-paper-sunk hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent ${place} ${className}`}
+    >
+      <Chevron dir={dir} className="size-icon-md" />
+    </Pressable>
   );
 }
 
@@ -138,6 +182,31 @@ function pairParts(card: GuideCard): Part[] | null {
   if (!card.partner) return null;
   const lead = card.name.split(' // ')[0];
   return [{ name: lead, image: card.image, scryfallId: card.scryfallId ?? null, setCode: card.setCode, cn: card.cn }, card.partner];
+}
+
+/** One card's art; a double-faced printing gets a Turn over control under it (faces from the
+ *  catalog, so it shows only once the faces are known). Keyed by the card, so it opens front up. */
+function FacedArt({ card }: { card: GuideCard }) {
+  const q = useQuery(facesQuery(card.scryfallId));
+  const faces = (q.data?.faces ?? []).filter((f) => f.image);
+  const [face, setFace] = useState(0);
+  const two = faces.length > 1;
+  const other = two ? faces[(face + 1) % faces.length] : null;
+  return (
+    <>
+      <BigArt image={two ? faces[face].image ?? null : card.image} name={two ? faces[face].name : card.name} />
+      {other && (
+        <Pressable
+          onClick={() => setFace((f) => (f + 1) % faces.length)}
+          title={`Turn over · ${other.name}`}
+          className="inline-flex min-h-control items-center gap-1.5 self-center rounded-sm px-2 text-sm voice-semi font-medium text-accent-ink transition-colors duration-150 ease-guide hover:bg-paper-sunk focus-visible:bg-paper-sunk"
+        >
+          <TurnOverMark className="size-icon-md" />
+          Turn over<span className="sr-only"> · {other.name}</span>
+        </Pressable>
+      )}
+    </>
+  );
 }
 
 function BigArt({ image, name }: { image: string | null; name: string }) {

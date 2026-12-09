@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { cardEarmarksQuery } from '../../app/queries';
 import { useSelection } from '../../app/selection';
 import { ViewLayout } from '../../components/AppShell';
 import { CardArt } from '../../components/CardFace';
+import { useInspector } from '../../app/useInspector';
 import { CardInspector } from '../../components/CardInspector';
 import { Pressable } from '../../components/controls/Pressable';
 import { Segmented, SelectField, SideSection, TextField } from '../../components/Sidebar';
@@ -26,7 +27,6 @@ const REASON_FILTER_LABEL: Record<EarmarkReasonFilter, string> = { all: 'Any', c
 export function EarmarkedExplore({ search, set, subnav }: Props) {
   const q = useQuery(cardEarmarksQuery());
   const { selected, toggle, clear } = useSelection('explore-earmarked');
-  const [inspecting, setInspecting] = useState<GuideCard | null>(null);
   const all = useMemo(() => q.data ?? [], [q.data]);
   const decks = useMemo(() => earmarkDecks(all), [all]);
   const shown = useMemo(
@@ -36,6 +36,9 @@ export function EarmarkedExplore({ search, set, subnav }: Props) {
   const sections = useMemo(() => earmarkSections(shown), [shown]);
   const cards = sections.flatMap((s) => s.items);
   const marked = cards.filter((c) => selected.has(c.key));
+  // The list view's order (the grid's own sheet steps through its sections).
+  const listCards = useMemo(() => shown.map(earmarkCard).filter((c) => c != null), [shown]);
+  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(listCards);
 
   const sidebar = (
     <>
@@ -70,7 +73,7 @@ export function EarmarkedExplore({ search, set, subnav }: Props) {
   else if (search.rview === 'grid') {
     body = <VirtualGuide sections={sections.map((s) => ({ ...s, level: 2, noun: 'group' }))} density="grid" selected={selected} onToggle={toggle} label="Earmarked cards" />;
   } else {
-    body = <EarmarkList rows={shown} onInspect={setInspecting} />;
+    body = <EarmarkList rows={shown} onInspect={inspect} />;
   }
 
   return (
@@ -78,7 +81,7 @@ export function EarmarkedExplore({ search, set, subnav }: Props) {
       <GuideSheet title="Earmarked" arrange={<ViewToggle value={search.rview} onChange={(rview) => set({ rview })} />} marked={{ count: marked.length, getText: () => exportLines(marked), onClear: clear }}>
         <div className="flex h-full min-h-0 flex-col">{body}</div>
       </GuideSheet>
-      <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
+      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     </ViewLayout>
   );
 }
