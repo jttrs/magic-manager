@@ -136,7 +136,12 @@ used: it mixes populate, Clue/Food payoffs and nontoken wipes.
 Removal: effects on your own permanents (blink, a cost, a drawback), damage
 to players only, moving cards in a graveyard or exile, and back-references to
 a permanent the card already chose (a kicker's extra -2/-2) are family
-`ignore`s; edicts are `sacrifice.forces`. Tagger's `removal` is a parent with
+`ignore`s; edicts are `sacrifice.forces`. An ignore only explains a probe hit
+for the coverage report — `tag()` never reads it — so where a match rule can
+also reach that shape, the rule carries its own guard or `exclude` (graveyard
+targets and blink returns in `exile`, prevention and damage to your own
+creatures in `damage`, your own creatures shrinking in `wipe.shrink`), each
+pinned by a `must_not` golden. Tagger's `removal` is a parent with
 no direct taggings and `spot-removal` is far broader than removal, so the
 cross-check uses the leaf slugs (`removal-destroy`, `removal-exile`,
 `removal-bounce`, `removal-tuck`, `removal-toughness`, `removal-fight`,
@@ -156,7 +161,8 @@ cross-check uses the leaf slugs (`removal-destroy`, `removal-exile`,
    alone keeps out (`test_every_exclude_is_pinned_by_a_golden` drops each
    exclude in turn); an exclude no real card reaches is dead — delete it.
    Likewise every top-level `|` branch of a match rule needs a `must` card
-   it matches on its own (`test_every_match_alternative_has_a_golden`), so a
+   it matches on its own, in a sentence no exclude of the function rejects
+   (`test_every_match_alternative_has_a_golden`), so a
    branch that stops matching can't hide behind its siblings; a branch no
    real card reaches is dead — delete it.
    Rebuild the offline fixture: `uv run python scripts/function_fixture.py`.

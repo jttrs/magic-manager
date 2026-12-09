@@ -655,7 +655,7 @@ scryfall = ['o:/(dies|die)[^.]*return (it|that card|them|those cards) to [^.]*ha
 tagger = ["regrowth", "regrowth-creature", "regrowth-any", "regrowth-permanent"]
 pairs_with = ["graveyard.leave.yours"]
 [function.examples]
-must = ["Shrouded Lore", "Gleancrawler", "Soulquake", "Revivify", "Storrev, Devkarin Lich", "Kami of the Honored Dead", "Tamiyo, the Moon Sage", "Infernal Caretaker", "Rise // Fall", "Raise Dead", "Road of Return", "Sanguine Indulgence", "Izzet Chronarch", "Dig Up the Body", "Revive the Fallen", "Tower Winder", "The Scarab God", "The Scorpion God", "Meren of Clan Nel Toth"]
+must = ["Shrouded Lore", "Gleancrawler", "Soulquake", "Revivify", "Storrev, Devkarin Lich", "Kami of the Honored Dead", "Tamiyo, the Moon Sage", "Infernal Caretaker", "Rise // Fall", "Raise Dead", "Road of Return", "Sanguine Indulgence", "Izzet Chronarch", "Dig Up the Body", "Revive the Fallen", "Tower Winder", "The Scarab God", "The Scorpion God", "Meren of Clan Nel Toth", "Squee's Embrace"]
 must_not = ["Reanimate", "Bloodghast", "Jarad, Golgari Lich Lord", "Rancor"]
 
 [[function]]
@@ -1565,7 +1565,7 @@ about = "Getting rid of other players' permanents: targeted removal (destroy, ex
 probe = '\bdestroy (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+|all|each)\b|target\b|enchanted\b|the chosen\b|the rest\b|both\b|(?:this [\w-]+|CARDNAME) and\b)|\bexile (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+|all|each)\b|target\b|enchanted\b|the chosen\b|the creature you chose\b|(?:this [\w-]+|CARDNAME)(?:,| and)\b|[\w-]+ and (?:another |up to one )?target\b)|\bexiles? (?:a|an|one|two|three|\w+) (?:[\w-]+ ){0,4}(?:creatures?|permanents?|artifacts?|enchantments?|planeswalkers?|lands?|battles?|spacecraft)[^.]*\bthey control\b|\bairbend\b|\bdamage\b[^.]*\bto (?:any|up to|another|target|each|all|enchanted)\b|\bdamage divided\b|\bdivided as you choose\b|\bdeals damage to itself\b|[+-](?:\d+|x)/-(?:[1-9]\d*|x)\b(?! counters? on (?:it|this|CARDNAME)\b)|-1/-1 counters? on (?:target|each|up to|another)\b|\bdistribute\b[^.]*-1/-1|\breturns? (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+|all|each)\b|target\b|enchanted\b|to (?:its|their)\b|(?:this [\w-]+|CARDNAME) and\b|a |an |two |half\b)[^.]*\bto (?:its|their) (?:owner\S* )?hands?\b|\b(?:put|shuffles?)\b[^.]*\b(?:target|all|each|enchanted)\b[^.]*\b(?:of|into) (?:its|their) owner\S* librar(?:y|ies)\b|\bowners? (?:puts|shuffles) (?:it|them)\b|\bowners? of (?:up to \w+ )?(?:other |another )?target\b|\bshuffles?\b[^.]*\ball (?:[\w-]+ )?(?:creatures|permanents)\b|\bfights?\b(?! —)|^(?:when|whenever)\b[^,]*\b(?:blocks?|becomes blocked|blocked by)\b[^,]*,[^.]*\b(?:destroy|exile|return|damage)\b|^(?:when|whenever)\b[^,]*\b(?:attacks?|deals (?:combat )?damage to (?:a|an|enchanted)|is dealt damage)\b[^,]*,[^.]*?\b(?:destroy|exile|return|put|damage (?:equal to [^.]*? )?to|-1/-1 counters? on)(?: each of)? (?:that|both|the other|the blocking|the attacking|those|one of those) (?:[\w-]+ )?(?:creatures?|permanents?|planeswalkers?|walls?)\b(?!.s)|^whenever (?:a|an|another) (?:[\w-]+ )?creature\b[^,]*\b(?:attacks|blocks|is dealt damage)\b[^,]*,[^.]*\b(?:destroy it|damage to it)\b|^when(?:ever)? enchanted (?:creature|land|permanent)\b[^,]*, destroy it\b'
 ignore = [
   { scope = "sentence", pattern = '\btargets? (?:[^\s.]+ ){0,6}you (?:control|own)\b|\b(?:return|exile) (?:any number of|up to \w+|\w+)? ?(?:[\w-]+ ){0,5}you control\b|\bdamage to (?:another |a |an )?(?:[\w-]+ ){0,2}(?:creature|permanent)s? you control\b', reason = "aimed at your own permanents: blink, a cost, a drawback or an untap trick" },
-  { scope = "text", pattern = '(?m)^[^\n]*\bexile\b[^\n]*\n(?:at the beginning of the next end step, )?return (?:it|them|that card|those cards|that creature|the exiled card)\b[^\n]*\bto the battlefield', reason = "blink: the exiled permanent comes back (Flickerwisp, Touch the Spirit Realm's channel)" },
+  { scope = "text", pattern = '(?m)^[^\n]*\bexile\b[^\n]*\n(?:if you do, |then )?(?:at the beginning of the next end step, )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield', reason = "blink: the exiled permanent comes back (Flickerwisp, Touch the Spirit Realm's channel)" },
   { scope = "sentence", pattern = '\bexile\b[^.]*\bthen return (?:it|them|that card|those cards)\b[^.]*\bto the battlefield\b', reason = "blink: the exiled permanent comes back at once (Flicker of Fate)" },
   { scope = "sentence", pattern = '\bdamage\b[^.]*?\bto (?:each (?:other )?(?:players?|opponents?|foes?)|each of (?:your|its|their) opponents|target (?:players?|opponents?)|that player|you|any opponent|another player)\b(?![^.]*\b(?:and|or) (?:each |target |up to \w+ target )?(?:other )?(?:creatures?|planeswalkers?)\b)(?!,? (?:creature|planeswalker))', reason = "damage to players only (face burn, pingers like Guttersnipe), not removal" },
   { scope = "sentence", pattern = '\bdamage\b[^.]*?\bto (?:target|each|another target) (?:player|opponent)(?:,? (?:or )?(?:planeswalker|battle))+\b(?![^.]*\bcreatures?\b)', reason = "face burn that can also hit a planeswalker (Lava Spike) — not creature removal" },
@@ -1586,6 +1586,7 @@ ignore = [
   { scope = "sentence", pattern = '\bequipped creature gets\b|\b(?:this [\w-]+|CARDNAME).s owner\b|^when(?:ever)? (?:this [\w-]+|CARDNAME) (?:attacks|blocks|becomes blocked)\b[^,]*, (?:destroy|return) it\b', reason = "the card acting on itself or the creature it equips (Skullclamp, Quicksilver Behemoth)" },
   { scope = "sentence", pattern = '^(?:whenever|when)\b[^,]*-1/-1 counters?', reason = "a payoff for -1/-1 counters (Nest of Scarabs), not removal" },
   { scope = "sentence", pattern = '(?:^|: |, )(?:this (?:[\w-]+ ){0,2}|CARDNAME |it |each creature you control |creatures you control )gets? (?:[+-]\S+ or )?[+-]?(?:\d+|x)/-', reason = "the card (or your own creatures) shrinking itself: a drawback or a pump's cost" },
+  { scope = "sentence", pattern = '\b(?:other |attacking |blocking )?creatures you control gets? (?:[+-]\S+ or )?[+-]?(?:\d+|x)/-', reason = "your own creatures shrinking (Vampirism, Heartless Summoning): a drawback, not a wipe" },
 ]
 
 [[function]]
@@ -1618,16 +1619,16 @@ label = "Exiles a target"
 role = "enabler"
 about = "Exiles a target or chosen permanent, permanently or until the exiling card leaves (Swords to Plowshares, Oblivion Ring), or makes an opponent exile one they control — not blink, which returns it."
 match = [
-  { scope = "text", pattern = '(?m)^(?![^\n]*\breturn (?:it|them|that card|those cards|that creature|the exiled card)\b[^\n]*\bto the battlefield\b)[^\n]*\bexile (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+)\s+)*(?:other\s+)?targets?\b(?!(?: [^\s.]+){0,6} you (?:control|own)\b)(?!(?: [\w-]+){0,3} cards?\b)[^\n]*$(?!\n(?:at the beginning of the next end step, )?return (?:it|them|that card|those cards|that creature|the exiled card)\b[^\n]*\bto the battlefield\b)' },
+  { scope = "text", pattern = '(?m)^(?![^\n]*\breturn (?:it|them|that card|those cards|that creature|the exiled card)\b[^\n]*\bto the battlefield\b)[^\n]*\bexile (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+)\s+)*(?:other\s+)?targets?\b(?!(?: [^\s.]+){0,6} you (?:control|own)\b)(?!(?: [\w-]+){0,3} cards?\b)(?!(?: [^\s.]+){0,3} (?:graveyards?|cards?)\b)[^\n]*$(?!\n(?:if you do, |then )?(?:at the beginning of the next end step, )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield\b)' },
   { scope = "sentence", pattern = '\bexile enchanted (?:creature|permanent|artifact|land|planeswalker|enchantment)\b|\bexile (?:this [\w-]+|CARDNAME|[\w-]+) and (?:another |up to one )?target\b|\bexile (?:the chosen|the creature you chose)\b' },
-  { scope = "sentence", pattern = '\b(?:target opponent|each opponent|an opponent|each foe|defending player|that player|target player|each player|they)\b[^.]*\bexiles? (?:a|an|one|two|three|\w+) (?:[\w-]+ ){0,4}(?:creatures?|permanents?|artifacts?|enchantments?|planeswalkers?|lands?|battles?|spacecraft)\b[^.]*\bthey control\b|\bchooses (?:a|an) (?:[\w-]+ ){0,3}(?:creature|permanent) they control and exiles it\b' },
+  { scope = "sentence", pattern = '\b(?:target opponent|each opponent|an opponent|each foe|defending player|that player|target player|each player|they)\b[^.]*\bexiles? (?:a|an|one|two|three|\w+) (?:[\w-]+ ){0,4}(?:creatures?|permanents?|artifacts?|enchantments?|planeswalkers?|lands?|battles?|spacecraft)\b(?! cards?\b)[^.]*\bthey control\b|\bchooses (?:a|an) (?:[\w-]+ ){0,3}(?:creature|permanent) they control and exiles it\b' },
   { scope = "sentence", pattern = '\bexile (?:a|an) (?:[\w-]+ )*?(?:creature|permanent|planeswalker)s? with the (?:greatest|highest|least|lowest)\b[^.]*\b(?:target opponent|an opponent|each opponent|your opponents|that player|defending player) controls?\b' },
   { scope = "text", pattern = '(?m)^(?=[^\n]*\bchooses?\b)(?![^\n]*\b(?:(?:land|creature|card) type|colou?rs?|you control)\b)(?=[^\n]*\b(?:creature|permanent|planeswalker|artifact|land|enchantment)s?\b)[^\n]*\n(?:[^\n]*\n)?(?:[^\n]*, )?exile (?:that|those|the chosen) (?:creature|permanent|planeswalker|artifact|land|enchantment)s?\b' },
 ]
 scryfall = ['o:/exile [^.]*target/', 'o:/exile enchanted/', 'o:/exile (the chosen|the creature you chose)/', 'o:/exile [^ .]+ and [^.]*target/', 'o:/exiles? [^.]*they control/', 'o:/exile (a|an) [^.]*with the (greatest|highest|least|lowest)/', 'o:/exile (that|those|the chosen) (creature|permanent|planeswalker|artifact|land|enchantment)/', 'o:/chooses [^.]*they control and exiles it/']
 [function.examples]
 must = ["Swords to Plowshares", "Path to Exile", "Oblivion Ring", "Banisher Priest", "Debt to the Kami", "Mangara of Corondor", "Fall of the Impostor", "Utter Insignificance", "Plasma Caster", "Sothera, the Supervoid"]
-must_not = ["Cloudshift", "Ephemerate", "Flickerwisp"]
+must_not = ["Cloudshift", "Ephemerate", "Flickerwisp", "Bojuka Bog", "Tormod's Crypt", "Living End", "Astral Drift", "Disorder in the Court"]
 
 [[function]]
 id = "removal.target.damage"
@@ -1637,14 +1638,18 @@ about = "Deals damage to a target creature, planeswalker or battle, or to any ta
 match = [
   { scope = "sentence", pattern = '^(?![^.]*\bwould be dealt\b)[^.]*?\bdamage\b[^.]*\bto (?:any (?:other |one )?targets?|(?:up to (?:one|two|three|four|x) )?(?:another |other )?targets?\b(?! (?:players?|opponents?)\b(?![^.]*\bcreatures?\b))(?! creature.s controller)|(?:one|two|three|any number of) targets?|each of (?:up to )?(?:one or two|\w+) targets?|enchanted creature\b)' },
   { scope = "sentence", pattern = '\bdamage divided\b|\bdamage\b[^.]*\bdivided as you choose among\b|\btarget creature deals damage to itself\b' },
-  { scope = "text", pattern = '(?m)^[^\n]*\b(?:chooses?|target)\b[^\n]*\n(?:[^\n]*\n)?[^\n]*\bdamage\b[^\n]*\bto (?:that|the chosen) (?:creature|permanent|planeswalker)s?\b(?!.s)' },
+  { scope = "text", pattern = '(?m)^[^\n]*\b(?:chooses?|target)\b[^\n]*\n(?:[^\n]*\n)?(?![^\n]*\b(?:prevent|would deal|would be dealt)\b)[^\n]*\bdamage\b[^\n]*\bto (?:that|the chosen) (?:creature|permanent|planeswalker)s?\b(?!.s)' },
   { scope = "sentence", pattern = '\btarget\b[^.]*\bthen\b[^.]*\bdamage to that creature\b(?!.s)|\bdamage\b[^.]*\bto you and target creature\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bprevent\b|\bwould (?:deal|be dealt)\b', reason = "damage prevention or redirection, not removal" },
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:opponents?|you don.t control)\b)[^.]*\bdamage to (?:(?:up to one |another )?target |each (?:other )?|another )?(?:[\w-]+ ){0,2}(?:creature|permanent)s? you control\b', reason = "damage to your own creatures: a drawback, a cost or an enabler, not removal" },
 ]
 scryfall = ['o:/damage[^.]*to (any|up to|another|target|one|two|three|each of|enchanted creature)/', 'o:/damage divided/', 'o:/target creature deals damage to itself/', 'o:/damage[^.]*divided as you choose among/', 'o:/damage[^.]*to (that|the chosen) (creature|permanent|planeswalker)/', 'o:/target[^.]*then[^.]*damage to that creature/', 'o:/damage[^.]*to you and target creature/']
 pairs_with = ["dies.trigger.opponent", "dies.trigger.any"]
 [function.examples]
 must = ["Lightning Bolt", "Shock", "Fireball", "Flame Slash", "Harnessed Lightning", "Fatal Attraction", "Fury", "Justice Strike", "Shaile, Dean of Radiance // Embrose, Dean of Shadow", "Volcano Hellion"]
-must_not = ["Lava Spike", "Lava Axe"]
+must_not = ["Lava Spike", "Lava Axe", "Charm Peddler", "Leap of Faith", "Rile"]
 
 [[function]]
 id = "removal.target.shrink"
@@ -1743,13 +1748,13 @@ label = "Exiles all"
 role = "enabler"
 about = "Exile all (or each) creatures or other permanents."
 match = [
-  { scope = "sentence", pattern = '\bexile (?:all|each)\b(?!(?: (?!and\b)[\w-]+){0,3} (?:cards?|graveyards?)\b)(?!(?: [\w-]+){0,4} you control\b)|\bexile (?:this [\w-]+|CARDNAME)(?:,| and) (?:all|each)\b(?!(?: [\w-]+){0,3} (?:cards?|graveyards?)\b)|\bexile any number of target\b(?!(?: [^\s.]+){0,3} (?:cards?|graveyards?)\b)' },
+  { scope = "sentence", pattern = '\bexile (?:all|each)\b(?!(?: (?!and\b)[\w-]+){0,3} (?:cards?|graveyards?)\b)(?!(?: [\w-]+){0,4} you control\b)|\bexile (?:this [\w-]+|CARDNAME)(?:,| and) (?:all|each)\b(?!(?: [\w-]+){0,3} (?:cards?|graveyards?)\b)|\bexile any number of target\b(?!(?: [^\s.]+){0,3} (?:cards?|graveyards?)\b)(?!(?: [^\s.]+){0,6} you (?:control|own)\b)' },
   { scope = "text", pattern = '(?ms)^[^\n]*\bexile target\b(?!(?: [\w-]+){0,3} cards?\b)[^\n]*$.*^overload\b' },
 ]
 scryfall = ['o:/exile (all|each)/', 'o:/exile (this [^ ]+|~)(,| and) (all|each)/', 'o:/exile any number of target/', '(o:/exile target/ kw:overload)']
 [function.examples]
 must = ["Farewell", "Merciless Eviction", "Gideon, the Oathsworn", "Hour of Need", "Winds of Abandon"]
-must_not = ["Swords to Plowshares", "Mizzix's Mastery"]
+must_not = ["Swords to Plowshares", "Mizzix's Mastery", "Eerie Interlude", "Brago, King Eternal"]
 
 [[function]]
 id = "removal.wipe.damage"
@@ -1760,11 +1765,15 @@ match = [
   { scope = "sentence", pattern = '\bdamage\b[^.]*?\bto each\b(?! (?:players?|opponents?|foes?)\b(?! and each))(?! of\b)(?=[^.]*\b(?:creatures?|planeswalkers?|battles?)\b)|\bdamage\b[^.]*\band each (?:other )?(?:[\w-]+ )?(?:creature|planeswalker)\b|\beach (?:[\w-]+ )?creature deals damage to itself\b' },
   { scope = "text", pattern = '(?ms)^[^\n]*\bdamage to target\b[^\n]*$.*^overload\b' },
 ]
+exclude = [
+  { scope = "sentence", pattern = '\bprevent\b|\bwould (?:deal|be dealt)\b', reason = "damage prevention or redirection, not removal" },
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:opponents?|you don.t control)\b)[^.]*\bdamage to (?:(?:up to one |another )?target |each (?:other )?|another )?(?:[\w-]+ ){0,2}(?:creature|permanent)s? you control\b', reason = "damage to your own creatures: a drawback, a cost or an enabler, not removal" },
+]
 scryfall = ['o:/damage[^.]*to each/', 'o:/damage[^.]*and each [^.]*(creature|planeswalker)/', 'o:/each [^.]*creature deals damage to itself/', '(o:/damage to target/ kw:overload)']
 pairs_with = ["dies.trigger.any", "dies.trigger.opponent", "dies.trigger.yours"]
 [function.examples]
 must = ["Pyroclasm", "Blasphemous Act", "Anger of the Gods", "Mob Verdict", "Wave of Reckoning", "Mizzium Mortars"]
-must_not = ["Lightning Bolt"]
+must_not = ["Lightning Bolt", "Kitsune Palliator", "Cinder Giant"]
 
 [[function]]
 id = "removal.wipe.shrink"
@@ -1775,11 +1784,14 @@ match = [
   { scope = "sentence", pattern = '^(?![^.]*\btargets? (?:[\w-]+ )?creatures?\b)[^.]*?(?:\bcreatures?\b[^.]*\bget (?:twice |an additional )?[+-]?(?:\d+|x)/-(?:[1-9]\d*|x)\b|\beach\b[^.]*\bgets? (?:twice |an additional )?[+-]?(?:\d+|x)/-(?:[1-9]\d*|x)\b)' },
   { scope = "sentence", pattern = '-1/-1 counters? on each\b(?! of\b)' },
 ]
+exclude = [
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:opponents?|you don.t control)\b)[^.]*\b(?:creatures?|each (?:other )?creature) you control gets? ', reason = "your own creatures shrinking: a drawback or a cost, not removal" },
+]
 scryfall = ['o:/creatures?[^.]*get [+-]?([0-9]+|x)\/-([1-9]|x)/', 'o:/each[^.]*gets? [+-]?([0-9]+|x)\/-([1-9]|x)/', 'o:/creatures?[^.]*get (twice|an additional) -/', 'o:/each[^.]*gets? (twice|an additional) -/', 'o:/-1\/-1 counters? on each/']
 pairs_with = ["dies.trigger.any", "dies.trigger.opponent", "dies.trigger.yours"]
 [function.examples]
 must = ["Infest", "Toxic Deluge", "Massacre Wurm", "Flowstone Slide", "Black Sun's Zenith"]
-must_not = ["Disfigure"]
+must_not = ["Disfigure", "Heartless Summoning", "Vampirism"]
 
 [[function]]
 id = "removal.wipe.bounce"

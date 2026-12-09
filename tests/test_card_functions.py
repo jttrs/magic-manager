@@ -97,6 +97,11 @@ def _alternatives(pattern: str) -> list[str]:
             in_class = ch != "]"
         elif ch == "[":
             in_class = True
+            j = i + 1 + (pattern[i + 1:i + 2] == "^")
+            if pattern[j:j + 1] == "]":     # a leading ']' is literal
+                buf += pattern[i:j + 1]
+                i = j + 1
+                continue
         elif ch in "()":
             depth += 1 if ch == "(" else -1
         elif ch == "|" and depth == 0:
@@ -110,18 +115,25 @@ def _alternatives(pattern: str) -> list[str]:
 
 def test_alternatives_split_at_top_level_only():
     assert _alternatives(r"(?m)a(?:b|c)|[|x]d|\|e") == [r"(?m)a(?:b|c)", r"(?m)[|x]d", r"(?m)\|e"]
+    assert _alternatives(r"(?i:a|b)c|\[d|e\]|[^]|]f") == [r"(?i:a|b)c", r"\[d", r"e\]", r"[^]|]f"]
 
 
 @pytest.mark.parametrize("fid", [f.id for f in cf.load_catalog().functions.values()
                                  if any(len(_alternatives(r.source)) > 1 for r in f.match)])
 def test_every_match_alternative_has_a_golden(fid, catalog, named):
     """Each top-level ``|`` branch of a match rule matches, alone, a ``must``
-    golden in the rule's scope — so a branch that stops matching (or one no
-    real card reaches) fails a test instead of hiding behind its siblings."""
+    golden in the rule's scope, in a unit no same-scope exclude rejects — so a
+    branch that stops matching (or one no real card reaches) fails a test
+    instead of hiding behind its siblings. Only top-level branches are split;
+    alternations nested in a group are covered by the rule's goldens as a whole."""
     fn = catalog.functions[fid]
     units = [cf._card_units(cf.normalize(named[n.lower()])) for n in fn.must]
+
+    def kept(scope: str, unit: str) -> bool:
+        return not any(x.scope == scope and x.pattern.search(unit) for x in fn.exclude)
+
     bare = [f"{r.scope}: {alt[:80]!r}" for r in fn.match for alt in _alternatives(r.source)
-            if not any(re.compile(alt, r.pattern.flags).search(u)
+            if not any(re.compile(alt, r.pattern.flags).search(u) and kept(r.scope, u)
                        for us in units for u in us[r.scope])]
     assert not bare, (f"{fid}: no must golden exercises these branches — add a card each "
                       "matches, or delete a branch no real card reaches:\n" + "\n".join(bare))
