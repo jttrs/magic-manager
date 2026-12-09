@@ -4,6 +4,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { authLogout, authMe } from '../core/api';
 import { client } from '../core/api/client.gen';
 import { apiErrorFrom } from '../core/apiError';
+import { forgetSearches } from './lastSearch';
 import { unwrap } from './queries';
 
 let csrfToken: string | null = null;
@@ -19,7 +20,10 @@ client.interceptors.request.use((req) => {
 
 /** A 401 means the session ended (expired, signed out elsewhere, revoked): show sign-in. */
 client.interceptors.response.use((res) => {
-  if (res.status === 401 && csrfToken) for (const fn of signedOutListeners) fn();
+  if (res.status === 401 && csrfToken) {
+    forgetSearches(); // the filters were the signed-out account's
+    for (const fn of signedOutListeners) fn();
+  }
   return res;
 });
 
@@ -45,5 +49,6 @@ export async function signOut(): Promise<void> {
   const r = await authLogout();
   if (!r.response?.ok) throw apiErrorFrom(r.error, r.response);
   csrfToken = null;
+  forgetSearches(); // sessionStorage outlives the reload: the next account on this tab starts clean
   window.location.assign('/');
 }
