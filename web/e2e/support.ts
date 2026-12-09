@@ -8,6 +8,7 @@ import recipes from './fixtures/recipes.json' with { type: 'json' };
 import deckDetail from './fixtures/deck-detail.json' with { type: 'json' };
 import ranking from './fixtures/ranking-mono-red.json' with { type: 'json' };
 import rankingOptions from './fixtures/ranking-options.json' with { type: 'json' };
+import { planPreview } from './planPreview';
 import companionErrors from '../../extension/errors.json' with { type: 'json' };
 
 // 1×1 transparent PNG stands in for every Scryfall image.
@@ -23,33 +24,7 @@ export function rankingPage<T extends { rows: { name: string; facts: { owned?: n
   return { ...r, rows: hits.slice(offset, offset + limit), total: hits.length, offset };
 }
 
-type PlanCard = { scryfall_id: string; name: string; set_code: string; collector_number: string; owned: Record<string, number>; pledged: Record<string, number>; price_usd: number | null; price_usd_foil: number | null };
-type PlanChange = { scryfall_id: string; finish: 'nonfoil' | 'foil'; qty?: number | null; add?: number | null };
-
-/** The server's dry run (POST /api/collection/checklist/preview), offline: rows for the cells that change. */
-export function planPreview(cards: readonly PlanCard[], changes: readonly PlanChange[]) {
-  const byId = new Map(cards.map((c) => [c.scryfall_id, c]));
-  const rows = changes.flatMap((ch) => {
-    const c = byId.get(ch.scryfall_id);
-    if (!c) return [];
-    const old = c.owned[ch.finish] ?? 0;
-    const target = ch.add != null ? old + ch.add : (ch.qty ?? old);
-    if (target === old) return [];
-    return [{
-      scryfall_id: c.scryfall_id, finish: ch.finish, name: c.name, set_code: c.set_code, collector_number: c.collector_number,
-      kind: ch.add != null ? 'add' : 'set', old, new: target, delta: target - old, pledged: c.pledged[ch.finish] ?? 0,
-      unit_usd: ch.finish === 'foil' ? c.price_usd_foil : c.price_usd,
-    }];
-  });
-  const copies_added = rows.reduce((n, r) => n + Math.max(0, r.delta), 0);
-  const copies_removed = rows.reduce((n, r) => n + Math.max(0, -r.delta), 0);
-  return {
-    rows, unknown: [], stale: [], below_pledged: [], copies_added, copies_removed,
-    value_change: Math.round(rows.reduce((v, r) => v + r.delta * (r.unit_usd ?? 0), 0) * 100) / 100,
-    unpriced: rows.filter((r) => r.unit_usd == null).length,
-    mode: copies_removed ? 'replace' : 'additive', ok: true,
-  };
-}
+export { planPreview };
 
 export const fixtures = { compare, commanders, families, collectionBlb, decks, recipes, deckDetail, ranking, rankingOptions };
 

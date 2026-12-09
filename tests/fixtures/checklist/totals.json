@@ -1,0 +1,27 @@
+{
+  "_about": "Golden cases for the review totals rule. Pinned by tests/test_checklist_counts.py (server count_edit.plan_counts), web/src/core/checklist.test.ts (client summarize) and web/src/core/planPreview.test.ts (the e2e mock).",
+  "cards": [
+    {"scryfall_id": "t-alpha", "name": "Alpha", "set_code": "tst", "collector_number": "1", "owned": {"nonfoil": 5}, "pledged": {}, "price_usd": 2.0, "price_usd_foil": 6.0},
+    {"scryfall_id": "t-beta", "name": "Beta", "set_code": "tst", "collector_number": "2", "owned": {"foil": 1}, "pledged": {}, "price_usd": 1.0, "price_usd_foil": 4.5},
+    {"scryfall_id": "t-gamma", "name": "Gamma", "set_code": "tst", "collector_number": "3", "owned": {}, "pledged": {}, "price_usd": 3.0, "price_usd_foil": null},
+    {"scryfall_id": "t-delta", "name": "Delta", "set_code": "tst", "collector_number": "4", "owned": {}, "pledged": {}, "price_usd": null, "price_usd_foil": null},
+    {"scryfall_id": "t-epsilon", "name": "Epsilon", "set_code": "tst", "collector_number": "5", "owned": {"nonfoil": 2}, "pledged": {}, "price_usd": 7.0, "price_usd_foil": null},
+    {"scryfall_id": "t-zeta", "name": "Zeta", "set_code": "tst", "collector_number": "6", "owned": {"nonfoil": 3}, "pledged": {"nonfoil": 2}, "price_usd": 1.25, "price_usd_foil": null}
+  ],
+  "changes": [
+    {"scryfall_id": "t-alpha", "finish": "nonfoil", "qty": 3, "expected": 5},
+    {"scryfall_id": "t-beta", "finish": "foil", "add": 2},
+    {"scryfall_id": "t-gamma", "finish": "foil", "add": 1},
+    {"scryfall_id": "t-delta", "finish": "nonfoil", "add": 4},
+    {"scryfall_id": "t-epsilon", "finish": "nonfoil", "qty": 2, "expected": 2},
+    {"scryfall_id": "t-zeta", "finish": "nonfoil", "qty": 1, "expected": 3}
+  ],
+  "expected": {
+    "copies_added": 7,
+    "copies_removed": 4,
+    "value_change": 5.5,
+    "unpriced": 4,
+    "below_pledged": [{"scryfall_id": "t-zeta", "finish": "nonfoil"}],
+    "mode": "replace"
+  }
+}

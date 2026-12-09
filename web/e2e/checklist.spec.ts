@@ -5,6 +5,8 @@ import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, planPreview, test
 const COUNT_URL = `${COLLECTION_URL}&count=true&view=list`;
 const STALE_ID = fixtures.collectionBlb.cards.find((c) => c.name === 'Azure Beastbinder')!.scryfall_id;
 
+const STALE_ROW = { scryfall_id: STALE_ID, finish: 'nonfoil', name: 'Azure Beastbinder', set_code: 'blb', collector_number: '41', expected: 2, current: 3 };
+
 type Change = { scryfall_id: string; finish: 'nonfoil' | 'foil'; qty?: number; add?: number; expected?: number };
 type Body = { family: string; changes: Change[] };
 
@@ -113,7 +115,7 @@ test('checklist draft survives a reload; Discard asks first and clears it', asyn
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.getByRole('button', { name: 'Discard copies' }).click();
   await expect(page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil')).toHaveValue('');
-  await expect(page.getByRole('button', { name: /^Review/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Review .+…$/ })).toHaveCount(0);
 });
 
 test('checklist warns before leaving Collection with unsaved counts', async ({ page }) => {
@@ -143,7 +145,7 @@ test('checklist: a stale preview blocks Approve; Keep my counts re-previews and 
     const plan = planPreview(fixtures.collectionBlb.cards, body.changes);
     return r.fulfill({
       json: previews.length === 1
-        ? { ...plan, ok: false, stale: [{ scryfall_id: STALE_ID, finish: 'nonfoil', expected: 2, current: 3 }] }
+        ? { ...plan, ok: false, stale: [STALE_ROW] }
         : plan,
     });
   });
@@ -156,6 +158,7 @@ test('checklist: a stale preview blocks Approve; Keep my counts re-previews and 
 
   const dialog = review(page);
   await expect(dialog.getByText(/1 count changed in your collection since you started editing counts/)).toBeVisible();
+  await expect(dialog.getByText('Azure Beastbinder nonfoil: now 3 in your collection, your count 4.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Approve' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Keep my counts' }).click();
   await expect(dialog.getByRole('button', { name: 'Approve' })).toBeEnabled();
@@ -164,6 +167,29 @@ test('checklist: a stale preview blocks Approve; Keep my counts re-previews and 
   await dialog.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('Added 1 copy')).toBeVisible();
   expect(bodies.map((b) => b.changes[0].expected)).toEqual([3]);
+});
+
+test('checklist: Use the current counts drops the flagged cells; an emptied draft closes the review and the next edit doesn\'t reopen it', async ({ page }) => {
+  await page.route('**/api/collection/checklist/preview', (r) => {
+    const body = r.request().postDataJSON() as Body;
+    const plan = planPreview(fixtures.collectionBlb.cards, body.changes);
+    const staleNow = body.changes.some((ch) => ch.scryfall_id === STALE_ID);
+    return r.fulfill({ json: staleNow ? { ...plan, ok: false, stale: [STALE_ROW] } : plan });
+  });
+  await page.goto(`${COUNT_URL}&edit=modify`);
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
+  await page.keyboard.type('4');
+  await page.getByRole('button', { name: /^Review .+…$/ }).click();
+
+  const dialog = review(page);
+  await expect(dialog.getByText('Azure Beastbinder nonfoil: now 3 in your collection, your count 4.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Use the current counts' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Review .+…$/ })).toHaveCount(0);
+
+  await page.getByLabel('Agate-Blade Assassin BLB 82 nonfoil').fill('9');
+  await expect(page.getByRole('button', { name: /^Review .+…$/ })).toBeVisible();
+  await expect(review(page)).toBeHidden();
 });
 
 test('checklist: a below-pledged refusal from the server shows its message, not an object', async ({ page }) => {

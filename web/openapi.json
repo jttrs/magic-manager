@@ -16879,6 +16879,18 @@
             ],
             "title": "Finish"
           },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "collector_number": {
+            "type": "string",
+            "title": "Collector Number"
+          },
           "expected": {
             "type": "integer",
             "title": "Expected"
@@ -16892,6 +16904,9 @@
         "required": [
           "scryfall_id",
           "finish",
+          "name",
+          "set_code",
+          "collector_number",
           "expected",
           "current"
         ],

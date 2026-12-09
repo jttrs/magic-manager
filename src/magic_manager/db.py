@@ -1610,6 +1610,26 @@ def connect(path: Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def begin_user_write(conn: sqlite3.Connection) -> None:
+    """Start a write transaction that holds the write lock on the USER data from
+    the first statement, so a plan read and the write that follows see one state.
+
+    Single layout: ``BEGIN IMMEDIATE``. Split layout: ``BEGIN IMMEDIATE`` would also
+    lock the ATTACHed shared ``catalog`` (every attached database is locked), which
+    blocks other users' catalog writes and fails this one while a catalog job writes.
+    So there: a deferred ``BEGIN`` plus a no-op write to ``main.schema_version``,
+    which takes the lock on the user file only. A connection already inside a
+    transaction is the caller's and is left alone."""
+    if conn.in_transaction:
+        return
+    attached = {r[1] for r in conn.execute("PRAGMA database_list").fetchall()}
+    if _layout.CATALOG_SCHEMA in attached:
+        conn.execute("BEGIN")
+        conn.execute("UPDATE main.schema_version SET version = version")
+    else:
+        conn.execute("BEGIN IMMEDIATE")
+
+
 @contextmanager
 def transaction(conn: sqlite3.Connection | None = None) -> Iterator[sqlite3.Connection]:
     """Borrow-or-open: yield ``conn`` if the caller passed one (they own the

@@ -6891,6 +6891,18 @@ export type StaleRowOut = {
      */
     finish: 'nonfoil' | 'foil';
     /**
+     * Name
+     */
+    name: string;
+    /**
+     * Set Code
+     */
+    set_code: string;
+    /**
+     * Collector Number
+     */
+    collector_number: string;
+    /**
      * Expected
      */
     expected: number;

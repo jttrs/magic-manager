@@ -150,3 +150,15 @@ export const scryfallSearchUrl = (query: string) => `https://scryfall.com/search
 
 export const tcgplayerSearch = (name: string) =>
   `https://www.tcgplayer.com/search/magic/product?productLineName=magic&q=${encodeURIComponent(name.split(' // ')[0])}`;
+
+/** EDHREC's card page — the server's `edhrec.slugify` rule: front face, accents folded, apostrophes
+ *  and commas dropped, every other run of non-alphanumerics one hyphen. */
+export function edhrecCardUrl(name: string): string {
+  const slug = (name.split(' // ')[0] ?? name)
+    .normalize('NFKD').replace(/\p{Mn}/gu, '')
+    .toLowerCase()
+    .replace(/['’,]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `https://edhrec.com/cards/${slug}`;
+}

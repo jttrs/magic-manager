@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SurfCardOut, SurfDrawOut } from './api';
 import {
-  activeFilters, artists, decodeSurf, drawRequest, EMPTY_FILTERS, encodeSurf, feedCards, feedEnd, nextPage, ownedLine, printingLine, textFaces, toggleColor,
+  activeFilters, artists, decodeSurf, drawRequest, edhrecCardUrl, EMPTY_FILTERS, encodeSurf, feedCards, feedEnd, nextPage, ownedLine, printingLine, textFaces, toggleColor,
 } from './surf';
 
 const card = (id: string, o: Partial<SurfCardOut> = {}): SurfCardOut => ({
@@ -93,5 +93,11 @@ describe('card text', () => {
     const dfc = card('d', { artist: 'Ann', faces: [{ name: 'Up', artist: 'Ann' }, { name: 'Down', artist: 'Bo' }] });
     expect(textFaces(dfc).map((f) => f.name)).toEqual(['Up', 'Down']);
     expect(artists(dfc)).toBe('Ann & Bo');
+  });
+
+  it('links a card to its EDHREC page with the server slug rule', () => {
+    expect(edhrecCardUrl("Atraxa, Praetors' Voice")).toBe('https://edhrec.com/cards/atraxa-praetors-voice');
+    expect(edhrecCardUrl('Jace, Vryn’s Prodigy // Jace, Telepath Unbound')).toBe('https://edhrec.com/cards/jace-vryns-prodigy');
+    expect(edhrecCardUrl('Éowyn, Shieldmaiden')).toBe('https://edhrec.com/cards/eowyn-shieldmaiden');
   });
 });

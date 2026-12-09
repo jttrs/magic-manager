@@ -4,14 +4,14 @@ import { Dialog } from 'radix-ui';
 import { holdingsQuery } from '../app/queries';
 import type { HoldingsOut } from '../core/api';
 import { fmtInt, fmtUsd } from '../core/format';
-import { tcgplayerSearch } from '../core/surf';
+import { edhrecCardUrl, tcgplayerSearch } from '../core/surf';
 import { rarityLetter, type GuideCard } from '../core/guideCard';
 import { useId, type ComponentType, type SVGProps } from 'react';
 import { Holdings, Tags } from './CardFace';
 import { CheapestPrinting } from './CheapestPrinting';
 import { EarmarkSection } from './EarmarkSection';
 import { dialogContentClass, dialogOverlayClass } from './controls/surfaces';
-import { ExploreMark, ScryfallMark, TcgplayerMark } from './icons/marks';
+import { EdhrecMark, ExploreMark, ScryfallMark, TcgplayerMark } from './icons/marks';
 
 const RARITY_NAME: Record<string, string> = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', mythic: 'Mythic', special: 'Special', bonus: 'Bonus' };
 
@@ -106,10 +106,13 @@ export function CardInspector({ card, onClose }: { card: GuideCard | null; onClo
                 <span id="inspect-view-on" className="text-xs voice-semi text-ink-muted">View on</span>
                 {/* Every link here is a "view on": the other sites left, this app's Explorer right. */}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  {card.href && <OutLink href={card.href} label="Scryfall" Mark={ScryfallMark} />}
+                  {card.href && <OutLink href={card.href} label="Scryfall" Mark={ScryfallMark} compact />}
                   {parts
-                    ? parts.map((p) => <OutLink key={p.name} href={tcgplayerSearch(p.name)} label={`TCGplayer · ${p.name.split(',')[0]}`} Mark={TcgplayerMark} />)
-                    : <OutLink href={tcgplayerSearch(card.name)} label="TCGplayer" Mark={TcgplayerMark} />}
+                    ? parts.map((p) => <OutLink key={p.name} href={edhrecCardUrl(p.name)} label="EDHREC" who={p.name.split(',')[0]} Mark={EdhrecMark} compact />)
+                    : <OutLink href={edhrecCardUrl(card.name)} label="EDHREC" Mark={EdhrecMark} compact />}
+                  {parts
+                    ? parts.map((p) => <OutLink key={p.name} href={tcgplayerSearch(p.name)} label="TCGplayer" who={p.name.split(',')[0]} Mark={TcgplayerMark} compact />)
+                    : <OutLink href={tcgplayerSearch(card.name)} label="TCGplayer" Mark={TcgplayerMark} compact />}
                   <Link
                     to="/explore"
                     search={{ a: card.name.split(' // ')[0] } as never}
@@ -168,18 +171,22 @@ function PairPart({ part, onLeave }: { part: Part; onLeave: () => void }) {
  *  other sites and for this app's Explorer. */
 const VIEW_ON = 'inline-flex min-h-control cursor-pointer items-center gap-1.5 rounded-sm px-2 text-md voice-semi font-medium text-accent-ink no-underline transition-colors duration-150 ease-guide hover:bg-paper-sunk focus-visible:bg-paper-sunk';
 
-/** A link to another site: that site's monochrome mark + its name (the mark replaces a generic ↗). */
-export function OutLink({ href, label, Mark }: { href: string; label: string; Mark: ComponentType<SVGProps<SVGSVGElement>> }) {
+/** A link to another site: that site's monochrome mark + its name (the mark replaces a generic ↗).
+ *  `who` names which card it opens (a partner pairing links each card). `compact`: on phones the
+ *  site's name is left to screen readers so a row of them fits; `who` stays visible. */
+export function OutLink({ href, label, who, Mark, compact = false }: { href: string; label: string; who?: string; Mark: ComponentType<SVGProps<SVGSVGElement>>; compact?: boolean }) {
+  const full = who ? `${label} · ${who}` : label;
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      title={`Open on ${label}`}
+      title={`Open on ${full}`}
       className={`${VIEW_ON} -ml-2`}
     >
       <Mark className="size-icon-md" />
-      {label}
+      <span className={compact ? 'max-sm:sr-only' : undefined}>{who ? `${label} · ` : label}</span>
+      {who}
       <span className="sr-only">(opens in a new tab)</span>
     </a>
   );
