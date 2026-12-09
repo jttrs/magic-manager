@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { neighbors } from './inspectNav';
+import { neighbors, uniqueByKey } from './inspectNav';
 
 const list = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
 
@@ -14,5 +14,18 @@ describe('neighbors', () => {
   it('is empty when the key is missing or null', () => {
     expect(neighbors(list, 'z')).toEqual({ prev: null, next: null, index: -1 });
     expect(neighbors(list, null)).toEqual({ prev: null, next: null, index: -1 });
+  });
+});
+
+describe('uniqueByKey', () => {
+  it('keeps the first copy of a repeated key, in order', () => {
+    const dup = [{ key: 'a' }, { key: 'x' }, { key: 'c' }, { key: 'x', n: 2 }, { key: 'b' }];
+    expect(uniqueByKey(dup).map((c) => c.key)).toEqual(['a', 'x', 'c', 'b']);
+    // stepping past the shared card reaches the rest instead of looping back
+    expect(neighbors(uniqueByKey(dup), 'x').next).toEqual({ key: 'c' });
+    expect(neighbors(uniqueByKey(dup), 'c').next).toEqual({ key: 'b' });
+  });
+  it('returns the same list when nothing repeats', () => {
+    expect(uniqueByKey(list)).toBe(list);
   });
 });

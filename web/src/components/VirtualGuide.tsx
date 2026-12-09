@@ -109,19 +109,7 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
   });
 
   // The cards the inspector steps through: what the sheet shows, so not those under a collapsed section.
-  const visibleCards = useMemo(() => {
-    const out: GuideCard[] = [];
-    let parentClosed = false;
-    for (const s of sections) {
-      const level = s.level ?? 2;
-      if (level === 1) parentClosed = false;
-      else if (parentClosed) continue;
-      const closed = collapsed.has(s.key);
-      if (level === 1) parentClosed = closed;
-      if (!closed) out.push(...s.items);
-    }
-    return out;
-  }, [sections, collapsed]);
+  const visibleCards = useMemo(() => rows.flatMap((r) => (r.kind === 'cards' ? r.items : [])), [rows]);
   const scrollToCard = useCallback((c: GuideCard) => {
     const i = rows.findIndex((r) => r.kind === 'cards' && r.items.some((x) => x.key === c.key));
     if (i >= 0) virt.scrollToIndex(i, { align: 'auto' });

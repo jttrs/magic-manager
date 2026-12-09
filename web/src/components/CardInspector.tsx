@@ -26,7 +26,7 @@ export function CardInspector({ card, onClose, nav }: { card: GuideCard | null; 
   const parts = card ? pairParts(card) : null;
   // ArrowLeft / ArrowRight step, unless the user is typing or holding a modifier.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!nav || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.defaultPrevented || !nav || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const t = e.target as HTMLElement;
     if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
@@ -165,9 +165,10 @@ function NavButton({ dir, to, go, inline = false, className = '' }: { dir: 'left
     <Pressable
       aria-label={label}
       title={label}
-      disabled={!to}
+      // aria-disabled, not disabled: a focused button that hits the end keeps focus in the dialog (so ←/→ still work).
+      aria-disabled={!to}
       onClick={() => to && go(to)}
-      className={`touch-hit grid size-9 place-items-center rounded-pill text-ink-muted hover:bg-paper-sunk hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent ${place} ${className}`}
+      className={`touch-hit grid size-9 place-items-center rounded-pill text-ink-muted hover:bg-paper-sunk hover:text-ink aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent ${place} ${className}`}
     >
       <Chevron dir={dir} className="size-icon-md" />
     </Pressable>

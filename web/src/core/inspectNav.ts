@@ -6,3 +6,10 @@ export function neighbors<T extends { key: string }>(list: readonly T[], key: st
   if (index < 0) return { prev: null, next: null, index: -1 };
   return { prev: list[index - 1] ?? null, next: list[index + 1] ?? null, index };
 }
+
+/** First copy of each key, order kept (a card listed in several sections is one stop). Same list back when nothing repeats. */
+export function uniqueByKey<T extends { key: string }>(list: readonly T[]): readonly T[] {
+  const seen = new Set<string>();
+  const out = list.filter((c) => !seen.has(c.key) && !!seen.add(c.key));
+  return out.length === list.length ? list : out;
+}

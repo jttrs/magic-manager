@@ -80,6 +80,12 @@ def test_faces(tmp_db, make_card, seed_cards):
         cards_api.faces("nope")
 
 
+def test_faces_back_without_split_name(tmp_db, make_card, seed_cards):
+    # a two-image card whose name has no " // " (e.g. some reversible cards): both faces carry the name
+    seed_cards([make_card(id="r", **_transform(name="Zndrsplt"))])
+    assert [f.name for f in cards_api.faces("r").faces] == ["Zndrsplt", "Zndrsplt"]
+
+
 def test_faces_route(tmp_db, make_card, seed_cards):
     seed_cards([make_card(id="a", **_transform())])
     client = TestClient(create_app(serve_frontend=False))
