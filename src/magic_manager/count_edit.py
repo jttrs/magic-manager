@@ -192,8 +192,9 @@ def apply_counts(changes: Iterable[CountChange], *, label: str, conn=None) -> di
     listed are never touched. All-or-nothing — :func:`plan_counts` validates
     every change (known card, valid finish, no duplicates, ``expected`` still
     current, not below pledged copies) before anything is written, inside the
-    same transaction — opened ``BEGIN IMMEDIATE`` when this call owns the
-    connection, so no other write can land between the plan and the write.
+    same transaction — holding the user file's write lock from the start
+    (:func:`db.begin_user_write`) when this call owns the connection, so no other
+    write can land between the plan and the write.
 
     Returns ``{"ingest_id", "added", "updated", "zeroed", "copies_added",
     "copies_removed", "rows": [{scryfall_id, finish, old_qty, new_qty}]}``;
@@ -203,8 +204,8 @@ def apply_counts(changes: Iterable[CountChange], *, label: str, conn=None) -> di
 
     items = list(changes)
     with db.transaction(conn) as c:
-        if conn is None and not c.in_transaction:
-            c.execute("BEGIN IMMEDIATE")   # plan + write see one state (a borrowed conn is the caller's)
+        if conn is None:
+            db.begin_user_write(c)   # plan + write see one state (a borrowed conn is the caller's)
         plan = plan_counts(items, conn=c)
         if plan["unknown"]:
             raise LookupError(f"unknown printing(s): {', '.join(plan['unknown'][:5])}")

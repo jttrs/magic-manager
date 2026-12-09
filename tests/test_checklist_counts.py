@@ -313,7 +313,7 @@ def test_save_holds_the_write_lock_while_it_plans(two, monkeypatch):
 
     monkeypatch.setattr(count_edit, "plan_counts", plan_and_probe)
     count_edit.apply_counts([CountChange("b", "nonfoil", add=1)], label="web:checklist · Test")
-    assert seen == ["database is locked"]
+    assert len(seen) == 1 and "locked" in seen[0]
     assert _qty("b", "nonfoil") == 1
 
 
