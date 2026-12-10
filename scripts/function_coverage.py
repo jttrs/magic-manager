@@ -11,6 +11,8 @@ reports:
   ``tagger_known_misses`` with a reason), and how many it catches that Tagger
   doesn't;
 * a seeded random sample of hits with the clause that earned each (precision);
+* tags earned only on wording a family ``ignore`` also describes — each is a
+  leak (fix the rule) or an intended overlap; listed for review, not a failure;
 * with ``--scryfall``: parity — the function's Scryfall query must return
   every card the local matchers tag (``missing from query`` must be zero);
 
@@ -47,8 +49,9 @@ def _cell(s: str) -> str:
 def render(cov: cf.Coverage) -> str:
     out = ["# Card-function coverage", "",
            f"{cov.cards} cards · {'clean' if cov.clean else 'needs attention'}", "",
-           "| Function | Hits | Golden | Tagger missed | Tagger explained | Extra vs Tagger | Query gap |",
-           "|---|---|---|---|---|---|---|"]
+           "| Function | Hits | Golden | Tagger missed | Tagger explained | Extra vs Tagger "
+           "| On ignored wording | Query gap |",
+           "|---|---|---|---|---|---|---|---|"]
     for f in cov.functions:
         golden = "ok" if not (f.must_failed or f.must_not_failed or f.unknown_examples) else "FAIL"
         gap = "—" if f.parity is None else str(len(f.parity.missing_from_query)) + (
@@ -57,7 +60,7 @@ def render(cov: cf.Coverage) -> str:
             f" + {len(f.tagger_unknown)} unknown slug" if f.tagger_unknown else "")
         out.append(f"| `{f.function.id}` | {f.hits} | {golden} | {tag} | "
                    f"{f.tagger_explained if f.function.tagger else '—'} | "
-                   f"{f.tagger_extra if f.function.tagger else '—'} | {gap} |")
+                   f"{f.tagger_extra if f.function.tagger else '—'} | {len(f.on_ignored)} | {gap} |")
     out.append("")
     for fam in cov.families:
         st = " · ".join(f"{k} {v}" for k, v in fam.status.items())
@@ -81,6 +84,12 @@ def render(cov: cf.Coverage) -> str:
                               "(check its wording isn't outside the probe)", f.tagger_ignored)):
             if names:
                 out += [f"**{label}** ({len(names)}): " + "; ".join(names), ""]
+        if f.on_ignored:
+            out += [f"**Tagged only on wording a family ignore describes** ({len(f.on_ignored)}) "
+                    "— a leak (fix the rule) or an intended overlap:", "",
+                    "| Card | Matched | Ignore |", "|---|---|---|"]
+            out += [f"| {_cell(c)} | {_cell(p[:160])} | {_cell(r)} |" for c, p, r in f.on_ignored]
+            out.append("")
         if f.parity:
             p = f.parity
             out += ["Scryfall (each line one search; results unioned):", "",

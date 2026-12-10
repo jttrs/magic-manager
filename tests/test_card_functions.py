@@ -357,6 +357,56 @@ def test_coverage_lists_misses_explained_only_by_an_ignore(catalog, cards, named
     assert "(1): Akroan Horse" in report
 
 
+_OVERLAP_CAT = {
+    "family": [{"id": "t", "probe": "token", "ignore": [
+        {"scope": "sentence", "pattern": r"\bwould create\b[^.]*\binstead\b",
+         "reason": "a replacement on token creation"}]}],
+    "function": [{"id": "t.make", "label": "Makes", "scryfall": ["o:create"],
+                  "match": [{"scope": "sentence", "pattern": r"\bcreates?\b"}],
+                  "examples": {"must": []}}]}
+
+
+def test_overlaps_flags_a_tag_earned_only_on_ignored_wording():
+    cat = cf.parse_catalog(_OVERLAP_CAT)
+    doubler = _card("If an effect would create one or more tokens, it creates twice that many "
+                    "of those tokens instead.")
+    [o] = cf.overlaps(doubler, cat)
+    assert (o.function, o.piece, o.ignore.reason) == ("t.make", "create",
+                                                      "a replacement on token creation")
+    # one match outside the ignored wording is enough: not an overlap
+    maker = _card("Create a Treasure token.\nIf you would create a token, create two instead.")
+    assert "t.make" in cf.tag(maker, cat) and cf.overlaps(maker, cat) == []
+    # an ignore that hits the sentence but not the matched text doesn't count
+    cat2 = cf.parse_catalog({**_OVERLAP_CAT, "family": [{
+        "id": "t", "probe": "token", "ignore": [
+            {"scope": "sentence", "pattern": r"\bTreasure\b", "reason": "r"}]}]})
+    assert cf.overlaps(_card("Create a Treasure token."), cat2) == []
+
+
+def test_overlaps_reads_each_ignore_on_its_own_scope():
+    # a whole-card ignore spanning two sentences covers a sentence-scope match
+    cat = cf.parse_catalog({**_OVERLAP_CAT, "family": [{
+        "id": "t", "probe": "token", "ignore": [
+            {"scope": "text", "pattern": r"\bcreates?\b[^\n]*\n[^\n]*\bsacrifice them\b",
+             "reason": "temporary tokens"}]}]})
+    temp = _card("Create two tokens.\nAt end of turn, sacrifice them.")
+    [o] = cf.overlaps(temp, cat)
+    assert o.ignore.reason == "temporary tokens"
+    assert cf.overlaps(_card("Create two tokens.\nDraw a card."), cat) == []
+
+
+def test_coverage_lists_tags_on_ignored_wording_without_failing(cards):
+    cat = cf.parse_catalog(_OVERLAP_CAT)
+    doubler = _card("If an effect would create one or more tokens, it creates twice that many "
+                    "of those tokens instead.", name="Doubler")
+    cov = cf.coverage([doubler], cat, sample=0)
+    [f] = cov.functions
+    assert f.on_ignored == [("Doubler", "create", "a replacement on token creation")]
+    report = _script("function_coverage").render(cov)
+    assert "Tagged only on wording a family ignore describes** (1)" in report
+    assert "| Doubler | create | a replacement on token creation |" in report
+
+
 def test_coverage_is_clean_on_the_fixture(catalog, cards):
     cov = cf.coverage(cards, catalog, sample=3)
     bad = [(f.function.id, f.must_failed, f.must_not_failed, f.unknown_examples)

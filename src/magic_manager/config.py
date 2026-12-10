@@ -327,8 +327,8 @@ _DEFAULT_FUNCTION_ROOTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...
         ("07808167-c4ef-4a2d-bfe9-fa38a5a9d17b", "multiple-bodies"),
     )),
     ("counters", "+1/+1 counters", (
-        ("c1100c9e-08bf-4845-9263-1a5f86b9005f", "gives-pp-counters"),
-        ("aaba92d3-4e92-4ac7-9111-3576e1fc178c", "pp-counters-matter"),
+        ("c1100c9e-08bf-4845-9263-1a5f86b9005f", "gives-p1-p1-counters"),
+        ("aaba92d3-4e92-4ac7-9111-3576e1fc178c", "p1-p1-counters-matter"),
     )),
     ("anthem", "Anthem", (("0454fcef-0118-4f10-b9d7-c071845bfbd4", "anthem"),)),
     ("combat-trick", "Combat trick", (("36f2a0d4-b689-4011-9750-472dd786f2de", "combat-trick"),)),
