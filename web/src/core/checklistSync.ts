@@ -187,6 +187,11 @@ export type TabMessage = { ops: Pending; at: EditTimes };
 export const clockOffset = (serverTime: number, receivedAt: number): number =>
   Number.isFinite(serverTime) && Number.isFinite(receivedAt) ? Math.round(serverTime - receivedAt) : 0;
 
+/** How long to wait before retrying a draft sync after `failures` failed tries in a row
+ *  (1 = the first): 10 s, doubling, at most 5 minutes — a server that keeps failing
+ *  isn't asked every 10 s. */
+export const retryDelay = (failures: number): number => Math.min(10_000 * 2 ** Math.max(0, failures - 1), 300_000);
+
 /** What the tab that sent a PATCH tells the others once it lands: the edits it sent and
  *  the server's answer, so they drop the same edits instead of sending them again. */
 export type TabAck = { ack: { sent: Pending; at: EditTimes; out: ChecklistDraftOut } };

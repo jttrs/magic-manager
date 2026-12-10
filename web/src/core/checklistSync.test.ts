@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, clockOffset, diffOps, editTime, emptyCache, hasPending, isHello, readAck, readCache, readMessage, readOps, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, clockOffset, diffOps, editTime, emptyCache, hasPending, isHello, readAck, readCache, readMessage, readOps, receiveOps, retryDelay, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
@@ -153,5 +153,8 @@ describe('checklist draft sync', () => {
     const acked = afterPatch(c, { [k('a')]: e('a', 5) }, out(2, {}), { [k('a')]: 100 });
     expect(acked.pending).toEqual({ [k('a')]: e('a', 5) });
     expect(afterPatch(c, { [k('a')]: e('a', 5) }, out(2, {}), { [k('a')]: 300 }).pending).toEqual({});
+  });
+  it('backs off retries: 10 s, doubling, at most 5 minutes', () => {
+    expect([1, 2, 3, 4, 5, 6, 20].map(retryDelay)).toEqual([10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000]);
   });
 });

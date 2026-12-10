@@ -6,7 +6,7 @@ import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, clockOffset, diffOps, editTime, hasPending, isHello, readAck, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabAck, type TabMessage } from '../../core/checklistSync';
+import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, clockOffset, diffOps, editTime, hasPending, isHello, readAck, readCache, readMessage, receiveOps, retryDelay, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabAck, type TabMessage } from '../../core/checklistSync';
 
 const draftQuery = () =>
   queryOptions({
@@ -36,8 +36,7 @@ const SYNC_TIMEOUT_MS = 15_000;
 /** Browsers refuse a keepalive request whose body is over 64 KiB: a larger flush on
  *  leaving goes as a plain request (it may not finish; the edits stay cached here). */
 const KEEPALIVE_MAX_BYTES = 60_000;
-/** Try again this long after a PATCH that couldn't reach the server (or found another
- *  tab sending), even with no new edit, focus or reconnect to trigger it. */
+/** Try again this long after finding another tab sending (if its answer doesn't come). */
 const RETRY_MS = 10_000;
 
 /** An abort signal that fires after `ms`, on the page's timers (so tests can drive it). */
@@ -110,10 +109,13 @@ export function useChecklist() {
   }, [serverDraft.data, serverDraft.dataUpdatedAt, fresh, update]);
 
   const mounted = useRef(true);
-  const retryLater = useCallback((again: () => void) => {
+  /** Failed tries in a row (reset when a PATCH lands here or in another tab). */
+  const failures = useRef(0);
+  /** Try again after `ms` even with no new edit, focus or reconnect to trigger it. */
+  const retryLater = useCallback((again: () => void, ms = RETRY_MS) => {
     if (retryTimer.current) clearTimeout(retryTimer.current);
     if (!mounted.current) return; // the view is gone: the edits stay cached for the next visit
-    retryTimer.current = setTimeout(again, RETRY_MS);
+    retryTimer.current = setTimeout(again, ms);
   }, []);
 
   /** One PATCH of the unsent edits; on success the other tabs are told, so they drop
@@ -129,12 +131,14 @@ export function useChecklist() {
       offset.current = clockOffset(out.server_time, Date.now());
       update((c) => afterPatch(c, sent, out, sentAt));
       channel.current?.postMessage({ ack: { sent, at: sentAt, out } } satisfies TabAck);
+      failures.current = 0;
       setSyncError(null);
       if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
     } catch (e) {
       const reason = syncReason(e);
       setSyncError(reason); // pending stays; retried on the next edit, focus or reconnect
-      if (!reason) retryLater(again); // couldn't reach the server (or timed out): try again soon too
+      // Couldn't reach the server (or it failed, or timed out): try again, backing off.
+      if (!reason) retryLater(again, retryDelay((failures.current += 1)));
     } finally {
       limit.clear();
     }
@@ -233,6 +237,7 @@ export function useChecklist() {
       const ack = readAck(ev.data);
       if (ack) {
         update((c) => afterPatch(c, ack.sent, ack.out, ack.at));
+        failures.current = 0;
         setSyncError(null);
         return;
       }
