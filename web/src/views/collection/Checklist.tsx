@@ -332,7 +332,7 @@ export function ChecklistActions({ checklist: c }: { checklist: Checklist }) {
 export function ChecklistNotes({ checklist: c }: { checklist: Checklist }) {
   const low = c.summary.belowPledged;
   const moved = c.summary.moved;
-  const unsynced = c.syncError && c.summary.cells > 0;
+  const unsynced = c.syncError !== null && c.summary.cells > 0;
   if (!c.error && !low.length && !moved && !unsynced) return null;
   return (
     <div className="mx-sheet mb-2 flex flex-col gap-1 text-sm">
@@ -347,7 +347,9 @@ export function ChecklistNotes({ checklist: c }: { checklist: Checklist }) {
       )}
       {unsynced && (
         <p role="status" className="text-ink-muted">
-          Your draft isn’t saved to your account yet — it’s kept in this browser and will sync when the connection is back.
+          {c.syncError
+            ? `Your draft couldn’t be saved to your account: ${c.syncError.replace(/\.?$/, '.')} It’s kept in this browser.`
+            : 'Your draft isn’t saved to your account yet — it’s kept in this browser and will sync when the connection is back.'}
         </p>
       )}
       {low.length > 0 && (

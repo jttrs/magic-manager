@@ -69,14 +69,10 @@ def get(*, fresh: bool = False) -> Consent:
         hit = _cache.get(key)
         if hit and not fresh and now - hit[0] < CACHE_SECONDS and hit[1].disabled == disabled():
             return hit[1]
-    stored: dict = {}
     with db.connect() as conn:
-        row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTING_KEY,)).fetchone()
-    if row and row["value"]:
-        try:
-            stored = json.loads(row["value"])
-        except ValueError:
-            stored = {}
+        stored = db.user_setting_json(conn, SETTING_KEY)
+    if not isinstance(stored, dict):
+        stored = {}
     merged = {**_defaults(m), **{k: bool(v) for k, v in stored.items() if k in ("errors", "usage", "asked")}}
     c = Consent(mode=m, disabled=disabled(), **merged)
     with _lock:
@@ -91,9 +87,7 @@ def update(*, errors: bool | None = None, usage: bool | None = None) -> Consent:
              "usage": cur.usage if usage is None else bool(usage),
              "asked": True}
     with db.connect() as conn:
-        conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
-                     "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                     (SETTING_KEY, json.dumps(value, sort_keys=True)))
+        db.set_user_setting(conn, SETTING_KEY, json.dumps(value, sort_keys=True))
     clear_cache()
     return get(fresh=True)
 

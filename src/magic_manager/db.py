@@ -1918,6 +1918,33 @@ def set_catalog_setting(conn: sqlite3.Connection, key: str, value: str | None) -
                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
 
 
+def user_setting(conn: sqlite3.Connection, key: str) -> str | None:
+    """A user ``settings`` value (None if unset): the user file in split, the single
+    file otherwise. Takes the caller's connection, so it reads inside its transaction."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def user_setting_json(conn: sqlite3.Connection, key: str):
+    """The parsed JSON under user setting ``key``; None when absent, empty or unparseable."""
+    text = user_setting(conn, key)
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def set_user_setting(conn: sqlite3.Connection, key: str, value: str | None) -> None:
+    """Upsert a user ``settings`` value; ``None`` deletes the key."""
+    if value is None:
+        conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+    else:
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                     "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, value))
+
+
 def _run_v35_python_migration(conn: sqlite3.Connection) -> None:
     """V35: ``decks.created_by_ingest_id`` (the import that created the deck).
     Idempotent: only adds the column when it is missing."""

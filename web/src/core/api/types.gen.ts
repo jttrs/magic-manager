@@ -2896,6 +2896,7 @@ export type DraftCardIn = {
  * DraftCell
  *
  * One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``).
+ * Shape only: the bounds are ``checklist_draft.normalize`` (the one cell rule).
  */
 export type DraftCell = {
     /**

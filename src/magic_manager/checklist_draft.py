@@ -17,6 +17,7 @@ Not collection data: kept out of undo (``undo.KEEP_SETTINGS``) and out of the
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from typing import Any
@@ -25,10 +26,13 @@ from . import db
 
 __all__ = ["SETTING_KEY", "MAX_CELLS", "MAX_BYTES", "get", "patch", "clear", "drop_saved"]
 
+_log = logging.getLogger(__name__)
+
 SETTING_KEY = "collection.checklist_draft"
 MAX_CELLS = 10_000
 MAX_BYTES = 2_000_000
 FINISHES = ("nonfoil", "foil")
+MAX_COUNT = 9999   # MAX_CELL_COUNT in web/src/core/checklist.ts
 
 
 def _empty() -> dict[str, Any]:
@@ -36,13 +40,7 @@ def _empty() -> dict[str, Any]:
 
 
 def _read(conn) -> dict[str, Any]:
-    row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTING_KEY,)).fetchone()
-    if not (row and row[0]):
-        return _empty()
-    try:
-        data = json.loads(row[0])
-    except ValueError:
-        return _empty()
+    data = db.user_setting_json(conn, SETTING_KEY)
     if not isinstance(data, dict):
         return _empty()
     cells = data.get("cells")
@@ -64,20 +62,21 @@ def _write(conn, rev: int, cells: dict[str, dict]) -> dict[str, Any]:
     text = json.dumps(draft, sort_keys=True, separators=(",", ":"))
     if len(text.encode()) > MAX_BYTES:
         raise ValueError(f"the draft is too large to keep (over {MAX_BYTES // 1_000_000} MB); save or discard some counts")
-    conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
-                 "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (SETTING_KEY, text))
+    db.set_user_setting(conn, SETTING_KEY, text)
     return draft
 
 
 def _int(v: Any, field: str, key: str) -> int:
-    if isinstance(v, bool) or not isinstance(v, int) or v < 0 or v > 9999:
-        raise ValueError(f"{key}: {field} must be a whole number from 0 to 9999")
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0 or v > MAX_COUNT:
+        raise ValueError(f"{key}: {field} must be a whole number from 0 to {MAX_COUNT}")
     return v
 
 
 def normalize(key: str, entry: Any) -> dict[str, Any]:
-    """One cell, checked and reduced to the fields the sheet keeps (the rule
-    ``readDraft`` applies in the browser). Raises ``ValueError``."""
+    """One cell, checked and reduced to the fields the sheet keeps. The ONE server
+    check of a cell (the API model only types it); ``readDraft`` applies the same rule
+    in the browser, both pinned by ``tests/fixtures/checklist/draft_cells.json``.
+    Raises ``ValueError``."""
     if not isinstance(entry, Mapping):
         raise ValueError(f"{key}: a cell must be an object")
     sid, finish = entry.get("id"), entry.get("finish")
@@ -171,5 +170,4 @@ def drop_saved(changes: Iterable[Any]) -> None:
             if len(cells) != len(cur["cells"]):
                 _write(conn, cur["rev"] + 1, cells)
     except Exception:   # noqa: BLE001 — see docstring
-        import logging
-        logging.getLogger(__name__).warning("could not drop saved cells from the checklist draft", exc_info=True)
+        _log.warning("could not drop saved cells from the checklist draft", exc_info=True)

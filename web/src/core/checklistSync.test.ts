@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, diffOps, emptyCache, hasPending, readCache, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, checklistCacheKey, diffOps, emptyCache, hasPending, readCache, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
@@ -27,6 +27,28 @@ describe('checklist draft sync', () => {
     expect(view(c)).toEqual({ [k('a')]: e('a', 5) });
     expect(toPatch(c)).toEqual({ base_rev: 4, set: { [k('a')]: e('a', 5) }, drop: [k('b')] });
     expect(addOps(c.pending, { [k('b')]: e('b', 9) })).toEqual({ [k('a')]: e('a', 5), [k('b')]: e('b', 9) });
+  });
+
+  it('never re-sends acknowledged edits, even when a newer read already arrived', () => {
+    const sent = { [k('a')]: e('a', 5) };
+    const c: DraftCache = { v: 2, rev: 7, server: { [k('a')]: e('a', 5), [k('z')]: e('z', 1) }, pending: { ...sent, [k('c')]: e('c', 1) } };
+    const next = afterPatch(c, sent, out(6, { [k('a')]: e('a', 5) }));
+    expect(next.rev).toBe(7);
+    expect(next.server).toEqual(c.server); // the newer read stays
+    expect(next.pending).toEqual({ [k('c')]: e('c', 1) });
+  });
+
+  it('follows a server whose rev went back when the read is trusted', () => {
+    const c: DraftCache = { v: 2, rev: 9, server: { [k('a')]: e('a', 1) }, pending: { [k('b')]: e('b', 2) } };
+    expect(afterFetch(c, out(2, {}))).toBe(c);
+    const next = afterFetch(c, out(2, {}), true);
+    expect(next.rev).toBe(2);
+    expect(view(next)).toEqual({ [k('b')]: e('b', 2) });
+  });
+
+  it('keys the cache per signed-in account', () => {
+    expect(checklistCacheKey(null)).toBe('mm.collection.checklist');
+    expect(checklistCacheKey('abc')).toBe('mm.collection.checklist:abc');
   });
 
   it('keeps only the edits made while a PATCH was in flight', () => {

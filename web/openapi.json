@@ -10087,28 +10087,21 @@
           },
           "qty": {
             "type": "integer",
-            "maximum": 9999.0,
-            "minimum": 0.0,
             "title": "Qty"
           },
           "was": {
             "type": "integer",
-            "maximum": 9999.0,
-            "minimum": 0.0,
             "title": "Was"
           },
           "min": {
             "type": "integer",
-            "maximum": 9999.0,
-            "minimum": 0.0,
             "title": "Min",
             "default": 0
           },
           "unit": {
             "anyOf": [
               {
-                "type": "number",
-                "minimum": 0.0
+                "type": "number"
               },
               {
                 "type": "null"
@@ -10158,7 +10151,7 @@
           "family"
         ],
         "title": "DraftCell",
-        "description": "One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``)."
+        "description": "One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``).\nShape only: the bounds are ``checklist_draft.normalize`` (the one cell rule)."
       },
       "DraftCombosIn": {
         "properties": {

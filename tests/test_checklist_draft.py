@@ -2,7 +2,9 @@
 and how a save, undo and the split layout treat it."""
 from __future__ import annotations
 
+import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -84,6 +86,39 @@ def test_drop_saved_removes_what_was_saved_and_keeps_re_edits(tmp_db):
     cd.drop_saved([CountChange("a", "nonfoil", 3, expected=1), CountChange("b", "nonfoil", add=3),
                    CountChange("c", "nonfoil", 5, expected=1)])
     assert set(cd.get()["cells"]) == {key("c"), key("d")}
+
+
+def test_drop_saved_keeps_an_add_re_edited_or_a_cell_that_isnt_an_add(tmp_db):
+    cd.patch(0, {
+        key("a"): cell("a", qty=6, was=1, adds=True),   # saved as add 3, then re-edited to add 5
+        key("b"): cell("b", qty=4, was=1),              # a set-to cell; the save was an add of 3
+    })
+    cd.drop_saved([CountChange("a", "nonfoil", add=3), CountChange("b", "nonfoil", add=3)])
+    assert set(cd.get()["cells"]) == {key("a"), key("b")}
+
+
+def test_drop_saved_never_raises(tmp_db, monkeypatch):
+    def boom(*a, **k):
+        raise sqlite3.OperationalError("locked")
+    monkeypatch.setattr(cd.db, "begin_user_write", boom)
+    cd.drop_saved([CountChange("a", "nonfoil", 1, expected=0)])   # logged, not raised
+
+
+def test_empty_patch_writes_nothing(tmp_db):
+    cd.patch(0, {key(): cell()})
+    d = cd.patch(0)
+    assert d["rev"] == 1 and d["conflict"]
+    assert cd.get()["rev"] == 1
+
+
+def test_one_cell_rule_matches_the_browser():
+    """tests/fixtures/checklist/draft_cells.json — readDraft (checklist.test.ts) pins the same file."""
+    fx = json.loads((Path(__file__).parent / "fixtures" / "checklist" / "draft_cells.json").read_text())
+    for k, c in fx["valid"].items():
+        cd.normalize(k, c)
+    for case in fx["invalid"]:
+        with pytest.raises(ValueError):
+            cd.normalize(case["key"], case["cell"])
 
 
 def test_unreadable_stored_draft_reads_empty(tmp_db):

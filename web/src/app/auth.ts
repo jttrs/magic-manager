@@ -4,6 +4,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { authLogout, authMe } from '../core/api';
 import { client } from '../core/api/client.gen';
 import { apiErrorFrom } from '../core/apiError';
+import { forgetChecklistDrafts } from './checklistCache';
 import { forgetSearches } from './lastSearch';
 import { unwrap } from './queries';
 
@@ -50,5 +51,6 @@ export async function signOut(): Promise<void> {
   if (!r.response?.ok) throw apiErrorFrom(r.error, r.response);
   csrfToken = null;
   forgetSearches(); // sessionStorage outlives the reload: the next account on this tab starts clean
+  forgetChecklistDrafts(); // so does the draft cache (the draft itself stays on the server)
   window.location.assign('/');
 }

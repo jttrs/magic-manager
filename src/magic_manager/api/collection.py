@@ -312,14 +312,15 @@ def save_checklist(req: ChecklistIn) -> ChecklistOut:
 # ---------- the Edit counts draft, kept per user ----------
 
 class DraftCell(BaseModel):
-    """One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``)."""
+    """One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``).
+    Shape only: the bounds are ``checklist_draft.normalize`` (the one cell rule)."""
     model_config = ConfigDict(extra="forbid")
     id: str
     finish: Literal["nonfoil", "foil"]
-    qty: int = Field(ge=0, le=9999)
-    was: int = Field(ge=0, le=9999)
-    min: int = Field(0, ge=0, le=9999)
-    unit: float | None = Field(None, ge=0)
+    qty: int
+    was: int
+    min: int = 0
+    unit: float | None = None
     name: str
     family: str
     moved: bool | None = None

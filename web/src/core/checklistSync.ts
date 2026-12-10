@@ -17,6 +17,11 @@ export type DraftCache = { v: 2; rev: number; server: Draft; pending: Pending };
 
 export const emptyCache = (): DraftCache => ({ v: 2, rev: 0, server: {}, pending: {} });
 
+/** Where this browser keeps the cache: one key per signed-in account (hosted), so an
+ *  account never reads — or uploads — another's draft; the bare key locally. */
+export const CHECKLIST_CACHE_KEY = 'mm.collection.checklist';
+export const checklistCacheKey = (user: string | null): string => (user ? `${CHECKLIST_CACHE_KEY}:${user}` : CHECKLIST_CACHE_KEY);
+
 function sameEntry(a: DraftEntry | null | undefined, b: DraftEntry | null | undefined): boolean {
   if (!a || !b) return !a && !b;
   return (
@@ -66,20 +71,25 @@ export function toPatch(c: DraftCache): ChecklistDraftPatchIn {
 /** The server's cells as sheet entries (the same guard as the local cache). */
 const fromServer = (cells: ChecklistDraftOut['cells']): Draft => readDraft(JSON.stringify(cells));
 
-/** After a PATCH that sent `sent` came back with `out`: take the server's draft and
- *  keep only the edits made here while it was in flight (a cell edited again). */
+/** After a PATCH that sent `sent` came back with `out`: the sent edits are on the
+ *  server, so they are never sent again — only edits made here while it was in
+ *  flight (a cell edited again) stay. Take the server's draft unless a newer read
+ *  already arrived (`out.rev` below the cached rev). */
 export function afterPatch(c: DraftCache, sent: Pending, out: ChecklistDraftOut): DraftCache {
   const pending: Record<string, DraftEntry | null> = {};
   for (const [k, e] of Object.entries(c.pending)) {
     if (!(k in sent) || !sameEntry(sent[k], e)) pending[k] = e;
   }
+  if (out.rev < c.rev) return { ...c, pending };
   return { v: 2, rev: out.rev, server: fromServer(out.cells), pending };
 }
 
-/** A fresh server read: take it, keep every unsent edit on top. An older rev than
- *  the one cached is a stale read and changes nothing. */
-export function afterFetch(c: DraftCache, out: ChecklistDraftOut): DraftCache {
-  if (out.rev < c.rev) return c;
+/** A server read: take it, keep every unsent edit on top. An older rev than the one
+ *  cached is a stale read and changes nothing — unless `trust` (the first read made
+ *  since this page opened, or the read before a save): the server's rev can go back
+ *  (a restored backup), and the cache must follow it rather than ignore it forever. */
+export function afterFetch(c: DraftCache, out: ChecklistDraftOut, trust = false): DraftCache {
+  if (!trust && out.rev < c.rev) return c;
   return { ...c, rev: out.rev, server: fromServer(out.cells) };
 }
 

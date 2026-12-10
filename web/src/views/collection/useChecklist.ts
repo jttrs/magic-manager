@@ -1,13 +1,26 @@
-import { apiErrorFrom } from '../../core/apiError';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, apiErrorFrom } from '../../core/apiError';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addOps, afterFetch, afterPatch, diffOps, hasPending, readCache, toPatch, view, writeCache, type DraftCache, type Pending } from '../../core/checklistSync';
+import { addOps, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, readCache, toPatch, view, writeCache, type DraftCache, type Pending } from '../../core/checklistSync';
 
-const KEY = 'mm.collection.checklist';
+const draftQuery = () =>
+  queryOptions({
+    queryKey: ['checklistDraft'],
+    queryFn: async ({ signal }) => unwrap(await collectionChecklistDraft({ signal })),
+  });
+
+/** Why a sync was refused, when the server said (a 4xx other than a timeout or the
+ *  rate limit): retrying the same edits won't help. '' = couldn't reach the server. */
+function syncReason(e: unknown): string {
+  if (!(e instanceof ApiError) || e.status === null) return '';
+  const s = e.status;
+  return s >= 400 && s < 500 && s !== 408 && s !== 429 ? e.message : '';
+}
 
 /** The 409 body for counts that moved since the draft started (sets.StaleCounts). */
 type StaleDetail = { message: string; stale: StaleRow[] };
@@ -22,12 +35,17 @@ const SYNC_DELAY_MS = 800;
  *  before leaving Collection with unsaved counts. */
 export function useChecklist() {
   const qc = useQueryClient();
-  const [cache, setCache] = useState<DraftCache>(() => readCache(localStorage.getItem(KEY)));
+  // Hosted: the gate renders the app only once someone is signed in, so `me` is cached.
+  // Local: no `me`, one user, the bare key.
+  const user = qc.getQueryData(meQuery().queryKey)?.user?.id ?? null;
+  const key = checklistCacheKey(user);
+  const [cache, setCache] = useState<DraftCache>(() => readCache(localStorage.getItem(key)));
   const draft = useMemo(() => view(cache), [cache]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<ChecklistOut | null>(null);
-  const [syncError, setSyncError] = useState(false);
+  /** null = in sync; '' = couldn't reach the server; else the server's reason. */
+  const [syncError, setSyncError] = useState<string | null>(null);
   const summary = useMemo(() => summarize(draft), [draft]);
   const dirty = summary.cells > 0;
 
@@ -39,20 +57,30 @@ export function useChecklist() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const s = writeCache(cache);
-    if (s) localStorage.setItem(KEY, s);
-    else localStorage.removeItem(KEY);
-  }, [cache]);
+    try {
+      const s = writeCache(cache);
+      if (s) localStorage.setItem(key, s);
+      else localStorage.removeItem(key);
+    } catch {
+      // storage full or blocked: the server still has every synced edit
+    }
+  }, [cache, key]);
+  // A draft cached before drafts were kept per account can't be told apart: never upload it when hosted.
+  useEffect(() => {
+    if (user) localStorage.removeItem(CHECKLIST_CACHE_KEY);
+  }, [user]);
 
-  const serverDraft = useQuery({
-    queryKey: ['checklistDraft'],
-    queryFn: async ({ signal }) => unwrap(await collectionChecklistDraft({ signal })),
-    refetchOnWindowFocus: true,
-  });
+  const serverDraft = useQuery({ ...draftQuery(), refetchOnWindowFocus: true });
+  // The first read made since this page opened is the server's truth even at a lower rev (a restored backup).
+  const trusted = useRef(false);
+  const fresh = serverDraft.isFetchedAfterMount;
   useEffect(() => {
     const data = serverDraft.data;
-    if (data) setCache((c) => afterFetch(c, data));
-  }, [serverDraft.data]);
+    if (!data) return;
+    const trust = fresh && !trusted.current;
+    if (trust) trusted.current = true;
+    setCache((c) => afterFetch(c, data, trust));
+  }, [serverDraft.data, fresh]);
 
   /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next). */
   const send = useCallback(async () => {
@@ -61,11 +89,11 @@ export function useChecklist() {
     inFlight.current = true;
     try {
       const out = unwrap(await collectionChecklistDraftPatch({ body: toPatch(cacheRef.current) }));
-      setCache((c) => (out.rev < c.rev ? c : afterPatch(c, sent, out)));
-      setSyncError(false);
+      setCache((c) => afterPatch(c, sent, out));
+      setSyncError(null);
       if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
-    } catch {
-      setSyncError(true); // pending stays; retried on the next edit, focus or reconnect
+    } catch (e) {
+      setSyncError(syncReason(e)); // pending stays; retried on the next edit, focus or reconnect
     } finally {
       inFlight.current = false;
     }
@@ -148,6 +176,19 @@ export function useChecklist() {
     setSaving(true);
     setError(null);
     try {
+      // Re-read the server's draft first: a cell another device or tab already saved
+      // (or changed) must not be saved again from this sheet — above all an "add N".
+      try {
+        const latest = await qc.fetchQuery({ ...draftQuery(), staleTime: 0 });
+        const next = afterFetch(cacheRef.current, latest, true);
+        if (Object.keys(diffOps(sent, view(next))).length) {
+          setCache(next);
+          setError('your draft changed on another device or tab. Check the counts, then save again.');
+          return false;
+        }
+      } catch {
+        // can't read the draft: the save below reports what's wrong
+      }
       const r = await collectionChecklist({ body: { family: familyLabel(summary.families), changes: toChanges(sent) } });
       if (r.error !== undefined || !r.data) {
         const detail = (r.error as { detail?: unknown } | undefined)?.detail;

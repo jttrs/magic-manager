@@ -56,6 +56,13 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
+- **Edit counts draft sync — leftovers from its review:** (1) two tabs share one
+  localStorage cache and don't merge on the `storage` event, so while offline one tab's
+  unsent edits can overwrite the other's; (2) the draft PATCH has no timeout, so a hung
+  request blocks syncing until reload; (3) edits made in the last 800 ms before closing the
+  tab are sent only the next time Collection opens on that browser; (4) the e2e draft mock
+  (`web/e2e/support.ts`) doesn't run the cell rule or drop saved cells like the server.
+
 - **Price history — web chart:** `price_trends.trend` already returns a weekly series and
   checkpoints. Surface it as a chart in the card inspector (one printing) and on Collection
   (the shown families, owned copies), via an `api/` adapter over the same engine.

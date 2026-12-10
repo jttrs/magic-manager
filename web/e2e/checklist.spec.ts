@@ -310,3 +310,32 @@ test('checklist: Discard drops the server draft too, even when the first try fai
   await page.reload();
   await expect(page.getByLabel(ALANIA)).toHaveValue('');
 });
+
+test('checklist: a sync the server refuses says why', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  await page.route(DRAFT_API, (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 422, json: { detail: 'the draft holds at most 10,000 cells; save or discard some counts' } }) : r.fallback(),
+  );
+  await page.getByLabel(ALANIA).click();
+  await page.keyboard.type('3');
+  await expect(page.getByText('Your draft couldn’t be saved to your account: the draft holds at most 10,000 cells; save or discard some counts. It’s kept in this browser.')).toBeVisible();
+});
+
+test('checklist: Save re-reads the draft, so a count another device already saved is not saved twice', async ({ page }) => {
+  await mockApi(page, {}, {
+    draft: { [ALANIA_KEY]: { id: ALANIA_ID, finish: 'nonfoil', qty: 7, was: 1, min: 0, unit: null, name: 'Alania, Divergent Storm', family: 'Bloomburrow', adds: true } },
+  });
+  const bodies: Body[] = [];
+  await mockSave(page, bodies, () => ({ json: saved(1, 6) }));
+  await page.goto(COUNT_URL);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('6');
+  // Another device saves it: the server drops the cell.
+  await page.route(DRAFT_API, (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ json: { rev: 5, updated_at: null, cells: {}, conflict: false } }) : r.fallback(),
+  );
+  await page.getByRole('button', { name: /^Review 6 copies to add/ }).click();
+  await review(page).getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText(/your draft changed on another device or tab/)).toBeVisible();
+  expect(bodies).toHaveLength(0);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('');
+});

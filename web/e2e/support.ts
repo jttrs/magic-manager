@@ -49,7 +49,7 @@ export async function mockApi(
         const conflict = body.base_rev !== draft.rev;
         Object.assign(draft.cells, body.set);
         for (const k of body.drop) delete draft.cells[k];
-        draft.rev += 1;
+        if (Object.keys(body.set).length || body.drop.length) draft.rev += 1; // like the server: an empty patch writes nothing
         return route.fulfill({ json: draftOut(conflict) });
       }
       if (method === 'DELETE') {

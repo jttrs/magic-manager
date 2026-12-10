@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import totals from '../../../tests/fixtures/checklist/totals.json' with { type: 'json' };
+import draftCells from '../../../tests/fixtures/checklist/draft_cells.json' with { type: 'json' };
 import type { ChecklistPreviewOut, CollectionCardOut } from './api';
 import { addPending, cellText, movedLines, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, typeCell, draftedIds, onlyDrafted, pendingBarLine, pendingOf, setPending, confirmMoved, dropSaved, rebaseStale, summaryLine, cellValue, countFinishes, familyLabel, nextCell, parseCount, readDraft, setCell, summarize, toChanges, type Draft } from './checklist';
 
@@ -321,5 +322,15 @@ describe('stale and moved wording', () => {
     const d = rebaseStale(setCell({}, card({ name: 'Azure Beastbinder' }), 'nonfoil', 4, 'T'), [{ scryfall_id: 'a', finish: 'nonfoil', expected: 3, current: 2 }]);
     expect(movedLines(d)).toEqual(['Azure Beastbinder nonfoil: now 2 in your collection, your count 4.']);
     expect(movedLines({})).toEqual([]);
+  });
+});
+
+describe('readDraft cell rule', () => {
+  // The same file pins checklist_draft.normalize (tests/test_checklist_draft.py).
+  it('keeps every valid cell of the shared fixture', () => {
+    expect(Object.keys(readDraft(JSON.stringify(draftCells.valid))).sort()).toEqual(Object.keys(draftCells.valid).sort());
+  });
+  it.each(draftCells.invalid.map((c) => [c.why, c] as const))('drops a cell with %s', (_why, c) => {
+    expect(readDraft(JSON.stringify({ [c.key]: c.cell }))).toEqual({});
   });
 });
