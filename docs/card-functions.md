@@ -128,7 +128,7 @@ placement → counter payoffs, doublers and proliferate, removal that kills
 (§6) follows these edges.
 
 Tagger cross-check for tokens and counters: Tagger's tags span several of our
-leaves (`gains-pp-counters` = "this creature gets counters", including "each
+leaves (`gains-p1-p1-counters` = "this creature gets counters", including "each
 creature you control"), so their slugs sit on the group (`tokens.create`,
 `counters.place`) or on every function they span. `synergy-token` is not
 used: it mixes populate, Clue/Food payoffs and nontoken wipes.
@@ -181,6 +181,15 @@ cross-check uses the leaf slugs (`removal-destroy`, `removal-exile`,
    wording the probe never sees, compare the corpus against Tagger tags *not*
    listed anywhere that mostly overlap one function, and read the cards they
    hold that the family doesn't catch.
+   Then read **Tagged only on wording a family ignore describes** (the
+   report's *On ignored wording* column): tags whose every match overlaps an
+   ignore's match in the same sentence. `tag()` never reads ignores, so this is
+   where a rule reaching a shape its family calls "not this function" shows up
+   (a token doubler as a Treasure maker, a die roll as a death trigger). Each
+   is a leak — guard the rule or add an `exclude` with a `must_not` golden — or
+   an intended overlap (a fight spell's "target creature you control"). Most
+   are intended, so the list doesn't fail coverage; review it whenever a rule
+   or an ignore changes.
 5. **Parity.** `… --scryfall` runs each function's query (rate-limited,
    cached): *missing from query* must be zero. Query-only cards are expected —
    Scryfall's `o:` text still contains reminder text and can't tell a
