@@ -206,6 +206,8 @@ def _at_v36(path):
         con.execute("DROP INDEX IF EXISTS cards_tcgplayer_etched_idx")
         con.execute("ALTER TABLE cards DROP COLUMN tcgplayer_id")
         con.execute("ALTER TABLE cards DROP COLUMN tcgplayer_etched_id")
+        con.execute("ALTER TABLE cards DROP COLUMN layout")
+        con.execute("ALTER TABLE cards DROP COLUMN back_image_uri")
     con.execute("UPDATE schema_version SET version = 36")
     con.commit()
     con.close()
@@ -245,7 +247,7 @@ def test_v37_migration_single_and_split(tmp_path, monkeypatch):
         con.close()
         _at_v36(dst)
     assert db.MIGRATION_TARGETS[37] == "user"
-    assert db.migrate_split_file(catalog, "catalog") == [38]         # no user entry (V37) for the catalog
+    assert db.migrate_split_file(catalog, "catalog") == [38, 39]       # no user entry (V37) for the catalog
     assert db.migrate_split_file(user, "user") == [37]
     with sqlite3.connect(user) as u:
         assert u.execute("SELECT COUNT(*) FROM card_earmarks").fetchone()[0] == 0

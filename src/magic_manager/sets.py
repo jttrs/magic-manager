@@ -1796,6 +1796,39 @@ def backfill_tcgplayer_ids(*, refresh: bool = False, progress=None) -> int:
     return n
 
 
+_LAYOUTS_KEY = "layouts.backfilled"
+
+
+def layouts_backfilled(*, conn=None) -> bool:
+    """True once :func:`backfill_layouts` has completed (the skip guard: sync
+    projects layout for new cards, so old rows are filled exactly once)."""
+    with db.transaction(conn) as c:
+        return db.catalog_setting(c, _LAYOUTS_KEY) is not None
+
+
+def backfill_layouts(*, refresh: bool = False, progress=None) -> int:
+    """Fill NULL ``cards.layout`` / ``back_image_uri`` from Scryfall's
+    ``default_cards`` bulk file (streamed). Returns rows changed and records the
+    run in ``catalog_settings``."""
+    say = progress or (lambda _m: None)
+    say("Resolving Scryfall default_cards bulk file…")
+    path = scryfall.bulk_file("default_cards", refresh=refresh)
+
+    def row(card: dict) -> tuple | None:
+        if not (card.get("id") and card.get("layout")):
+            return None
+        return (card["layout"], db.card_back_image(card), card["id"])
+
+    n = scryfall.backfill_from_bulk(
+        "UPDATE cards SET layout = COALESCE(layout, ?), "
+        "back_image_uri = COALESCE(back_image_uri, ?) "
+        "WHERE scryfall_id = ? AND layout IS NULL",
+        row, progress=progress, path=path)
+    with db.transaction() as c:
+        db.set_catalog_setting(c, _LAYOUTS_KEY, path.name)
+    return n
+
+
 def _rollup_deck_prices(
     deck_data: dict,
 ) -> tuple[int, float | None, str | None, float | None, set[str]]:
