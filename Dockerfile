@@ -12,6 +12,9 @@ COPY web/package.json web/package-lock.json ./
 # No package install hooks run (supply chain, §25.4 step 10); the build needs none.
 RUN npm ci --ignore-scripts
 COPY web/ ./
+# `tsc -b` type-checks the unit tests too; the checklist totals fixture is shared with
+# pytest (tests/test_checklist_counts.py) and imported from outside web/.
+COPY tests/fixtures/checklist/ /app/tests/fixtures/checklist/
 RUN npm run build
 
 # ghcr.io/astral-sh/uv:python3.12-bookworm-slim
