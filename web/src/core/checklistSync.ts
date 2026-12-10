@@ -106,16 +106,33 @@ export function readCache(raw: string | null): DraftCache {
   if (!obj || typeof obj !== 'object') return emptyCache();
   const o = obj as Partial<DraftCache> & Record<string, unknown>;
   if (o.v !== 2) return { ...emptyCache(), pending: readDraft(raw) };
-  const pendingRaw = (o.pending && typeof o.pending === 'object' ? o.pending : {}) as Record<string, unknown>;
-  const kept = readDraft(JSON.stringify(Object.fromEntries(Object.entries(pendingRaw).filter(([, e]) => e !== null))));
-  const dropped = Object.entries(pendingRaw).filter(([, e]) => e === null).map(([k]) => [k, null] as const);
   return {
     v: 2,
     rev: Number.isInteger(o.rev) && (o.rev as number) >= 0 ? (o.rev as number) : 0,
     server: readDraft(JSON.stringify(o.server ?? {})),
-    pending: { ...kept, ...Object.fromEntries(dropped) },
+    pending: readOps(o.pending),
   };
 }
 
 export const writeCache = (c: DraftCache): string | null =>
   Object.keys(c.server).length || hasPending(c) ? JSON.stringify(c) : null;
+
+/** Edits another tab of this browser made (sent over the tab channel): taken as if made
+ *  here, so every tab shows them and caches them — a tab closed while offline leaves
+ *  its edits with the others. A cell this tab already shows that way adds nothing, so
+ *  an echo never re-sends. */
+export function receiveOps(c: DraftCache, ops: Pending): DraftCache {
+  const shown = view(c);
+  const fresh: Record<string, DraftEntry | null> = {};
+  for (const [k, e] of Object.entries(ops)) if (!sameEntry(shown[k], e)) fresh[k] = e;
+  return Object.keys(fresh).length ? { ...c, pending: addOps(c.pending, fresh) } : c;
+}
+
+/** Edits from the tab channel, checked like the cache (another tab may run older code). */
+export function readOps(raw: unknown): Pending {
+  if (!raw || typeof raw !== 'object') return {};
+  const entries = Object.entries(raw as Record<string, unknown>);
+  const kept = readDraft(JSON.stringify(Object.fromEntries(entries.filter(([, e]) => e !== null))));
+  const dropped = entries.filter(([, e]) => e === null).map(([k]) => [k, null] as const);
+  return { ...kept, ...Object.fromEntries(dropped) };
+}

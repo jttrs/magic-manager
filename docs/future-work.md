@@ -56,13 +56,6 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
-- **Edit counts draft sync — leftovers from its review:** (1) two tabs share one
-  localStorage cache and don't merge on the `storage` event, so while offline one tab's
-  unsent edits can overwrite the other's; (2) the draft PATCH has no timeout, so a hung
-  request blocks syncing until reload; (3) edits made in the last 800 ms before closing the
-  tab are sent only the next time Collection opens on that browser; (4) the e2e draft mock
-  (`web/e2e/support.ts`) doesn't run the cell rule or drop saved cells like the server.
-
 - **Card inspector — e2e + leftovers (review of the Mark all / Turn over / prev-next PR):** a
   Playwright spec for Collection *Mark all shown* (badge count), inspector ←/→ + arrows (no wrap,
   keys ignored in inputs and on widgets that handle them) and Turn over on a recorded two-faced

@@ -6,7 +6,7 @@ import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addOps, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, readCache, toPatch, view, writeCache, type DraftCache, type Pending } from '../../core/checklistSync';
+import { addOps, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, readCache, readOps, receiveOps, toPatch, view, writeCache, type DraftCache, type Pending } from '../../core/checklistSync';
 
 const draftQuery = () =>
   queryOptions({
@@ -29,6 +29,10 @@ const isStale = (d: unknown): d is StaleDetail =>
 
 /** Wait after the last edit before sending it to the server. */
 const SYNC_DELAY_MS = 800;
+/** Give up on a draft PATCH after this long: the edits stay and are sent again (a hung
+ *  request would otherwise hold back every later edit until a reload). Re-sending is
+ *  safe — a cell is set, not added to. */
+const SYNC_TIMEOUT_MS = 15_000;
 
 /** The checklist draft: kept on the server per user (this browser caches it and the
  *  edits not yet sent) until Save or Discard, one save = one ledger event. Warns
@@ -82,13 +86,14 @@ export function useChecklist() {
     setCache((c) => afterFetch(c, data, trust));
   }, [serverDraft.data, fresh]);
 
-  /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next). */
-  const send = useCallback(async () => {
+  /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next).
+   *  `keepalive` lets the request outlive the page (sent as the tab closes). */
+  const send = useCallback(async (keepalive = false) => {
     if (inFlight.current || !hasPending(cacheRef.current)) return;
     const sent: Pending = cacheRef.current.pending;
     inFlight.current = true;
     try {
-      const out = unwrap(await collectionChecklistDraftPatch({ body: toPatch(cacheRef.current) }));
+      const out = unwrap(await collectionChecklistDraftPatch({ body: toPatch(cacheRef.current), signal: AbortSignal.timeout(SYNC_TIMEOUT_MS), keepalive }));
       setCache((c) => afterPatch(c, sent, out));
       setSyncError(null);
       if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
@@ -111,20 +116,56 @@ export function useChecklist() {
 
   useEffect(() => {
     const retry = () => void send();
+    // Leaving the page (closing the tab, switching away on a phone): send what the
+    // debounce still holds now, so it reaches the account instead of waiting for the
+    // next visit from this browser. A request already in flight carries on; edits
+    // made during it stay cached here.
+    const flush = () => {
+      if (timer.current) clearTimeout(timer.current);
+      void send(true);
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
     window.addEventListener('online', retry);
     window.addEventListener('focus', retry);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       window.removeEventListener('online', retry);
       window.removeEventListener('focus', retry);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hidden);
     };
   }, [send]);
 
-  /** A change to the sheet, recorded as per-cell edits to send. */
+  // Other tabs of this browser share the cache: each edit is told to them (and theirs
+  // to this one), so no tab's cached copy overwrites another's unsent edits.
+  const channel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(key);
+    ch.onmessage = (ev: MessageEvent) => {
+      const ops = readOps(ev.data);
+      if (Object.keys(ops).length) setCache((c) => receiveOps(c, ops));
+    };
+    channel.current = ch;
+    return () => {
+      ch.close();
+      channel.current = null;
+    };
+  }, [key]);
+
+  /** A change to the sheet, recorded as per-cell edits to send (and told to the other tabs). */
   const edit = useCallback((f: (d: Draft) => Draft) => {
-    setCache((c) => {
-      const prev = view(c);
-      return { ...c, pending: addOps(c.pending, diffOps(prev, f(prev))) };
-    });
+    const cur = cacheRef.current;
+    const prev = view(cur);
+    const ops = diffOps(prev, f(prev));
+    if (!Object.keys(ops).length) return;
+    // Ahead of the render, so a second edit before it builds on this one.
+    cacheRef.current = { ...cur, pending: addOps(cur.pending, ops) };
+    setCache((c) => ({ ...c, pending: addOps(c.pending, ops) }));
+    channel.current?.postMessage(ops);
   }, []);
 
   const set = useCallback((card: CollectionCardOut, finish: Finish, qty: number | null, family: string) => {

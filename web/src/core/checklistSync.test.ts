@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, checklistCacheKey, diffOps, emptyCache, hasPending, readCache, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, checklistCacheKey, diffOps, emptyCache, hasPending, readCache, readOps, receiveOps, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
@@ -80,5 +80,23 @@ describe('checklist draft sync', () => {
     expect(readCache(writeCache(c))).toEqual(c);
     expect(writeCache(emptyCache())).toBeNull();
     expect(hasPending(c)).toBe(true);
+  });
+  it('takes another tab\'s edits as its own, and an echo adds nothing', () => {
+    const c: DraftCache = { v: 2, rev: 3, server: { [k('a')]: e('a', 1) }, pending: { [k('b')]: e('b', 2) } };
+    const got = receiveOps(c, { [k('a')]: e('a', 4), [k('c')]: null, [k('b')]: e('b', 2) });
+    // a changed → an edit to send; c isn't shown here, so its drop is nothing; b already shown that way.
+    expect(got.pending).toEqual({ [k('b')]: e('b', 2), [k('a')]: e('a', 4) });
+    expect(view(got)).toEqual({ [k('a')]: e('a', 4), [k('b')]: e('b', 2) });
+    // The same edits coming back (this tab's own echo) change nothing — the same object.
+    expect(receiveOps(got, { [k('a')]: e('a', 4) })).toBe(got);
+    // A drop of a cell this tab shows is taken.
+    expect(view(receiveOps(got, { [k('a')]: null }))).toEqual({ [k('b')]: e('b', 2) });
+  });
+
+  it('reads tab-channel edits with the cell rule, keeping drops', () => {
+    expect(readOps({ [k('a')]: e('a', 2), [k('b')]: null, [k('x')]: { id: 'y', finish: 'nonfoil', qty: 1, was: 0 }, [k('q')]: e('q', -1) }))
+      .toEqual({ [k('a')]: e('a', 2), [k('b')]: null });
+    expect(readOps(null)).toEqual({});
+    expect(readOps('nope')).toEqual({});
   });
 });
