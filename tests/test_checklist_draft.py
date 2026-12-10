@@ -222,3 +222,15 @@ def test_saved_and_discarded_cells_refuse_a_late_resend(tmp_db):
     week = cd.DROPPED_KEEP_MS
     cd.patch(0, {key("c"): cell("c")}, at={key("c"): 100 + week + 10})
     assert key("b") not in cd.get()["dropped"]
+
+
+def test_draft_responses_carry_the_server_clock(tmp_db):
+    import time
+
+    from magic_manager.web.app import create_app
+    with TestClient(create_app(serve_frontend=False)) as client:
+        before = time.time_ns() // 1_000_000
+        t = client.get("/api/collection/checklist/draft").json()["server_time"]
+        assert before <= t <= time.time_ns() // 1_000_000
+        r = client.patch("/api/collection/checklist/draft", json={"base_rev": 0, "set": {key(): cell()}})
+        assert r.json()["server_time"] >= t

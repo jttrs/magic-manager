@@ -398,3 +398,58 @@ test('checklist: leaving the page sends the edits the debounce still holds', asy
   await expect.poll(() => patches.length).toBe(1);
   expect(patches[0]).toMatchObject({ set: { [ALANIA_KEY]: { qty: expect.any(Number) } } });
 });
+
+test('checklist: a draft sync that hangs gives up after 15 s and is sent again', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).click();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  let patches = 0;
+  await page.route(DRAFT_API, (r) => {
+    if (r.request().method() !== 'PATCH') return r.fallback();
+    patches += 1;
+    return patches === 1 ? new Promise<void>(() => {}) : r.fallback(); // the first one never answers
+  });
+  await page.keyboard.type('3');
+  await page.clock.runFor(800);
+  await expect.poll(() => patches).toBe(1);
+  await page.clock.runFor(14_000);
+  expect(patches).toBe(1); // still waiting on the hung request
+  await page.clock.runFor(1_000 + 10_000); // gave up at 15 s; tried again 10 s later
+  await expect.poll(() => patches).toBe(2);
+  await expect(page.getByText(/isn’t saved to your account yet/)).toHaveCount(0); // the retry landed
+});
+
+test('checklist: edits are timed on the server\'s clock, not a wrong one here', async ({ page }) => {
+  const DAY = 86_400_000;
+  await page.clock.install({ time: Date.now() - DAY }); // this device's clock is a day behind
+  const at: number[] = [];
+  await page.route(DRAFT_API, (r) => {
+    if (r.request().method() === 'PATCH') at.push(...Object.values((r.request().postDataJSON() as { at: Record<string, number> }).at));
+    return r.fallback();
+  });
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).fill('3');
+  await page.clock.runFor(1_000);
+  await expect.poll(() => at.length).toBe(1);
+  expect(Math.abs(at[0] - Date.now())).toBeLessThan(60_000); // the server's time, not a day ago
+});
+
+test('checklist: with two tabs open, one sends each edit and the other drops it', async ({ page }) => {
+  const other = await page.context().newPage();
+  await mockApi(other);
+  let patches = 0;
+  for (const p of [page, other]) {
+    await p.route(DRAFT_API, (r) => {
+      if (r.request().method() === 'PATCH') patches += 1;
+      return r.fallback();
+    });
+    await p.goto(COUNT_URL);
+    await expect(p.getByLabel(ALANIA)).toBeVisible();
+  }
+  await page.getByLabel(ALANIA).fill('3');
+  await expect(other.getByLabel(ALANIA)).toHaveValue('3');
+  await expect.poll(() => patches).toBe(1);
+  await page.waitForTimeout(2_000); // both debounces have long fired
+  expect(patches).toBe(1);
+});

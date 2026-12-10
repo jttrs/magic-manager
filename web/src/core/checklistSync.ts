@@ -168,6 +168,26 @@ function readTimes(raw: unknown): Record<string, number> {
 /** What one tab tells the others: its edits and when it made them. */
 export type TabMessage = { ops: Pending; at: EditTimes };
 
+/** How far this browser's clock is behind the server's (ms; add it to `Date.now()`),
+ *  from a response's `server_time` and when the response arrived here. Edits are timed
+ *  on the server's clock so a device whose clock is wrong still orders its edits right
+ *  against other devices' (off by at most the network delay). */
+export const clockOffset = (serverTime: number, receivedAt: number): number =>
+  Number.isFinite(serverTime) && Number.isFinite(receivedAt) ? Math.round(serverTime - receivedAt) : 0;
+
+/** What the tab that sent a PATCH tells the others once it lands: the edits it sent and
+ *  the server's answer, so they drop the same edits instead of sending them again. */
+export type TabAck = { ack: { sent: Pending; out: ChecklistDraftOut } };
+
+/** A tab-channel ack, checked; null when the message isn't one. */
+export function readAck(raw: unknown): { sent: Pending; out: ChecklistDraftOut } | null {
+  if (!raw || typeof raw !== 'object' || !('ack' in raw)) return null;
+  const a = (raw as { ack?: { sent?: unknown; out?: unknown } }).ack;
+  const out = a?.out as Partial<ChecklistDraftOut> | undefined;
+  if (!out || typeof out !== 'object' || !Number.isInteger(out.rev) || !out.cells || typeof out.cells !== 'object') return null;
+  return { sent: readOps(a?.sent), out: out as ChecklistDraftOut };
+}
+
 /** What a tab sends when it opens its channel; the others answer with their unsent edits. */
 export const TAB_HELLO = { hello: 1 } as const;
 export const isHello = (raw: unknown): boolean => !!raw && typeof raw === 'object' && (raw as { hello?: unknown }).hello === 1;

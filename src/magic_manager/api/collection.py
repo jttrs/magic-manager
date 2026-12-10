@@ -7,6 +7,7 @@ classification flags the UI layers on (bulk / chase / standard frame).
 """
 from __future__ import annotations
 
+import time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -332,6 +333,7 @@ class ChecklistDraftOut(BaseModel):
     updated_at: str | None
     cells: dict[str, DraftCell]
     conflict: bool = Field(False, description="Another tab or device wrote since your base_rev (your edits still applied).")
+    server_time: int = Field(description="The server's clock when it answered, ms since the epoch: the browser times its edits on it, so a device with a wrong clock still orders its edits right.")
 
 
 class ChecklistDraftPatchIn(BaseModel):
@@ -345,7 +347,7 @@ class ChecklistDraftPatchIn(BaseModel):
 def _draft_out(d: dict) -> ChecklistDraftOut:
     return ChecklistDraftOut(rev=d["rev"], updated_at=d["updated_at"],
                              cells={k: DraftCell(**v) for k, v in d["cells"].items()},
-                             conflict=d.get("conflict", False))
+                             conflict=d.get("conflict", False), server_time=time.time_ns() // 1_000_000)
 
 
 def get_checklist_draft() -> ChecklistDraftOut:

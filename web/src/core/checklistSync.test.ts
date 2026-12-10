@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, diffOps, emptyCache, hasPending, isHello, readCache, readMessage, readOps, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, clockOffset, diffOps, emptyCache, hasPending, isHello, readAck, readCache, readMessage, readOps, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
 });
 const k = (id: string) => `${id}|nonfoil`;
-const out = (rev: number, cells: Draft): ChecklistDraftOut => ({ rev, updated_at: null, cells: { ...cells }, conflict: false });
+const out = (rev: number, cells: Draft): ChecklistDraftOut => ({ rev, updated_at: null, cells: { ...cells }, conflict: false, server_time: 0 });
 
 describe('checklist draft sync', () => {
   it('diffs drafts into per-cell edits and applies them back', () => {
@@ -126,5 +126,17 @@ describe('checklist draft sync', () => {
     expect(isHello(TAB_HELLO)).toBe(true);
     expect(isHello({ ops: {} })).toBe(false);
     expect(readMessage(TAB_HELLO).ops).toEqual({});
+  });
+  it('measures the clock offset and reads acks from other tabs', () => {
+    expect(clockOffset(10_500, 10_000)).toBe(500);
+    expect(clockOffset(Number.NaN, 10_000)).toBe(0);
+    const o = out(4, { [k('a')]: e('a', 2) });
+    expect(readAck({ ack: { sent: { [k('a')]: e('a', 2), bad: 1 }, out: o } })).toEqual({ sent: { [k('a')]: e('a', 2) }, out: o });
+    expect(readAck({ ack: { sent: {}, out: { rev: 'x', cells: {} } } })).toBeNull();
+    expect(readAck({ ops: {} })).toBeNull();
+    // Another tab's ack drops the same edits here, and only those.
+    const c = addEdits(addEdits(emptyCache(), { [k('a')]: e('a', 2) }, 1), { [k('b')]: e('b', 1) }, 2);
+    const acked = afterPatch(c, { [k('a')]: e('a', 2) }, o);
+    expect(acked.pending).toEqual({ [k('b')]: e('b', 1) });
   });
 });

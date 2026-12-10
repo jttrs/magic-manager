@@ -6,7 +6,7 @@ import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, isHello, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabMessage } from '../../core/checklistSync';
+import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, clockOffset, diffOps, hasPending, isHello, readAck, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabAck, type TabMessage } from '../../core/checklistSync';
 
 const draftQuery = () =>
   queryOptions({
@@ -36,6 +36,16 @@ const SYNC_TIMEOUT_MS = 15_000;
 /** Browsers refuse a keepalive request whose body is over 64 KiB: a larger flush on
  *  leaving goes as a plain request (it may not finish; the edits stay cached here). */
 const KEEPALIVE_MAX_BYTES = 60_000;
+/** Try again this long after a PATCH that couldn't reach the server (or found another
+ *  tab sending), even with no new edit, focus or reconnect to trigger it. */
+const RETRY_MS = 10_000;
+
+/** An abort signal that fires after `ms`, on the page's timers (so tests can drive it). */
+function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(new DOMException('The draft sync timed out', 'TimeoutError')), ms);
+  return { signal: ctl.signal, clear: () => clearTimeout(t) };
+}
 
 /** The checklist draft: kept on the server per user (this browser caches it and the
  *  edits not yet sent) until Save or Discard, one save = one ledger event. Warns
@@ -67,6 +77,10 @@ export function useChecklist() {
   }, []);
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Server clock − this browser's clock (ms), from the last draft response. */
+  const offset = useRef(0);
+  const channel = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     try {
@@ -91,28 +105,70 @@ export function useChecklist() {
     if (!data) return;
     const trust = fresh && !trusted.current;
     if (trust) trusted.current = true;
+    offset.current = clockOffset(data.server_time, serverDraft.dataUpdatedAt);
     update((c) => afterFetch(c, data, trust));
-  }, [serverDraft.data, fresh, update]);
+  }, [serverDraft.data, serverDraft.dataUpdatedAt, fresh, update]);
 
-  /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next).
-   *  `keepalive` lets the request outlive the page (sent as the tab closes). */
-  const send = useCallback(async (keepalive = false) => {
-    if (inFlight.current || !hasPending(cacheRef.current)) return;
+  const retryLater = useCallback((again: () => void) => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = setTimeout(again, RETRY_MS);
+  }, []);
+
+  /** One PATCH of the unsent edits; on success the other tabs are told, so they drop
+   *  the same edits instead of sending them too. */
+  const patch = useCallback(async (keepalive: boolean, again: () => void) => {
     const sent: Pending = cacheRef.current.pending;
     const body = toPatch(cacheRef.current);
     const small = !keepalive || new TextEncoder().encode(JSON.stringify(body)).length <= KEEPALIVE_MAX_BYTES;
-    inFlight.current = true;
+    const limit = timeoutSignal(SYNC_TIMEOUT_MS);
     try {
-      const out = unwrap(await collectionChecklistDraftPatch({ body, signal: AbortSignal.timeout(SYNC_TIMEOUT_MS), keepalive: keepalive && small }));
+      const out = unwrap(await collectionChecklistDraftPatch({ body, signal: limit.signal, keepalive: keepalive && small }));
+      offset.current = clockOffset(out.server_time, Date.now());
       update((c) => afterPatch(c, sent, out));
+      channel.current?.postMessage({ ack: { sent, out } } satisfies TabAck);
       setSyncError(null);
       if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
     } catch (e) {
-      setSyncError(syncReason(e)); // pending stays; retried on the next edit, focus or reconnect
+      const reason = syncReason(e);
+      setSyncError(reason); // pending stays; retried on the next edit, focus or reconnect
+      if (!reason) retryLater(again); // couldn't reach the server (or timed out): try again soon too
+    } finally {
+      limit.clear();
+    }
+  }, [qc, update, retryLater]);
+
+  /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next).
+   *  Across tabs too: a Web Lock lets one tab send while the others wait for its
+   *  answer, so the same edits aren't sent once per tab. `keepalive` lets the request
+   *  outlive the page (sent as the tab closes; it doesn't wait for the lock). */
+  const send = useCallback(async (keepalive = false): Promise<void> => {
+    if (inFlight.current || !hasPending(cacheRef.current)) return;
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    const again = () => void send();
+    inFlight.current = true;
+    try {
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+      if (keepalive || !locks) {
+        await patch(keepalive, again);
+        return;
+      }
+      await locks.request(`${key}:send`, { ifAvailable: true }, async (lock) => {
+        // Another tab is sending: its answer drops the edits it carried; anything it
+        // didn't carry is sent here later (the cache change re-arms the debounce, and
+        // the retry covers a tab that closed mid-send).
+        if (!lock) return retryLater(again);
+        // An answer that arrived while waiting may have taken everything.
+        if (hasPending(cacheRef.current)) await patch(false, again);
+      });
+    } catch {
+      retryLater(again); // the lock itself failed: try again later
     } finally {
       inFlight.current = false;
     }
-  }, [qc, update]);
+  }, [key, patch, retryLater]);
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+  }, []);
 
   // Debounce: every edit restarts the timer; a settled PATCH changes the cache, which re-arms it for edits made in flight.
   const pending = cache.pending;
@@ -152,8 +208,8 @@ export function useChecklist() {
   // Other tabs of this browser share the cache: each edit is told to them (and theirs
   // to this one), so no tab's cached copy overwrites another's unsent edits. A tab that
   // opens says hello and the others answer with their unsent edits, so edits made while
-  // it was loading (after it read the cache) still reach it.
-  const channel = useRef<BroadcastChannel | null>(null);
+  // it was loading (after it read the cache) still reach it. A tab whose PATCH landed
+  // tells the others (an ack), and they drop the edits it carried.
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel(key);
@@ -161,6 +217,12 @@ export function useChecklist() {
       if (isHello(ev.data)) {
         const c = cacheRef.current;
         if (hasPending(c)) ch.postMessage({ ops: c.pending, at: { ...c.at } } satisfies TabMessage);
+        return;
+      }
+      const ack = readAck(ev.data);
+      if (ack) {
+        update((c) => afterPatch(c, ack.sent, ack.out));
+        setSyncError(null);
         return;
       }
       const { ops, at } = readMessage(ev.data);
@@ -179,7 +241,7 @@ export function useChecklist() {
     const prev = view(cacheRef.current);
     const ops = diffOps(prev, f(prev));
     if (!Object.keys(ops).length) return;
-    const when = Date.now();
+    const when = Date.now() + offset.current; // on the server's clock
     update((c) => addEdits(c, ops, when));
     const at: Record<string, number> = {};
     for (const k of Object.keys(ops)) at[k] = when;
@@ -239,6 +301,7 @@ export function useChecklist() {
       // (or changed) must not be saved again from this sheet — above all an "add N".
       try {
         const latest = await qc.fetchQuery({ ...draftQuery(), staleTime: 0 });
+        offset.current = clockOffset(latest.server_time, Date.now());
         const next = afterFetch(cacheRef.current, latest, true);
         if (Object.keys(diffOps(sent, view(next))).length) {
           update(() => next);
