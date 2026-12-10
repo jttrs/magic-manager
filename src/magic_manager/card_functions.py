@@ -503,41 +503,61 @@ class Overlap:
     ignore: Rule       # the ignore whose match overlaps it
 
 
+def _placed_units(text: Text) -> dict[str, list[tuple[str, int]]]:
+    """Each scope's units with their start offset in :attr:`Text.full`, so
+    matches from different scopes compare in one coordinate space. Keywords
+    are not in the text: each gets its own space past its end."""
+    spans = text.spans()
+    clauses = []
+    for si, clause in text.clauses:
+        sentence = text.sentences[si]
+        clauses.append((clause, spans[si][0] + max(sentence.find(clause), 0)))
+    past = len(text.full) + 1
+    return {"sentence": [(u, a) for u, (a, _) in zip(text.sentences, spans)],
+            "clause": clauses, "text": [(text.full, 0)],
+            "keyword": [(k, past * (i + 1)) for i, k in enumerate(text.keywords)]}
+
+
 def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[Overlap]:
     """The card's direct tags whose EVERY match (no same-scope exclude
-    rejecting its unit) overlaps a family ignore's match in the same unit —
-    keyword ignores only for keyword rules. One :class:`Overlap` per such tag,
-    naming its first match."""
+    rejecting its unit) overlaps a family ignore's match — each ignore read on
+    units of its own scope, positions compared in the card's text; keyword
+    ignores only for keyword rules. One :class:`Overlap` per such tag, naming
+    its first match."""
     text = text or normalize(card)
-    units = _card_units(text)
+    placed = _placed_units(text)
+    ignored: dict[str, list[tuple[Rule, int, int]]] = {}
     out = []
     for fid, ev in tag(card, catalog, text=text).items():
         if ev.via:
             continue
         fn = catalog.functions[fid]
-        ignores = catalog.families[fn.family].ignore
-        first = None
+        if fn.family not in ignored:
+            ignored[fn.family] = [(r, off + m.start(), off + m.end())
+                                  for r in catalog.families[fn.family].ignore
+                                  for unit, off in placed.get(r.scope, ())
+                                  for m in r.pattern.finditer(unit)]
+        spans = ignored[fn.family]
+        first, leak = None, False
         for rule in fn.match:
-            for unit in units.get(rule.scope, ()):
+            for unit, off in placed.get(rule.scope, ()):
                 if any(x.scope == rule.scope and x.pattern.search(unit) for x in fn.exclude):
                     continue
                 for m in rule.pattern.finditer(unit):
-                    ig = next((r for r in ignores
+                    a, b = off + m.start(), off + m.end()
+                    ig = next((r for r, i, j in spans
                                if (r.scope == "keyword") == (rule.scope == "keyword")
-                               and any(i.start() < m.end() and m.start() < i.end()
-                                       for i in r.pattern.finditer(unit))), None)
+                               and i < b and a < j), None)
                     if ig is None:
+                        leak = True
                         break
                     first = first or (m.group(0), ig)
-                else:
-                    continue
+                if leak:
+                    break
+            if leak:
                 break
-            else:
-                continue
-            break
-        else:
-            if first:
-                out.append(Overlap(fid, first[0], first[1]))
+        if not leak and first:
+            out.append(Overlap(fid, first[0], first[1]))
     return out
 
 

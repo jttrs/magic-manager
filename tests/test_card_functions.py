@@ -383,6 +383,18 @@ def test_overlaps_flags_a_tag_earned_only_on_ignored_wording():
     assert cf.overlaps(_card("Create a Treasure token."), cat2) == []
 
 
+def test_overlaps_reads_each_ignore_on_its_own_scope():
+    # a whole-card ignore spanning two sentences covers a sentence-scope match
+    cat = cf.parse_catalog({**_OVERLAP_CAT, "family": [{
+        "id": "t", "probe": "token", "ignore": [
+            {"scope": "text", "pattern": r"\bcreates?\b[^\n]*\n[^\n]*\bsacrifice them\b",
+             "reason": "temporary tokens"}]}]})
+    temp = _card("Create two tokens.\nAt end of turn, sacrifice them.")
+    [o] = cf.overlaps(temp, cat)
+    assert o.ignore.reason == "temporary tokens"
+    assert cf.overlaps(_card("Create two tokens.\nDraw a card."), cat) == []
+
+
 def test_coverage_lists_tags_on_ignored_wording_without_failing(cards):
     cat = cf.parse_catalog(_OVERLAP_CAT)
     doubler = _card("If an effect would create one or more tokens, it creates twice that many "
