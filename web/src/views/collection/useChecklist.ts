@@ -6,7 +6,7 @@ import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addOps, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, readCache, readOps, receiveOps, toPatch, view, writeCache, type DraftCache, type Pending } from '../../core/checklistSync';
+import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, readCache, readMessage, receiveOps, toPatch, view, writeCache, type DraftCache, type Pending, type TabMessage } from '../../core/checklistSync';
 
 const draftQuery = () =>
   queryOptions({
@@ -33,6 +33,9 @@ const SYNC_DELAY_MS = 800;
  *  request would otherwise hold back every later edit until a reload). Re-sending is
  *  safe — a cell is set, not added to. */
 const SYNC_TIMEOUT_MS = 15_000;
+/** Browsers refuse a keepalive request whose body is over 64 KiB: a larger flush on
+ *  leaving goes as a plain request (it may not finish; the edits stay cached here). */
+const KEEPALIVE_MAX_BYTES = 60_000;
 
 /** The checklist draft: kept on the server per user (this browser caches it and the
  *  edits not yet sent) until Save or Discard, one save = one ledger event. Warns
@@ -53,10 +56,15 @@ export function useChecklist() {
   const summary = useMemo(() => summarize(draft), [draft]);
   const dirty = summary.cells > 0;
 
+  // Every change goes through `update`, which moves the ref first: anything that reads
+  // the cache between a change and the next render (an edit, a send) sees it.
   const cacheRef = useRef(cache);
-  useEffect(() => {
-    cacheRef.current = cache;
-  }, [cache]);
+  const update = useCallback((f: (c: DraftCache) => DraftCache) => {
+    const next = f(cacheRef.current);
+    if (next === cacheRef.current) return;
+    cacheRef.current = next;
+    setCache(next);
+  }, []);
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,18 +91,20 @@ export function useChecklist() {
     if (!data) return;
     const trust = fresh && !trusted.current;
     if (trust) trusted.current = true;
-    setCache((c) => afterFetch(c, data, trust));
-  }, [serverDraft.data, fresh]);
+    update((c) => afterFetch(c, data, trust));
+  }, [serverDraft.data, fresh, update]);
 
   /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next).
    *  `keepalive` lets the request outlive the page (sent as the tab closes). */
   const send = useCallback(async (keepalive = false) => {
     if (inFlight.current || !hasPending(cacheRef.current)) return;
     const sent: Pending = cacheRef.current.pending;
+    const body = toPatch(cacheRef.current);
+    const small = !keepalive || new TextEncoder().encode(JSON.stringify(body)).length <= KEEPALIVE_MAX_BYTES;
     inFlight.current = true;
     try {
-      const out = unwrap(await collectionChecklistDraftPatch({ body: toPatch(cacheRef.current), signal: AbortSignal.timeout(SYNC_TIMEOUT_MS), keepalive }));
-      setCache((c) => afterPatch(c, sent, out));
+      const out = unwrap(await collectionChecklistDraftPatch({ body, signal: AbortSignal.timeout(SYNC_TIMEOUT_MS), keepalive: keepalive && small }));
+      update((c) => afterPatch(c, sent, out));
       setSyncError(null);
       if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
     } catch (e) {
@@ -102,7 +112,7 @@ export function useChecklist() {
     } finally {
       inFlight.current = false;
     }
-  }, [qc]);
+  }, [qc, update]);
 
   // Debounce: every edit restarts the timer; a settled PATCH changes the cache, which re-arms it for edits made in flight.
   const pending = cache.pending;
@@ -146,27 +156,27 @@ export function useChecklist() {
     if (typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel(key);
     ch.onmessage = (ev: MessageEvent) => {
-      const ops = readOps(ev.data);
-      if (Object.keys(ops).length) setCache((c) => receiveOps(c, ops));
+      const { ops, at } = readMessage(ev.data);
+      if (Object.keys(ops).length) update((c) => receiveOps(c, ops, at));
     };
     channel.current = ch;
     return () => {
       ch.close();
       channel.current = null;
     };
-  }, [key]);
+  }, [key, update]);
 
   /** A change to the sheet, recorded as per-cell edits to send (and told to the other tabs). */
   const edit = useCallback((f: (d: Draft) => Draft) => {
-    const cur = cacheRef.current;
-    const prev = view(cur);
+    const prev = view(cacheRef.current);
     const ops = diffOps(prev, f(prev));
     if (!Object.keys(ops).length) return;
-    // Ahead of the render, so a second edit before it builds on this one.
-    cacheRef.current = { ...cur, pending: addOps(cur.pending, ops) };
-    setCache((c) => ({ ...c, pending: addOps(c.pending, ops) }));
-    channel.current?.postMessage(ops);
-  }, []);
+    const when = Date.now();
+    update((c) => addEdits(c, ops, when));
+    const at: Record<string, number> = {};
+    for (const k of Object.keys(ops)) at[k] = when;
+    channel.current?.postMessage({ ops, at } satisfies TabMessage);
+  }, [update]);
 
   const set = useCallback((card: CollectionCardOut, finish: Finish, qty: number | null, family: string) => {
     setSaved(null);
@@ -223,7 +233,7 @@ export function useChecklist() {
         const latest = await qc.fetchQuery({ ...draftQuery(), staleTime: 0 });
         const next = afterFetch(cacheRef.current, latest, true);
         if (Object.keys(diffOps(sent, view(next))).length) {
-          setCache(next);
+          update(() => next);
           setError('your draft changed on another device or tab. Check the counts, then save again.');
           return false;
         }

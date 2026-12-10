@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, checklistCacheKey, diffOps, emptyCache, hasPending, readCache, readOps, receiveOps, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, diffOps, emptyCache, hasPending, readCache, readMessage, readOps, receiveOps, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
@@ -25,7 +25,7 @@ describe('checklist draft sync', () => {
   it('shows the server draft with unsent edits on top and builds the PATCH', () => {
     const c: DraftCache = { v: 2, rev: 4, server: { [k('a')]: e('a', 1), [k('b')]: e('b', 1) }, pending: { [k('a')]: e('a', 5), [k('b')]: null } };
     expect(view(c)).toEqual({ [k('a')]: e('a', 5) });
-    expect(toPatch(c)).toEqual({ base_rev: 4, set: { [k('a')]: e('a', 5) }, drop: [k('b')] });
+    expect(toPatch(c)).toEqual({ base_rev: 4, set: { [k('a')]: e('a', 5) }, drop: [k('b')], at: {} });
     expect(addOps(c.pending, { [k('b')]: e('b', 9) })).toEqual({ [k('a')]: e('a', 5), [k('b')]: e('b', 9) });
   });
 
@@ -76,7 +76,7 @@ describe('checklist draft sync', () => {
     expect(legacy.rev).toBe(0);
     expect(legacy.server).toEqual({});
     expect(legacy.pending).toEqual({ [k('a')]: e('a', 2) });
-    const c: DraftCache = { v: 2, rev: 3, server: { [k('a')]: e('a', 1) }, pending: { [k('b')]: e('b', 1), [k('a')]: null } };
+    const c: DraftCache = { v: 2, rev: 3, server: { [k('a')]: e('a', 1) }, pending: { [k('b')]: e('b', 1), [k('a')]: null }, at: { [k('b')]: 50 } };
     expect(readCache(writeCache(c))).toEqual(c);
     expect(writeCache(emptyCache())).toBeNull();
     expect(hasPending(c)).toBe(true);
@@ -98,5 +98,30 @@ describe('checklist draft sync', () => {
       .toEqual({ [k('a')]: e('a', 2), [k('b')]: null });
     expect(readOps(null)).toEqual({});
     expect(readOps('nope')).toEqual({});
+  });
+  it('times each edit, sends the times, and forgets them once acknowledged', () => {
+    let c = addEdits(emptyCache(), { [k('a')]: e('a', 2), [k('b')]: null }, 100);
+    c = addEdits(c, { [k('a')]: e('a', 3) }, 200);
+    expect(c.at).toEqual({ [k('a')]: 200, [k('b')]: 100 });
+    expect(toPatch(c).at).toEqual({ [k('a')]: 200, [k('b')]: 100 });
+    const sent = c.pending;
+    c = addEdits(c, { [k('c')]: e('c', 1) }, 300); // made while the PATCH is in flight
+    const acked = afterPatch(c, sent, out(1, { [k('a')]: e('a', 3) }));
+    expect(acked.pending).toEqual({ [k('c')]: e('c', 1) });
+    expect(acked.at).toEqual({ [k('c')]: 300 });
+  });
+
+  it('keeps its own newer unsent edit over an older one from another tab', () => {
+    const c = addEdits(emptyCache(), { [k('a')]: e('a', 5) }, 200);
+    expect(receiveOps(c, { [k('a')]: e('a', 4) }, { [k('a')]: 100 })).toBe(c);
+    const newer = receiveOps(c, { [k('a')]: e('a', 6) }, { [k('a')]: 300 });
+    expect(view(newer)[k('a')].qty).toBe(6);
+    expect(newer.at).toEqual({ [k('a')]: 300 });
+  });
+
+  it('reads tab messages, and bare edits from a tab on older code', () => {
+    expect(readMessage({ ops: { [k('a')]: e('a', 1) }, at: { [k('a')]: 9, [k('b')]: -1 } })).toEqual({ ops: { [k('a')]: e('a', 1) }, at: { [k('a')]: 9 } });
+    expect(readMessage({ [k('a')]: null })).toEqual({ ops: { [k('a')]: null }, at: {} });
+    expect(readMessage(7)).toEqual({ ops: {}, at: {} });
   });
 });

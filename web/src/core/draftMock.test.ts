@@ -22,7 +22,7 @@ describe('e2e draft mock', () => {
     expect((patchDraft(d, { base_rev: 0, set: {}, drop: [] }).json as { conflict: boolean }).conflict).toBe(true);
     expect(d.rev).toBe(1);
     clearDraft(d);
-    expect(d).toEqual({ rev: 2, cells: {} });
+    expect(d).toMatchObject({ rev: 2, cells: {} });
     clearDraft(d);
     expect(d.rev).toBe(2);
   });
@@ -40,5 +40,16 @@ describe('e2e draft mock', () => {
     ]);
     expect(Object.keys(d.cells)).toEqual(['c|nonfoil']);
     expect(d.rev).toBe(2);
+  });
+  it('ignores an edit older than the stored one, like the server', () => {
+    const a = cells.valid['a|nonfoil'];
+    const d = newDraft();
+    patchDraft(d, { base_rev: 0, set: { 'a|nonfoil': { ...a, qty: 6 } }, drop: [], at: { 'a|nonfoil': 200 } });
+    patchDraft(d, { base_rev: 1, set: { 'a|nonfoil': { ...a, qty: 5 } }, drop: [], at: { 'a|nonfoil': 100 } });
+    expect((d.cells['a|nonfoil'] as { qty: number }).qty).toBe(6);
+    expect(d.rev).toBe(1);
+    dropSavedFromDraft(d, [{ scryfall_id: 'a', finish: 'nonfoil', qty: 6 }]);
+    patchDraft(d, { base_rev: 2, set: { 'a|nonfoil': { ...a, qty: 6 } }, drop: [], at: { 'a|nonfoil': 200 } }); // the saved edit, late
+    expect(d.cells).toEqual({});
   });
 });

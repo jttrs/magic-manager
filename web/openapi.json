@@ -7155,6 +7155,14 @@
             "maxItems": 10000,
             "title": "Drop",
             "description": "Cell keys to remove."
+          },
+          "at": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "At",
+            "description": "When each edit (a key in set or drop) was made, ms since the epoch; an edit older than the stored one for its cell is ignored. A key without a time always applies."
           }
         },
         "additionalProperties": false,

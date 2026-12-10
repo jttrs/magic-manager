@@ -4,16 +4,21 @@
 //
 // The model: `server` = the last draft the server returned, `pending` = per-cell
 // edits made here since (a cell → its new entry, or null to drop it). What the
-// sheet shows is `view(server, pending)`. A PATCH sends `pending`; the server
-// applies it per cell (the last edit to a cell wins) and returns the whole draft.
+// sheet shows is `view(server, pending)`. A PATCH sends `pending` with the time each
+// edit was made (`at`); the server applies it per cell — the newest edit of a cell
+// wins, whatever order requests arrive in — and returns the whole draft.
 import type { ChecklistDraftOut, ChecklistDraftPatchIn, DraftCell } from './api';
 import { readDraft, type Draft, type DraftEntry } from './checklist';
 
 /** Cell edits not yet on the server: the new entry, or null to drop the cell. */
 export type Pending = Readonly<Record<string, DraftEntry | null>>;
 
-/** What this browser caches (localStorage). */
-export type DraftCache = { v: 2; rev: number; server: Draft; pending: Pending };
+/** When each pending edit was made (ms since the epoch), by cell. */
+export type EditTimes = Readonly<Record<string, number>>;
+
+/** What this browser caches (localStorage). `at` is absent in caches written before
+ *  edits were timed: an edit without a time always applies on the server. */
+export type DraftCache = { v: 2; rev: number; server: Draft; pending: Pending; at?: EditTimes };
 
 export const emptyCache = (): DraftCache => ({ v: 2, rev: 0, server: {}, pending: {} });
 
@@ -42,6 +47,20 @@ export function diffOps(prev: Draft, next: Draft): Pending {
 /** Later edits on top of earlier ones (a cell keeps only its newest edit). */
 export const addOps = (pending: Pending, ops: Pending): Pending => ({ ...pending, ...ops });
 
+/** This tab's edits, made at `when` (ms), added to the unsent ones. */
+export function addEdits(c: DraftCache, ops: Pending, when: number): DraftCache {
+  const at: Record<string, number> = { ...c.at };
+  for (const k of Object.keys(ops)) at[k] = when;
+  return { ...c, pending: addOps(c.pending, ops), at };
+}
+
+/** Only the times of edits still pending. */
+function timesFor(at: EditTimes | undefined, pending: Pending): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(pending)) if (at && Number.isInteger(at[k])) out[k] = at[k];
+  return out;
+}
+
 /** A draft with the edits applied. */
 export function applyOps(draft: Draft, ops: Pending): Draft {
   const out: Record<string, DraftEntry> = { ...draft };
@@ -65,7 +84,7 @@ export function toPatch(c: DraftCache): ChecklistDraftPatchIn {
     if (e) set[k] = { ...e };
     else drop.push(k);
   }
-  return { base_rev: c.rev, set, drop };
+  return { base_rev: c.rev, set, drop, at: timesFor(c.at, c.pending) };
 }
 
 /** The server's cells as sheet entries (the same guard as the local cache). */
@@ -80,8 +99,9 @@ export function afterPatch(c: DraftCache, sent: Pending, out: ChecklistDraftOut)
   for (const [k, e] of Object.entries(c.pending)) {
     if (!(k in sent) || !sameEntry(sent[k], e)) pending[k] = e;
   }
-  if (out.rev < c.rev) return { ...c, pending };
-  return { v: 2, rev: out.rev, server: fromServer(out.cells), pending };
+  const at = timesFor(c.at, pending);
+  if (out.rev < c.rev) return { ...c, pending, at };
+  return { v: 2, rev: out.rev, server: fromServer(out.cells), pending, at };
 }
 
 /** A server read: take it, keep every unsent edit on top. An older rev than the one
@@ -111,6 +131,7 @@ export function readCache(raw: string | null): DraftCache {
     rev: Number.isInteger(o.rev) && (o.rev as number) >= 0 ? (o.rev as number) : 0,
     server: readDraft(JSON.stringify(o.server ?? {})),
     pending: readOps(o.pending),
+    at: readTimes(o.at),
   };
 }
 
@@ -119,13 +140,41 @@ export const writeCache = (c: DraftCache): string | null =>
 
 /** Edits another tab of this browser made (sent over the tab channel): taken as if made
  *  here, so every tab shows them and caches them — a tab closed while offline leaves
- *  its edits with the others. A cell this tab already shows that way adds nothing, so
- *  an echo never re-sends. */
-export function receiveOps(c: DraftCache, ops: Pending): DraftCache {
+ *  its edits with the others. A cell this tab already shows that way adds nothing, and
+ *  an edit older than this tab's own unsent edit of the cell loses to it (the same
+ *  newest-edit-wins rule as the server). */
+export function receiveOps(c: DraftCache, ops: Pending, at: EditTimes = {}): DraftCache {
   const shown = view(c);
   const fresh: Record<string, DraftEntry | null> = {};
-  for (const [k, e] of Object.entries(ops)) if (!sameEntry(shown[k], e)) fresh[k] = e;
-  return Object.keys(fresh).length ? { ...c, pending: addOps(c.pending, fresh) } : c;
+  const times: Record<string, number> = { ...c.at };
+  for (const [k, e] of Object.entries(ops)) {
+    if (sameEntry(shown[k], e)) continue;
+    if (at[k] !== undefined && k in c.pending && (c.at?.[k] ?? -1) > at[k]) continue;
+    fresh[k] = e;
+    if (at[k] !== undefined) times[k] = at[k];
+    else delete times[k];
+  }
+  return Object.keys(fresh).length ? { ...c, pending: addOps(c.pending, fresh), at: times } : c;
+}
+
+/** Edit times read back (cache or tab channel): whole non-negative ms only. */
+function readTimes(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [k, t] of Object.entries(raw as Record<string, unknown>)) if (Number.isInteger(t) && (t as number) >= 0) out[k] = t as number;
+  return out;
+}
+
+/** What one tab tells the others: its edits and when it made them. */
+export type TabMessage = { ops: Pending; at: EditTimes };
+
+/** A tab-channel message, checked (a tab still running older code sends bare edits). */
+export function readMessage(raw: unknown): TabMessage {
+  if (raw && typeof raw === 'object' && 'ops' in raw) {
+    const m = raw as { ops?: unknown; at?: unknown };
+    return { ops: readOps(m.ops), at: readTimes(m.at) };
+  }
+  return { ops: readOps(raw), at: {} };
 }
 
 /** Edits from the tab channel, checked like the cache (another tab may run older code). */

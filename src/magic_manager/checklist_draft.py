@@ -8,8 +8,13 @@ offline cache.
 
 Writes are per-cell patches (``set`` / ``drop``) applied under the user file's write
 lock: the last edit to a cell wins, and edits to different cells from two tabs or
-devices merge. ``rev`` goes up on every write; a patch made from an older ``rev``
-still applies and reports ``conflict`` so the client refetches.
+devices merge. Each edit may carry the time it was made (``at``, ms since the epoch,
+the browser's clock); the row keeps the newest time per cell (``at``) and per dropped
+cell (``dropped``), and an edit older than the one stored for its cell is ignored — so
+a request that arrives late (a timed-out PATCH the server still received, a slow tab)
+never overwrites a newer value. An edit without a time always applies. ``rev`` goes up
+on every write; a patch made from an older ``rev`` still applies and reports
+``conflict`` so the client refetches.
 
 Not collection data: kept out of undo (``undo.KEEP_SETTINGS``) and out of the
 "profile holds data" test (``userfiles._PROFILE_ONLY_SETTINGS``), like the preferences.
@@ -33,10 +38,20 @@ MAX_CELLS = 10_000
 MAX_BYTES = 2_000_000
 FINISHES = ("nonfoil", "foil")
 MAX_COUNT = 9999   # MAX_CELL_COUNT in web/src/core/checklist.ts
+MAX_AT = 2**53     # an edit time is a JS Date.now()
+#: How long a dropped cell's time is kept to refuse an older late edit of it.
+DROPPED_KEEP_MS = 7 * 24 * 3600 * 1000
 
 
 def _empty() -> dict[str, Any]:
-    return {"rev": 0, "updated_at": None, "cells": {}}
+    return {"rev": 0, "updated_at": None, "cells": {}, "at": {}, "dropped": {}}
+
+
+def _times(v: Any) -> dict[str, int]:
+    if not isinstance(v, dict):
+        return {}
+    return {k: t for k, t in v.items()
+            if isinstance(k, str) and isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= MAX_AT}
 
 
 def _read(conn) -> dict[str, Any]:
@@ -52,13 +67,24 @@ def _read(conn) -> dict[str, Any]:
             except ValueError:
                 continue   # a cell this code no longer accepts is dropped, never fatal
     rev = data.get("rev")
+    at = _times(data.get("at"))
     return {"rev": rev if isinstance(rev, int) and rev >= 0 else 0,
             "updated_at": data.get("updated_at") if isinstance(data.get("updated_at"), str) else None,
-            "cells": out}
+            "cells": out,
+            "at": {k: t for k, t in at.items() if k in out},
+            "dropped": {k: t for k, t in _times(data.get("dropped")).items() if k not in out}}
 
 
-def _write(conn, rev: int, cells: dict[str, dict]) -> dict[str, Any]:
-    draft = {"rev": rev, "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "cells": cells}
+def _write(conn, rev: int, cells: dict[str, dict], at: Mapping[str, int] | None = None,
+           dropped: Mapping[str, int] | None = None) -> dict[str, Any]:
+    at = {k: t for k, t in (at or {}).items() if k in cells}
+    dropped = {k: t for k, t in (dropped or {}).items() if k not in cells}
+    if dropped:   # forget old drops: only a late edit from the last week needs refusing
+        newest = max([*dropped.values(), *at.values()])
+        dropped = dict(sorted(((k, t) for k, t in dropped.items() if t >= newest - DROPPED_KEEP_MS),
+                              key=lambda kv: kv[1], reverse=True)[:MAX_CELLS])
+    draft = {"rev": rev, "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+             "cells": cells, "at": at, "dropped": dropped}
     text = json.dumps(draft, sort_keys=True, separators=(",", ":"))
     if len(text.encode()) > MAX_BYTES:
         raise ValueError(f"the draft is too large to keep (over {MAX_BYTES // 1_000_000} MB); save or discard some counts")
@@ -104,34 +130,73 @@ def normalize(key: str, entry: Any) -> dict[str, Any]:
 
 
 def get() -> dict[str, Any]:
-    """The user's draft: ``{rev, updated_at, cells}`` (``rev`` 0 and no cells when none)."""
+    """The user's draft: ``{rev, updated_at, cells, at, dropped}`` (``rev`` 0 and no
+    cells when none; ``at`` / ``dropped`` are the edit times, not sent to the browser)."""
     with db.connect() as conn:
         return _read(conn)
 
 
 def patch(base_rev: int, set_cells: Mapping[str, Any] | None = None,
-          drop: Iterable[str] = ()) -> dict[str, Any]:
+          drop: Iterable[str] = (), at: Mapping[str, int] | None = None) -> dict[str, Any]:
     """Apply per-cell edits: ``set_cells`` replaces those cells, ``drop`` removes those
-    keys. Returns the whole draft plus ``conflict`` (another write landed since
+    keys. ``at`` = when each edit was made (ms; optional per key): an edit older than
+    the time stored for its cell — set or dropped — is ignored, so the newest edit of a
+    cell wins whatever order requests arrive in (equal times apply: a re-send is the
+    same edit). Returns the whole draft plus ``conflict`` (another write landed since
     ``base_rev`` — the edits still applied; the caller should take the returned cells)."""
     set_cells = dict(set_cells or {})
     drop = list(drop)
     clean = {k: normalize(k, v) for k, v in set_cells.items()}
     if any(not isinstance(k, str) for k in drop):
         raise ValueError("drop lists cell keys")
+    times = dict(at or {})
+    if _times(times) != times:
+        raise ValueError(f"at: edit times are whole milliseconds from 0 to {MAX_AT}")
     with db.connect() as conn:
         db.begin_user_write(conn)
         cur = _read(conn)
-        cells = dict(cur["cells"])
+        cells, cell_at, dropped = dict(cur["cells"]), dict(cur["at"]), dict(cur["dropped"])
+
+        def older(k: str) -> bool:   # an edit made before the stored one for this cell
+            t = times.get(k)
+            return t is not None and max(cell_at.get(k, -1), dropped.get(k, -1)) > t
+
+        changed = False
         for k in drop:
+            if older(k):
+                continue
+            changed = True
             cells.pop(k, None)
-        cells.update(clean)
+            cell_at.pop(k, None)
+            if k in times:
+                dropped[k] = times[k]
+        for k, v in clean.items():
+            if older(k):
+                continue
+            changed = True
+            cells[k] = v
+            dropped.pop(k, None)
+            if k in times:
+                cell_at[k] = times[k]
+            else:
+                cell_at.pop(k, None)
         if len(cells) > MAX_CELLS:
             raise ValueError(f"the draft holds at most {MAX_CELLS:,} cells; save or discard some counts")
-        if not set_cells and not drop:
+        if not changed:
             return {**cur, "conflict": base_rev != cur["rev"]}
-        out = _write(conn, cur["rev"] + 1, cells)
+        out = _write(conn, cur["rev"] + 1, cells, cell_at, dropped)
     return {**out, "conflict": base_rev != cur["rev"]}
+
+
+def _gone(cur: dict[str, Any], keys: Iterable[str]) -> dict[str, int]:
+    """The dropped-times after removing ``keys`` from the draft: each timed cell is kept
+    as dropped just after its own edit, so a late re-send of that same edit can't bring
+    it back while a newer edit of the cell still applies."""
+    dropped = dict(cur["dropped"])
+    for k in keys:
+        if k in cur["at"]:
+            dropped[k] = cur["at"][k] + 1
+    return dropped
 
 
 def clear() -> dict[str, Any]:
@@ -141,7 +206,7 @@ def clear() -> dict[str, Any]:
         cur = _read(conn)
         if not cur["cells"]:
             return {**cur, "conflict": False}
-        out = _write(conn, cur["rev"] + 1, {})
+        out = _write(conn, cur["rev"] + 1, {}, {}, _gone(cur, cur["cells"]))
     return {**out, "conflict": False}
 
 
@@ -168,6 +233,7 @@ def drop_saved(changes: Iterable[Any]) -> None:
                 elif e["qty"] == c.qty:
                     del cells[k]
             if len(cells) != len(cur["cells"]):
-                _write(conn, cur["rev"] + 1, cells)
+                saved = [k for k in cur["cells"] if k not in cells]
+                _write(conn, cur["rev"] + 1, cells, cur["at"], _gone(cur, saved))
     except Exception:   # noqa: BLE001 — see docstring
         _log.warning("could not drop saved cells from the checklist draft", exc_info=True)
