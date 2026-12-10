@@ -6,6 +6,7 @@ import { useSelection } from '../app/selection';
 import { ViewLayout } from '../components/AppShell';
 import { Button } from '../components/Button';
 import { Pressable } from '../components/controls/Pressable';
+import { useInspector } from '../app/useInspector';
 import { CardInspector } from '../components/CardInspector';
 import { CommanderPicker, type PickedCard } from '../components/CommanderPicker';
 import { GuideColumns, type Column } from '../components/GuideColumns';
@@ -47,7 +48,6 @@ export function ExploreView() {
   const navigate = useNavigate({ from: '/explore' });
   const set = (patch: Partial<CompareSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
   const { selected, toggle, clear } = useSelection('explore');
-  const [inspecting, setInspecting] = useState<GuideCard | null>(null);
   // Eligibility of the card just picked from the suggestions, so the commander
   // request can start alongside the card profile instead of after it.
   const [picked, setPicked] = useState<PickedCard | null>(null);
@@ -70,6 +70,8 @@ export function ExploreView() {
   // ---- commander role: recommended cards (today's compare, or one commander) ----
   const rules = useMemo(() => decodeSort(search.sort, COMPARE_SORT), [search.sort]);
   const cmdView = useMemo(() => (cmd.data && role === 'commander' ? buildCommander(cmd.data, search, rules) : null), [cmd.data, role, search, rules]);
+  const plateCards = useMemo(() => (prof ? [prof.a, ...(prof.b ? [prof.b] : [])].map(profileCard) : []), [prof]);
+  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(plateCards);
   const cardGroups = useMemo(() => (prof ? coplayGroups(prof) : []), [prof]);
   const cardTags = useMemo(() => roleTags(search.tags, cardGroups.map(([g]) => g)), [search.tags, cardGroups]);
 
@@ -225,11 +227,11 @@ export function ExploreView() {
             )
           )}
           <EdhrecHealth keys={role === 'commander' ? COMMANDER_HEALTH : CARD_HEALTH} />
-          {prof && role && <Plates r={prof} role={role} onInspect={(p) => setInspecting(profileCard(p))} />}
+          {prof && role && <Plates r={prof} role={role} onInspect={(p) => inspect(profileCard(p))} />}
           <div className="min-h-0 flex-1">{body}</div>
         </div>
       </GuideSheet>
-      <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
+      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     </ViewLayout>
   );
 }

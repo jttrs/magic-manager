@@ -1293,6 +1293,16 @@ CREATE TABLE IF NOT EXISTS price_history_days (
 );
 """
 
+# V39 — card layout + back face (catalog target). ``cards.layout`` is Scryfall's
+# ``layout``; ``cards.back_image_uri`` is face 2's image for two-image layouts
+# (transform, modal_dfc, reversible…; NULL for split/adventure/flip, whose one
+# image has top-level ``image_uris``). Projected on sync (COALESCE-kept); old
+# rows are filled by ``sets.backfill_layouts`` (`mm set backfill-layouts`).
+SCHEMA_V39 = """
+ALTER TABLE cards ADD COLUMN layout TEXT;
+ALTER TABLE cards ADD COLUMN back_image_uri TEXT;
+"""
+
 # ---------- migration-authoring convention ----------
 #
 # Always-safe ops in a migration: CREATE TABLE, ALTER TABLE ADD COLUMN,
@@ -1400,6 +1410,7 @@ MIGRATIONS: list[str] = [
     SCHEMA_V36,
     SCHEMA_V37,
     SCHEMA_V38,
+    SCHEMA_V39,
 ]
 CURRENT_VERSION = len(MIGRATIONS)
 
@@ -1410,7 +1421,7 @@ CURRENT_VERSION = len(MIGRATIONS)
 # The single layout runs every entry. Add ``<version>: 'catalog'|'user'`` here
 # with each new MIGRATIONS entry.
 SPLIT_BASE_VERSION = 36
-MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog"}
+MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog"}
 SPLIT_TARGETS = ("catalog", "user")
 
 
@@ -2578,7 +2589,7 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             flavor_name, promo_types, border_color, full_art,
             security_stamp, is_reskin,
             legalities, keywords, game_changer, released_at, illustration_id,
-            tcgplayer_id, tcgplayer_etched_id
+            tcgplayer_id, tcgplayer_etched_id, layout, back_image_uri
         ) VALUES (
             :scryfall_id, :oracle_id, :name, :set_code, :collector_number,
             :rarity, :mana_cost, :cmc, :type_line, :colors, :color_identity,
@@ -2588,7 +2599,7 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             :flavor_name, :promo_types, :border_color, :full_art,
             :security_stamp, :is_reskin,
             :legalities, :keywords, :game_changer, :released_at, :illustration_id,
-            :tcgplayer_id, :tcgplayer_etched_id
+            :tcgplayer_id, :tcgplayer_etched_id, :layout, :back_image_uri
         )
         ON CONFLICT(scryfall_id) DO UPDATE SET
             oracle_id          = excluded.oracle_id,
@@ -2623,7 +2634,9 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             released_at        = COALESCE(excluded.released_at, cards.released_at),
             illustration_id    = COALESCE(excluded.illustration_id, cards.illustration_id),
             tcgplayer_id       = COALESCE(excluded.tcgplayer_id, cards.tcgplayer_id),
-            tcgplayer_etched_id = COALESCE(excluded.tcgplayer_etched_id, cards.tcgplayer_etched_id)
+            tcgplayer_etched_id = COALESCE(excluded.tcgplayer_etched_id, cards.tcgplayer_etched_id),
+            layout             = COALESCE(excluded.layout, cards.layout),
+            back_image_uri     = COALESCE(excluded.back_image_uri, cards.back_image_uri)
         """,
         _card_row(card, priced_at=priced_at),
     )
@@ -2648,6 +2661,19 @@ def card_illustration_id(card: dict) -> str | None:
     """A Scryfall card's ``illustration_id``: top level, else ``card_faces[0]``
     (multi-face layouts). Shared by the upsert projection and the backfill."""
     return card.get("illustration_id") or ((card.get("card_faces") or [{}])[0] or {}).get("illustration_id")
+
+
+def card_back_image(card: dict) -> str | None:
+    """Face 2's image for two-image layouts (transform, modal_dfc, reversible…):
+    only when the card has NO top-level ``image_uris`` and ``card_faces[1]``
+    carries its own. Split/adventure/flip cards share one image → None."""
+    if card.get("image_uris"):
+        return None
+    faces = card.get("card_faces") or []
+    if len(faces) < 2:
+        return None
+    uris = (faces[1] or {}).get("image_uris") or {}
+    return uris.get("normal") or uris.get("large")
 
 
 def _card_row(c: dict, *, priced_at: str | None = None) -> dict:
@@ -2734,6 +2760,9 @@ def _card_row(c: dict, *, priced_at: str | None = None) -> dict:
         # V38 — TCGplayer product ids (the price-history archive join key).
         "tcgplayer_id":        f("tcgplayer_id"),
         "tcgplayer_etched_id": f("tcgplayer_etched_id"),
+        # V39 — Scryfall layout + face 2's image (two-image layouts only).
+        "layout":              f("layout"),
+        "back_image_uri":      card_back_image(c),
     }
 
 

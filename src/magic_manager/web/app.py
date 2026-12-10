@@ -764,6 +764,13 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
     def card_holdings(scryfall_id: str):
         return cards_api.holdings(scryfall_id)
 
+    @app.get("/api/cards/{scryfall_id}/faces", response_model=cards_api.FacesOut, tags=["cards"])
+    def card_faces(scryfall_id: str):
+        try:
+            return cards_api.faces(scryfall_id)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+
     @app.post("/api/cards/floors", response_model=cards_api.FloorsOut, tags=["cards"])
     def card_floors(request: Request, body: cards_api.FloorsIn):
         if body.live:

@@ -11,6 +11,7 @@ import { Check } from '../components/controls/Check';
 import { Pressable } from '../components/controls/Pressable';
 import { TitleInput } from '../components/controls/Inputs';
 import { TextInput } from '../components/controls/TextField';
+import { useInspector } from '../app/useInspector';
 import { CardInspector } from '../components/CardInspector';
 import { Chevron } from '../components/icons/Chevron';
 import { DeckCombosBody } from '../components/Combos';
@@ -23,7 +24,7 @@ import {
 } from '../core/deckDraft';
 import { earmarkLine, hiddenSummary, reasonsText } from '../core/cardEarmarks';
 import { fmtInt, fmtUsd } from '../core/format';
-import { fromPrinting, type GuideCard } from '../core/guideCard';
+import { fromPrinting } from '../core/guideCard';
 import { ArtSwapTab } from './decks/ArtSwapTab';
 import { BulkAddTab } from './decks/BulkAddTab';
 import { GroupHead } from '../components/GroupHead';
@@ -65,9 +66,10 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   const [review, setReview] = useState<PreviewOut | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [inspecting, setInspecting] = useState<GuideCard | null>(null);
+  const { inspecting, open, close: closeInspector, nav } = useInspector([]);
   const [bulk, setBulk] = useState<BulkState>(BULK_EMPTY);
-  const inspect = (p: PrintingOut) => setInspecting(fromPrinting(p));
+  // Each pane passes the printings in the order it lists them, so the inspector steps through that list.
+  const inspect: Inspect = (p, list) => open(fromPrinting(p), list ? uniqueIds(list).map(fromPrinting) : undefined);
   const stats = draftStats(draft, detail.deck.format);
   const renamed = name.trim() !== detail.deck.name && name.trim().length > 0;
   const dirty = stats.dirty || renamed;
@@ -159,7 +161,7 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
         )}
       </div>
 
-      <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
+      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
       <ConfirmDialog
         open={review != null}
         onOpenChange={(o) => !o && setReview(null)}
@@ -207,10 +209,18 @@ function EditorSplit({ left, right }: { left: ReactNode; right: ReactNode }) {
 
 const FINISH_LABEL: Record<DraftFinish, string> = { either: 'Any finish', nonfoil: 'Nonfoil', foil: 'Foil' };
 
-type Inspect = (p: PrintingOut) => void;
+type Inspect = (p: PrintingOut, list?: readonly PrintingOut[]) => void;
+
+/** A list once per printing, first place kept (a card can sit in two boards). */
+const uniqueIds = (list: readonly PrintingOut[]): PrintingOut[] => {
+  const seen = new Set<string>();
+  return list.filter((p) => !seen.has(p.scryfall_id) && seen.add(p.scryfall_id));
+};
 
 function DraftList({ draft, onEdit, onInspect }: { draft: Draft; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect }) {
   const sections = useMemo(() => draftSections(draft), [draft]);
+  const inList = useMemo(() => sections.flatMap((s) => s.rows.map((r) => r.printing)), [sections]);
+  const inspectIn: Inspect = (p) => onInspect(p, inList);
   if (!sections.length) {
     return <EmptyNote title="An empty deck">Search for cards on the right{'\u00a0'}— add a commander first to get EDHREC suggestions.</EmptyNote>;
   }
@@ -220,7 +230,7 @@ function DraftList({ draft, onEdit, onInspect }: { draft: Draft; onEdit: (fn: (d
         <section key={s.key} aria-labelledby={`ds-${s.key}`}>
           <GroupHead id={`ds-${s.key}`} label={s.label} meta={s.count} />
           <ul>
-            {s.rows.map((r) => <DraftLine key={r.key} row={r} onEdit={onEdit} onInspect={onInspect} />)}
+            {s.rows.map((r) => <DraftLine key={r.key} row={r} onEdit={onEdit} onInspect={inspectIn} />)}
           </ul>
         </section>
       ))}
@@ -370,6 +380,7 @@ function SearchTab({ inDeck, wantsCommander, onAdd, onInspect }: { inDeck: Set<s
   }, [text]);
   const res = useQuery(printingSearchQuery(q));
   const hits = useMemo(() => collectionFirst(res.data?.printings ?? []), [res.data]);
+  const inspectIn: Inspect = (p) => onInspect(p, hits);
   return (
     <>
       <label className="mx-sheet mt-3 flex flex-col gap-1.5 text-sm voice-semi text-ink-muted">
@@ -391,7 +402,7 @@ function SearchTab({ inDeck, wantsCommander, onAdd, onInspect }: { inDeck: Set<s
         error={res.isError ? (res.error as Error).message : null}
       >
         {hits.map((p) => (
-          <ResultLine key={p.scryfall_id} p={p} inDeck={!!p.oracle_id && inDeck.has(p.oracle_id)} note={freeNote(p.free ?? 0, owned(p))} onAdd={onAdd} onInspect={onInspect} offerCommander={wantsCommander && canCommand(p)} />
+          <ResultLine key={p.scryfall_id} p={p} inDeck={!!p.oracle_id && inDeck.has(p.oracle_id)} note={freeNote(p.free ?? 0, owned(p))} onAdd={onAdd} onInspect={inspectIn} offerCommander={wantsCommander && canCommand(p)} />
         ))}
       </ResultList>
     </>
@@ -409,6 +420,7 @@ function SuggestTab({ commander, inDeck, onAdd, onInspect }: { commander: string
     () => (res.data?.cards ?? []).filter((c: SuggestionOut) => (!freeOnly || c.free > 0) && (!hideInDeck || !c.printing.oracle_id || !inDeck.has(c.printing.oracle_id))),
     [res.data, freeOnly, hideInDeck, inDeck],
   );
+  const inspectIn: Inspect = (p) => onInspect(p, cards.map((c) => c.printing));
   if (!commander) return <EmptyNote title="No commander yet">Add a commander from Search to see what EDHREC players run with it.</EmptyNote>;
   return (
     <>
@@ -426,7 +438,7 @@ function SuggestTab({ commander, inDeck, onAdd, onInspect }: { commander: string
             lead={c.inclusion_pct != null ? `${Math.round(c.inclusion_pct)}%` : '—'}
             note={freeNote(c.free, c.owned)}
             onAdd={onAdd}
-            onInspect={onInspect}
+            onInspect={inspectIn}
           />
         ))}
       </ResultList>
@@ -446,6 +458,8 @@ function EarmarkTab({ slug, draft, onAdd, onInspect }: { slug: string; draft: Dr
   if (!d.for_deck.length && !d.legal.length && !d.hidden.length) {
     return <EmptyNote title="No earmarked cards yet">Open any card and press Earmark{'\u00a0'}— mark it as a deck idea for this deck and it’s listed here first.</EmptyNote>;
   }
+  const inList = [...d.for_deck, ...d.legal, ...d.hidden].flatMap((e) => (e.printing ? [e.printing] : []));
+  const inspectIn: Inspect = (p) => onInspect(p, inList);
   const line = (e: (typeof d.legal)[number]) => !e.printing ? (
     <li key={e.earmark.oracle_id} className="ruled flex items-baseline gap-3 py-1.5">
       <span className="voice-semi text-ink">{e.earmark.name}</span>
@@ -459,7 +473,7 @@ function EarmarkTab({ slug, draft, onAdd, onInspect }: { slug: string; draft: Dr
       note={[earmarkLine(e.earmark), freeNote(e.free, e.owned)].filter(Boolean).join(' · ') || null}
       warn={reasonsText(e) || null}
       onAdd={onAdd}
-      onInspect={onInspect}
+      onInspect={inspectIn}
     />
   );
   return (
@@ -481,7 +495,7 @@ function EarmarkTab({ slug, draft, onAdd, onInspect }: { slug: string; draft: Dr
           <ul aria-label="Hidden earmarked cards" className="mt-1">
             {d.hidden.map((e) => (
               <li key={e.earmark.oracle_id} className="ruled flex items-baseline gap-3 py-1.5">
-                {e.printing ? <CardName p={e.printing} onInspect={onInspect} /> : <span className="voice-semi text-ink">{e.earmark.name}</span>}
+                {e.printing ? <CardName p={e.printing} onInspect={inspectIn} /> : <span className="voice-semi text-ink">{e.earmark.name}</span>}
                 <span className="ml-auto text-right text-xs text-ink-muted">{reasonsText(e)}</span>
               </li>
             ))}

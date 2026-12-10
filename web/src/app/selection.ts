@@ -21,5 +21,12 @@ export function useSelection(scope: string) {
     });
   }, []);
   const clear = useCallback(() => setState((s) => ({ key: s.key, sel: new Set<string>() })), []);
-  return { selected: sel, toggle, clear };
+  const addMany = useCallback((keys: Iterable<string>) => {
+    setState((s) => {
+      const add = [...keys].filter((k) => !s.sel.has(k));
+      if (!add.length) return s;
+      return { key: s.key, sel: new Set([...s.sel, ...add]) };
+    });
+  }, []);
+  return { selected: sel, toggle, clear, addMany };
 }

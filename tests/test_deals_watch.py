@@ -34,6 +34,8 @@ def test_v32_seeds_history_from_existing_asking_prices(tmp_path, monkeypatch):
         c.execute("DROP INDEX cards_tcgplayer_etched_idx")
         c.execute("ALTER TABLE cards DROP COLUMN tcgplayer_id")
         c.execute("ALTER TABLE cards DROP COLUMN tcgplayer_etched_id")
+        c.execute("ALTER TABLE cards DROP COLUMN layout")
+        c.execute("ALTER TABLE cards DROP COLUMN back_image_uri")
         c.execute("UPDATE schema_version SET version = 31")
         c.execute("INSERT INTO earmarked_products (set_code, product_name, earmarked_at) VALUES ('c13', 'Deck', '2026-09-05T00:00:00+00:00')")
         c.execute("INSERT INTO earmark_links (product_id, store_url, asking_price, captured_at) VALUES (1, 'https://a/x', 59.99, '2026-09-05T19:04:29+00:00')")

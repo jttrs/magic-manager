@@ -3175,6 +3175,40 @@ export type EventsOut = {
 };
 
 /**
+ * FaceOut
+ */
+export type FaceOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Image
+     */
+    image?: string | null;
+};
+
+/**
+ * FacesOut
+ */
+export type FacesOut = {
+    /**
+     * Scryfall Id
+     */
+    scryfall_id: string;
+    /**
+     * Layout
+     */
+    layout?: string | null;
+    /**
+     * Faces
+     *
+     * One entry, or two (front, back) for two-image layouts.
+     */
+    faces: Array<FaceOut>;
+};
+
+/**
  * FactsOut
  */
 export type FactsOut = {
@@ -10885,6 +10919,36 @@ export type CardHoldingsResponses = {
 };
 
 export type CardHoldingsResponse = CardHoldingsResponses[keyof CardHoldingsResponses];
+
+export type CardFacesData = {
+    body?: never;
+    path: {
+        /**
+         * Scryfall Id
+         */
+        scryfall_id: string;
+    };
+    query?: never;
+    url: '/api/cards/{scryfall_id}/faces';
+};
+
+export type CardFacesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CardFacesError = CardFacesErrors[keyof CardFacesErrors];
+
+export type CardFacesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FacesOut;
+};
+
+export type CardFacesResponse = CardFacesResponses[keyof CardFacesResponses];
 
 export type CardFloorsData = {
     body: FloorsIn;

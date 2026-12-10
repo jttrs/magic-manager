@@ -1082,6 +1082,29 @@ def set_backfill_tcgplayer_ids(
         typer.echo(f"filled tcgplayer ids on {n} card rows")
 
 
+@set_app.command("backfill-layouts")
+def set_backfill_layouts(
+    refresh: bool = typer.Option(False, "--refresh", help="Re-check Scryfall's bulk listing first."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+):
+    """Fill missing cards.layout / back_image_uri from Scryfall's default_cards bulk file.
+
+    Needed once after the V39 upgrade so the card inspector can turn over a
+    double-faced card. Streams the cached bulk file; only fills NULLs."""
+    from . import sets as sets_mod
+    from .scryfall import ScryfallError
+    try:
+        n = sets_mod.backfill_layouts(
+            refresh=refresh, progress=lambda m: typer.echo(m, err=True))
+    except ScryfallError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2)
+    if as_json:
+        typer.echo(json.dumps({"filled": n}))
+    else:
+        typer.echo(f"filled layout on {n} card rows")
+
+
 @set_app.command("is-synced")
 def set_is_synced(
     name_or_code: str = typer.Argument(...),

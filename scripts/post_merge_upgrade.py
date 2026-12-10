@@ -29,6 +29,7 @@ that must run once against your live DB after you pull them:
   V37  card_earmarks (earmarked singles; user table) — schema-only, starts empty
   V38  cards.tcgplayer_id(+etched) → sets.backfill_tcgplayer_ids() (mm set backfill-tcgplayer-ids)
                                     plus card_price_history / price_history_days (catalog; `mm prices backfill`, opt-in)
+  V39  cards.layout/back_image_uri → sets.backfill_layouts() (mm set backfill-layouts)
   —    'built' follows pledges     → decks.backfill_built_state()  (mm deck backfill-built)
                                     data-only: imported / hand-built decks with nothing pledged → not built;
                                     precons keep ONE built copy (extra unpledged built copies → not built)
@@ -217,6 +218,9 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     _step("V38 backfill TCGplayer ids",
           lambda: (f"{sets.backfill_tcgplayer_ids()} card rows filled"
                    if not sets.tcgplayer_ids_backfilled() else "already filled — skipped"))
+    _step("V39 backfill card layouts",
+          lambda: (f"{sets.backfill_layouts()} card rows filled"
+                   if not sets.layouts_backfilled() else "already filled — skipped"))
     _step("built follows pledges (unpledged imports → not built)",
           lambda: decks.backfill_built_state() if (decks.unpledged_built_count() or decks.extra_built_precon_count()) else "nothing to correct — skipped")
 

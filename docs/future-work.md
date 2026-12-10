@@ -63,6 +63,13 @@ Small PRs, one per item.
   tab are sent only the next time Collection opens on that browser; (4) the e2e draft mock
   (`web/e2e/support.ts`) doesn't run the cell rule or drop saved cells like the server.
 
+- **Card inspector — e2e + leftovers (review of the Mark all / Turn over / prev-next PR):** a
+  Playwright spec for Collection *Mark all shown* (badge count), inspector ←/→ + arrows (no wrap,
+  keys ignored in inputs and on widgets that handle them) and Turn over on a recorded two-faced
+  fixture; vitest for `useSelection.addMany` and the Copy-list menu's mark-all gating. Leftovers:
+  `cards.back_image_uri` is COALESCE-kept, so a Scryfall change to face 2 keeps the old back (needs
+  a layout-aware projection); unguarded `sessionStorage.setItem` in `useSelection` if a huge *Mark
+  all* hits the quota.
 - **Price history — web chart:** `price_trends.trend` already returns a weekly series and
   checkpoints. Surface it as a chart in the card inspector (one printing) and on Collection
   (the shown families, owned copies), via an `api/` adapter over the same engine.

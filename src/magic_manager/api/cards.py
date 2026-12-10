@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import card_floor, provenance
+from .. import card_floor, db, provenance
 
 Finish = Literal["nonfoil", "foil"]
 
@@ -38,6 +38,35 @@ def holdings(scryfall_id: str) -> HoldingsOut:
         decks=[DeckPledgeOut(**vars(d)) for d in h.decks],
         other_printings_owned=h.other_printings_owned,
     )
+
+
+class FaceOut(BaseModel):
+    name: str
+    image: str | None = None
+
+
+class FacesOut(BaseModel):
+    scryfall_id: str
+    layout: str | None = None
+    faces: list[FaceOut] = Field(description="One entry, or two (front, back) for two-image layouts.")
+
+
+def faces(scryfall_id: str) -> FacesOut:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT name, image_uri, back_image_uri, layout FROM cards WHERE scryfall_id = ?",
+            (scryfall_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"unknown printing {scryfall_id!r}")
+    name, image, back, layout = row["name"], row["image_uri"], row["back_image_uri"], row["layout"]
+    if back:
+        front_name, sep, back_name = name.partition(" // ")
+        if not sep:  # a back image without a "Front // Back" name: both faces carry the name
+            front_name = back_name = name
+        out = [FaceOut(name=front_name, image=image), FaceOut(name=back_name, image=back)]
+    else:
+        out = [FaceOut(name=name, image=image)]
+    return FacesOut(scryfall_id=scryfall_id, layout=layout, faces=out)
 
 
 class FloorOut(BaseModel):

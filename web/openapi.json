@@ -4066,6 +4066,48 @@
         }
       }
     },
+    "/api/cards/{scryfall_id}/faces": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Card Faces",
+        "operationId": "card_faces",
+        "parameters": [
+          {
+            "name": "scryfall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scryfall Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cards/floors": {
       "post": {
         "tags": [
@@ -10541,6 +10583,63 @@
           "skipped_by_consent"
         ],
         "title": "EventsOut"
+      },
+      "FaceOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "FaceOut"
+      },
+      "FacesOut": {
+        "properties": {
+          "scryfall_id": {
+            "type": "string",
+            "title": "Scryfall Id"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout"
+          },
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/FaceOut"
+            },
+            "type": "array",
+            "title": "Faces",
+            "description": "One entry, or two (front, back) for two-image layouts."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_id",
+          "faces"
+        ],
+        "title": "FacesOut"
       },
       "FactsOut": {
         "properties": {
