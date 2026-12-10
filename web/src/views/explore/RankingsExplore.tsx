@@ -8,6 +8,7 @@ import { useSelection } from '../../app/selection';
 import { ViewLayout } from '../../components/AppShell';
 import { Button } from '../../components/Button';
 import { CardArt } from '../../components/CardFace';
+import { useInspector } from '../../app/useInspector';
 import { CardInspector } from '../../components/CardInspector';
 import { CardHover } from '../../components/CardHover';
 import { ColorIdentity, ManaCost } from '../../components/ManaSymbols';
@@ -60,7 +61,6 @@ export function RankingsExplore({ search, set, subnav }: Props) {
   const opts = useQuery(rankingOptionsQuery());
   const commanders = tagApplies(search);
   const { selected, toggle, clear } = useSelection('explore');
-  const [inspecting, setInspecting] = useState<GuideCard | null>(null);
 
   // A ranking never read is fetched once per visit; Refresh re-reads it.
   const { live: jobLive, start, reset } = useJob();
@@ -92,6 +92,7 @@ export function RankingsExplore({ search, set, subnav }: Props) {
   const r = ranking.data?.cached ? ranking.data : undefined;
   const scope = (ranking.data?.scope ?? search.rank) as RankScope;
   const cards = useMemo(() => (ranking.data?.rows ?? []).map((x) => rankedCard(scope, x)), [ranking.data, scope]);
+  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(cards);
   // Marks outlive the page and the name filter: remember every card seen.
   const [seen] = useState(() => new Map<string, GuideCard>());
   const marked = useMemo(() => {
@@ -188,7 +189,7 @@ export function RankingsExplore({ search, set, subnav }: Props) {
   } else if (r && search.rview === 'grid') {
     body = <VirtualGuide sections={[{ key: 'ranking', label: r.title, items: cards, level: 2, noun: 'ranking', meta: fmtInt(r.total) }]} density="grid" selected={selected} onToggle={toggle} label={r.title} footer={footer} />;
   } else if (r) {
-    body = <RankingList r={r} rows={r.rows} cards={cards} selected={selected} onToggle={toggle} onInspect={setInspecting} footer={footer} />;
+    body = <RankingList r={r} rows={r.rows} cards={cards} selected={selected} onToggle={toggle} onInspect={inspect} footer={footer} />;
   }
 
   const ago = fetchedAgo(r?.fetched_at);
@@ -228,7 +229,7 @@ export function RankingsExplore({ search, set, subnav }: Props) {
           <div className="min-h-0 flex-1">{body}</div>
         </div>
       </GuideSheet>
-      <CardInspector card={inspecting} onClose={() => setInspecting(null)} />
+      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     </ViewLayout>
   );
 }

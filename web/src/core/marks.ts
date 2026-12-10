@@ -15,3 +15,8 @@ export function copyMarkedTip(s: { copied: boolean; busy: boolean; failure: stri
 
 /** The count badge: a small number; anything past 99 reads 99+. */
 export const markBadge = (count: number): string => (count > 99 ? '99+' : String(count));
+
+/** "Mark all 214 shown cards"; "Mark the 1 shown card". */
+export function markAllLabel(shown: number, noun = 'card'): string {
+  return shown === 1 ? `Mark the 1 shown ${noun}` : `Mark all ${shown} shown ${noun}s`;
+}

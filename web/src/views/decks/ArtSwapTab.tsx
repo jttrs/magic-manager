@@ -21,7 +21,7 @@ const crop = (url: string) => url.replace('/normal/', '/art_crop/');
 const QUICK = ['cat', 'moon', 'ocean', 'dragon', 'forest'];
 
 type Edit = (fn: (d: Draft) => Draft) => void;
-type Inspect = (p: PrintingOut) => void;
+type Inspect = (p: PrintingOut, list?: readonly PrintingOut[]) => void;
 
 /** Find cards → Art: pick a Scryfall Tagger art tag and put each card in the
  *  draft on an on-theme printing — yours with unused copies first, else the
@@ -126,6 +126,9 @@ function Chip({ children, onClick, title }: { children: ReactNode; onClick: () =
 
 function Results({ tag, sids, view, onEdit, onInspect }: { tag: ArtTagRefOut; sids: string[]; view: ReturnType<typeof artView>; onEdit: Edit; onInspect: Inspect }) {
   const total = view.swap.length + view.onTheme.length + view.none.length;
+  // Stepping goes through the printings each line shows, top to bottom.
+  const inList = [...view.swap, ...view.onTheme].flatMap((r) => { const t = r.status === 'swap' ? r.pick : r.row.printing; return t ? [t] : []; });
+  const inspectIn: Inspect = (p) => onInspect(p, inList);
   return (
     <>
       <div className="mx-4 mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule pb-2">
@@ -142,10 +145,10 @@ function Results({ tag, sids, view, onEdit, onInspect }: { tag: ArtTagRefOut; si
           <p className="mt-4 text-sm text-ink-muted">No card in this deck has a {tag.label} printing in your catalog yet.</p>
         )}
         <Group title="Can swap" count={view.swap.length}>
-          {view.swap.map((r) => <ArtLine key={r.row.key} r={r} onEdit={onEdit} onInspect={onInspect} />)}
+          {view.swap.map((r) => <ArtLine key={r.row.key} r={r} onEdit={onEdit} onInspect={inspectIn} />)}
         </Group>
         <Group title="On theme" count={view.onTheme.length}>
-          {view.onTheme.map((r) => <ArtLine key={r.row.key} r={r} onEdit={onEdit} onInspect={onInspect} />)}
+          {view.onTheme.map((r) => <ArtLine key={r.row.key} r={r} onEdit={onEdit} onInspect={inspectIn} />)}
         </Group>
         <Lookup key={tag.id} tag={tag} sids={sids} without={view.none.length} />
       </div>

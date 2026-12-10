@@ -17,7 +17,18 @@ export const dialogOverlayClass = 'fixed inset-0 z-40 bg-scrim';
 /** A dialog's paper sheet, centred. `layout` = how its body stacks (`stack`: a padded
  *  column that scrolls as a whole; `frame`: a flex column whose own parts scroll). */
 export function dialogContentClass(size: DialogSize = 'sm', layout: 'stack' | 'frame' = 'stack'): string {
-  const base = `paper-grain fixed left-1/2 top-1/2 z-50 ${WIDTH[size]} max-h-[min(var(--dialog-max-h),calc(100dvh-1.5rem))] -translate-x-1/2 -translate-y-1/2 rounded-sm bg-paper text-ink shadow-dialog focus:outline-none`;
+  return `${dialogShellClass(size)} ${dialogPanelClass(layout)}`;
+}
+
+/** The fixed, centred box of a dialog (position + width). Split from the paper so a dialog can
+ *  hang controls outside its paper (the card inspector's previous / next) without clipping. */
+export function dialogShellClass(size: DialogSize = 'sm'): string {
+  return `fixed left-1/2 top-1/2 z-50 ${WIDTH[size]} -translate-x-1/2 -translate-y-1/2 focus:outline-none`;
+}
+
+/** The paper of a dialog (see `dialogContentClass` for `layout`). */
+export function dialogPanelClass(layout: 'stack' | 'frame' = 'stack'): string {
+  const base = 'paper-grain max-h-[min(var(--dialog-max-h),calc(100dvh-1.5rem))] rounded-sm bg-paper text-ink shadow-dialog';
   return layout === 'stack' ? `${base} flex flex-col gap-4 overflow-y-auto p-5` : `${base} flex flex-col`;
 }
 
