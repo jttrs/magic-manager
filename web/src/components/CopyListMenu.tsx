@@ -4,7 +4,7 @@ import type { CopyTarget } from './CopyButton';
 import { IconTooltip } from './IconTooltip';
 import { iconActionClass } from './iconActionClass';
 import { menuItemClass, menuLabelClass, menuPanelClass, menuSeparatorClass } from './controls/surfaces';
-import { markAllLabel, markBadge } from '../core/marks';
+import { markAllLabel, markBadge, markMenu } from '../core/marks';
 import { BuyListMark, CheckMark, CloseMark } from './icons/marks';
 import { copiedMessage, useCopy } from './useCopy';
 
@@ -33,8 +33,8 @@ export function CopyListMenu<T extends string>({ targets, describe, option, disa
   // tooltip says why (like IconAction), and the menu simply won't open.
   // …except when the view can still mark its shown cards: then the menu opens to offer that,
   // with the store targets disabled and the reason as its heading.
-  const canMarkAll = !!marked?.onMarkAll && (marked.shown ?? 0) > 0 && marked.unmarkedShown !== 0;
-  const blocked = busy != null || (!!disabledReason && !canMarkAll);
+  const marks = markMenu(marked && { ...marked, markAll: !!marked.onMarkAll });
+  const blocked = busy != null || (!!disabledReason && !marks.canMarkAll);
   const pick = (t: CopyTarget) => {
     setOpen(false); // close first: the copy marks the picker busy, which must not leave the menu half-open
     setBubble(copiedMessage(describe(), t.name, t.note));
@@ -85,16 +85,16 @@ export function CopyListMenu<T extends string>({ targets, describe, option, disa
                 </span>
               </DropdownMenu.Item>
             ))}
-            {marked && (marked.count > 0 || (marked.onMarkAll && (marked.shown ?? 0) > 0)) && (
+            {marked && (marks.offerClear || marks.offerMarkAll) && (
               <>
                 <DropdownMenu.Separator className={menuSeparatorClass} />
-                {marked.onMarkAll && (marked.shown ?? 0) > 0 && (
-                  <DropdownMenu.Item onSelect={marked.onMarkAll} disabled={marked.unmarkedShown === 0} className={menuItemClass}>
+                {marks.offerMarkAll && (
+                  <DropdownMenu.Item onSelect={marked.onMarkAll} disabled={marks.markAllDisabled} className={menuItemClass}>
                     <CheckMark className="size-icon-sm shrink-0 text-on-chrome-muted" />
                     {markAllLabel(marked.shown ?? 0)}
                   </DropdownMenu.Item>
                 )}
-                {marked.count > 0 && (
+                {marks.offerClear && (
                   <DropdownMenu.Item onSelect={marked.onClear} className={menuItemClass}>
                     <CloseMark className="size-icon-sm shrink-0 text-on-chrome-muted" />
                     Clear {marked.count === 1 ? 'the mark' : `all ${marked.count} marks`}

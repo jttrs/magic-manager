@@ -2636,7 +2636,11 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             tcgplayer_id       = COALESCE(excluded.tcgplayer_id, cards.tcgplayer_id),
             tcgplayer_etched_id = COALESCE(excluded.tcgplayer_etched_id, cards.tcgplayer_etched_id),
             layout             = COALESCE(excluded.layout, cards.layout),
-            back_image_uri     = COALESCE(excluded.back_image_uri, cards.back_image_uri)
+            -- a payload that names its layout knows its faces: take its back
+            -- (even none), so a Scryfall change to face 2 never leaves a stale one
+            back_image_uri     = CASE WHEN excluded.layout IS NOT NULL
+                                      THEN excluded.back_image_uri
+                                      ELSE cards.back_image_uri END
         """,
         _card_row(card, priced_at=priced_at),
     )
