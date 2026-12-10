@@ -1929,6 +1929,33 @@ def set_catalog_setting(conn: sqlite3.Connection, key: str, value: str | None) -
                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
 
 
+def user_setting(conn: sqlite3.Connection, key: str) -> str | None:
+    """A user ``settings`` value (None if unset): the user file in split, the single
+    file otherwise. Takes the caller's connection, so it reads inside its transaction."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def user_setting_json(conn: sqlite3.Connection, key: str):
+    """The parsed JSON under user setting ``key``; None when absent, empty or unparseable."""
+    text = user_setting(conn, key)
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def set_user_setting(conn: sqlite3.Connection, key: str, value: str | None) -> None:
+    """Upsert a user ``settings`` value; ``None`` deletes the key."""
+    if value is None:
+        conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+    else:
+        conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                     "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, value))
+
+
 def _run_v35_python_migration(conn: sqlite3.Connection) -> None:
     """V35: ``decks.created_by_ingest_id`` (the import that created the deck).
     Idempotent: only adds the column when it is missing."""
@@ -2609,7 +2636,11 @@ def upsert_card(conn: sqlite3.Connection, card: dict,
             tcgplayer_id       = COALESCE(excluded.tcgplayer_id, cards.tcgplayer_id),
             tcgplayer_etched_id = COALESCE(excluded.tcgplayer_etched_id, cards.tcgplayer_etched_id),
             layout             = COALESCE(excluded.layout, cards.layout),
-            back_image_uri     = COALESCE(excluded.back_image_uri, cards.back_image_uri)
+            -- a payload that names its layout knows its faces: take its back
+            -- (even none), so a Scryfall change to face 2 never leaves a stale one
+            back_image_uri     = CASE WHEN excluded.layout IS NOT NULL
+                                      THEN excluded.back_image_uri
+                                      ELSE cards.back_image_uri END
         """,
         _card_row(card, priced_at=priced_at),
     )

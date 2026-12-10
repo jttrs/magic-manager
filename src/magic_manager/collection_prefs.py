@@ -166,24 +166,13 @@ def _clean(d: PrefDef, value):
 def _read_json(key: str):
     """The parsed JSON saved under user setting ``key``; None when absent or unparseable."""
     with db.connect() as conn:
-        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-    if not (row and row["value"]):
-        return None
-    try:
-        return json.loads(row["value"])
-    except ValueError:
-        return None
+        return db.user_setting_json(conn, key)
 
 
 def _write_json(key: str, value) -> None:
     """Save ``value`` under user setting ``key`` (deleted when empty)."""
     with db.connect() as conn:
-        if value:
-            conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
-                         "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                         (key, json.dumps(value, sort_keys=True)))
-        else:
-            conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+        db.set_user_setting(conn, key, json.dumps(value, sort_keys=True) if value else None)
 
 
 def _stored() -> dict:

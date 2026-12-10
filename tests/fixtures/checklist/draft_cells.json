@@ -1,0 +1,19 @@
+{
+  "_doc": "The one Edit counts draft-cell rule, pinned on both sides: checklist_draft.normalize (server) accepts every `valid` cell and refuses every `invalid` one; readDraft (web/src/core/checklist.ts) keeps every `valid` cell and drops every `invalid` one. Counts are whole numbers 0..9999, unit a non-negative price or null.",
+  "valid": {
+    "a|nonfoil": {"id": "a", "finish": "nonfoil", "qty": 3, "was": 1, "min": 0, "unit": 1.5, "name": "Alania", "family": "Bloomburrow"},
+    "b|foil": {"id": "b", "finish": "foil", "qty": 0, "was": 9999, "unit": null, "name": "Bo", "family": "", "moved": true},
+    "c|nonfoil": {"id": "c", "finish": "nonfoil", "qty": 9999, "was": 0, "min": 2, "unit": 0, "name": "Cy", "family": "x", "adds": true}
+  },
+  "invalid": [
+    {"key": "a|foil", "why": "key does not match id|finish", "cell": {"id": "a", "finish": "nonfoil", "qty": 1, "was": 0, "unit": null, "name": "A", "family": ""}},
+    {"key": "|nonfoil", "why": "empty id", "cell": {"id": "", "finish": "nonfoil", "qty": 1, "was": 0, "unit": null, "name": "A", "family": ""}},
+    {"key": "a|etched", "why": "finish", "cell": {"id": "a", "finish": "etched", "qty": 1, "was": 0, "unit": null, "name": "A", "family": ""}},
+    {"key": "a|nonfoil", "why": "qty above 9999", "cell": {"id": "a", "finish": "nonfoil", "qty": 10000, "was": 0, "unit": null, "name": "A", "family": ""}},
+    {"key": "a|nonfoil", "why": "negative was", "cell": {"id": "a", "finish": "nonfoil", "qty": 1, "was": -1, "unit": null, "name": "A", "family": ""}},
+    {"key": "a|nonfoil", "why": "fractional qty", "cell": {"id": "a", "finish": "nonfoil", "qty": 1.5, "was": 0, "unit": null, "name": "A", "family": ""}},
+    {"key": "a|nonfoil", "why": "min out of range", "cell": {"id": "a", "finish": "nonfoil", "qty": 1, "was": 0, "min": -2, "unit": null, "name": "A", "family": ""}},
+    {"key": "a|nonfoil", "why": "negative unit", "cell": {"id": "a", "finish": "nonfoil", "qty": 1, "was": 0, "unit": -1, "name": "A", "family": ""}},
+    {"key": "a|nonfoil", "why": "boolean qty", "cell": {"id": "a", "finish": "nonfoil", "qty": true, "was": 0, "unit": null, "name": "A", "family": ""}}
+  ]
+}

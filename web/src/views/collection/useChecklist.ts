@@ -1,74 +1,232 @@
-import { apiErrorFrom } from '../../core/apiError';
-import { useQueryClient } from '@tanstack/react-query';
+import { ApiError, apiErrorFrom } from '../../core/apiError';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { collectionChecklist, type ChecklistOut, type CollectionCardOut } from '../../core/api';
-import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, readDraft, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { meQuery } from '../../app/auth';
+import { unwrap } from '../../app/queries';
+import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
+import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
+import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, isHello, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabMessage } from '../../core/checklistSync';
 
-const KEY = 'mm.collection.checklist';
+const draftQuery = () =>
+  queryOptions({
+    queryKey: ['checklistDraft'],
+    queryFn: async ({ signal }) => unwrap(await collectionChecklistDraft({ signal })),
+  });
+
+/** Why a sync was refused, when the server said (a 4xx other than a timeout or the
+ *  rate limit): retrying the same edits won't help. '' = couldn't reach the server. */
+function syncReason(e: unknown): string {
+  if (!(e instanceof ApiError) || e.status === null) return '';
+  const s = e.status;
+  return s >= 400 && s < 500 && s !== 408 && s !== 429 ? e.message : '';
+}
 
 /** The 409 body for counts that moved since the draft started (sets.StaleCounts). */
 type StaleDetail = { message: string; stale: StaleRow[] };
 const isStale = (d: unknown): d is StaleDetail =>
   !!d && typeof d === 'object' && Array.isArray((d as StaleDetail).stale) && typeof (d as StaleDetail).message === 'string';
 
-/** The checklist draft: kept in this browser until Save or Discard, one save =
- *  one ledger event. Warns before leaving Collection with unsaved counts. */
+/** Wait after the last edit before sending it to the server. */
+const SYNC_DELAY_MS = 800;
+/** Give up on a draft PATCH after this long: the edits stay and are sent again (a hung
+ *  request would otherwise hold back every later edit until a reload). Re-sending is
+ *  safe — a cell is set, not added to. */
+const SYNC_TIMEOUT_MS = 15_000;
+/** Browsers refuse a keepalive request whose body is over 64 KiB: a larger flush on
+ *  leaving goes as a plain request (it may not finish; the edits stay cached here). */
+const KEEPALIVE_MAX_BYTES = 60_000;
+
+/** The checklist draft: kept on the server per user (this browser caches it and the
+ *  edits not yet sent) until Save or Discard, one save = one ledger event. Warns
+ *  before leaving Collection with unsaved counts. */
 export function useChecklist() {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(() => readDraft(localStorage.getItem(KEY)));
+  // Hosted: the gate renders the app only once someone is signed in, so `me` is cached.
+  // Local: no `me`, one user, the bare key.
+  const user = qc.getQueryData(meQuery().queryKey)?.user?.id ?? null;
+  const key = checklistCacheKey(user);
+  const [cache, setCache] = useState<DraftCache>(() => readCache(localStorage.getItem(key)));
+  const draft = useMemo(() => view(cache), [cache]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<ChecklistOut | null>(null);
+  /** null = in sync; '' = couldn't reach the server; else the server's reason. */
+  const [syncError, setSyncError] = useState<string | null>(null);
   const summary = useMemo(() => summarize(draft), [draft]);
   const dirty = summary.cells > 0;
 
+  // Every change goes through `update`, which moves the ref first: anything that reads
+  // the cache between a change and the next render (an edit, a send) sees it.
+  const cacheRef = useRef(cache);
+  const update = useCallback((f: (c: DraftCache) => DraftCache) => {
+    const next = f(cacheRef.current);
+    if (next === cacheRef.current) return;
+    cacheRef.current = next;
+    setCache(next);
+  }, []);
+  const inFlight = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    if (Object.keys(draft).length) localStorage.setItem(KEY, JSON.stringify(draft));
-    else localStorage.removeItem(KEY);
-  }, [draft]);
+    try {
+      const s = writeCache(cache);
+      if (s) localStorage.setItem(key, s);
+      else localStorage.removeItem(key);
+    } catch {
+      // storage full or blocked: the server still has every synced edit
+    }
+  }, [cache, key]);
+  // A draft cached before drafts were kept per account can't be told apart: never upload it when hosted.
+  useEffect(() => {
+    if (user) localStorage.removeItem(CHECKLIST_CACHE_KEY);
+  }, [user]);
+
+  const serverDraft = useQuery({ ...draftQuery(), refetchOnWindowFocus: true });
+  // The first read made since this page opened is the server's truth even at a lower rev (a restored backup).
+  const trusted = useRef(false);
+  const fresh = serverDraft.isFetchedAfterMount;
+  useEffect(() => {
+    const data = serverDraft.data;
+    if (!data) return;
+    const trust = fresh && !trusted.current;
+    if (trust) trusted.current = true;
+    update((c) => afterFetch(c, data, trust));
+  }, [serverDraft.data, fresh, update]);
+
+  /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next).
+   *  `keepalive` lets the request outlive the page (sent as the tab closes). */
+  const send = useCallback(async (keepalive = false) => {
+    if (inFlight.current || !hasPending(cacheRef.current)) return;
+    const sent: Pending = cacheRef.current.pending;
+    const body = toPatch(cacheRef.current);
+    const small = !keepalive || new TextEncoder().encode(JSON.stringify(body)).length <= KEEPALIVE_MAX_BYTES;
+    inFlight.current = true;
+    try {
+      const out = unwrap(await collectionChecklistDraftPatch({ body, signal: AbortSignal.timeout(SYNC_TIMEOUT_MS), keepalive: keepalive && small }));
+      update((c) => afterPatch(c, sent, out));
+      setSyncError(null);
+      if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
+    } catch (e) {
+      setSyncError(syncReason(e)); // pending stays; retried on the next edit, focus or reconnect
+    } finally {
+      inFlight.current = false;
+    }
+  }, [qc, update]);
+
+  // Debounce: every edit restarts the timer; a settled PATCH changes the cache, which re-arms it for edits made in flight.
+  const pending = cache.pending;
+  useEffect(() => {
+    if (!Object.keys(pending).length) return;
+    timer.current = setTimeout(() => void send(), SYNC_DELAY_MS);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [pending, send]);
+
+  useEffect(() => {
+    const retry = () => void send();
+    // Leaving the page (closing the tab, switching away on a phone): send what the
+    // debounce still holds now, so it reaches the account instead of waiting for the
+    // next visit from this browser. A request already in flight carries on; edits
+    // made during it stay cached here.
+    const flush = () => {
+      if (timer.current) clearTimeout(timer.current);
+      void send(true);
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', retry);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', retry);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [send]);
+
+  // Other tabs of this browser share the cache: each edit is told to them (and theirs
+  // to this one), so no tab's cached copy overwrites another's unsent edits. A tab that
+  // opens says hello and the others answer with their unsent edits, so edits made while
+  // it was loading (after it read the cache) still reach it.
+  const channel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(key);
+    ch.onmessage = (ev: MessageEvent) => {
+      if (isHello(ev.data)) {
+        const c = cacheRef.current;
+        if (hasPending(c)) ch.postMessage({ ops: c.pending, at: { ...c.at } } satisfies TabMessage);
+        return;
+      }
+      const { ops, at } = readMessage(ev.data);
+      if (Object.keys(ops).length) update((c) => receiveOps(c, ops, at));
+    };
+    ch.postMessage(TAB_HELLO);
+    channel.current = ch;
+    return () => {
+      ch.close();
+      channel.current = null;
+    };
+  }, [key, update]);
+
+  /** A change to the sheet, recorded as per-cell edits to send (and told to the other tabs). */
+  const edit = useCallback((f: (d: Draft) => Draft) => {
+    const prev = view(cacheRef.current);
+    const ops = diffOps(prev, f(prev));
+    if (!Object.keys(ops).length) return;
+    const when = Date.now();
+    update((c) => addEdits(c, ops, when));
+    const at: Record<string, number> = {};
+    for (const k of Object.keys(ops)) at[k] = when;
+    channel.current?.postMessage({ ops, at } satisfies TabMessage);
+  }, [update]);
 
   const set = useCallback((card: CollectionCardOut, finish: Finish, qty: number | null, family: string) => {
     setSaved(null);
-    setDraft((d) => setCell(d, card, finish, qty, family));
-  }, []);
+    edit((d) => setCell(d, card, finish, qty, family));
+  }, [edit]);
 
   /** Stage `n` more copies (negative takes some back off the pending amount, never below 0). */
   const add = useCallback((card: CollectionCardOut, finish: Finish, n: number, family: string) => {
     setSaved(null);
-    setDraft((d) => addPending(d, card, finish, n, family));
-  }, []);
+    edit((d) => addPending(d, card, finish, n, family));
+  }, [edit]);
 
   /** Stage exactly `n` copies to add (0 drops the cell from the draft). */
   const setToAdd = useCallback((card: CollectionCardOut, finish: Finish, n: number, family: string) => {
     setSaved(null);
-    setDraft((d) => setPending(d, card, finish, n, family));
-  }, []);
+    edit((d) => setPending(d, card, finish, n, family));
+  }, [edit]);
 
   /** A typed cell in the active edit mode (add stages copies to add, modify sets the count). */
   const type = useCallback((card: CollectionCardOut, finish: Finish, n: number | null, mode: EditMode, family: string) => {
     setSaved(null);
-    setDraft((d) => typeCell(d, card, finish, n, mode, family));
-  }, []);
+    edit((d) => typeCell(d, card, finish, n, mode, family));
+  }, [edit]);
 
   /** Rebase the cells a preview/save found stale on the collection's current counts (flags them). */
   const rebase = useCallback((rows: readonly StaleRow[]) => {
-    setDraft((d) => rebaseStale(d, rows));
-  }, []);
+    edit((d) => rebaseStale(d, rows));
+  }, [edit]);
 
   /** Throw away the listed cells (keys from `cellKey`), back to what you own. */
   const revert = useCallback((keys: readonly string[]) => {
-    setDraft((d) => {
+    edit((d) => {
       const next = { ...d };
       for (const k of keys) delete next[k];
       return next;
     });
-  }, []);
+  }, [edit]);
 
   /** Keep your count in a flagged cell (all flagged cells when no card is given). */
   const confirm = useCallback((card?: CollectionCardOut, finish?: Finish) => {
-    setDraft((d) => confirmMoved(d, card && finish ? cellKey(card.scryfall_id, finish) : undefined));
-  }, []);
+    edit((d) => confirmMoved(d, card && finish ? cellKey(card.scryfall_id, finish) : undefined));
+  }, [edit]);
 
   const refresh = () => Promise.all(['collection', 'holdings', 'undo', 'decks'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
@@ -77,6 +235,19 @@ export function useChecklist() {
     setSaving(true);
     setError(null);
     try {
+      // Re-read the server's draft first: a cell another device or tab already saved
+      // (or changed) must not be saved again from this sheet — above all an "add N".
+      try {
+        const latest = await qc.fetchQuery({ ...draftQuery(), staleTime: 0 });
+        const next = afterFetch(cacheRef.current, latest, true);
+        if (Object.keys(diffOps(sent, view(next))).length) {
+          update(() => next);
+          setError('your draft changed on another device or tab. Check the counts, then save again.');
+          return false;
+        }
+      } catch {
+        // can't read the draft: the save below reports what's wrong
+      }
       const r = await collectionChecklist({ body: { family: familyLabel(summary.families), changes: toChanges(sent) } });
       if (r.error !== undefined || !r.data) {
         const detail = (r.error as { detail?: unknown } | undefined)?.detail;
@@ -84,7 +255,7 @@ export function useChecklist() {
           // The collection moved: show its counts and flag the cells to recheck.
           await qc.invalidateQueries({ queryKey: ['collection'] });
           // ChecklistNotes explains the flagged cells (summary.moved).
-          setDraft((d) => rebaseStale(d, detail.stale));
+          edit((d) => rebaseStale(d, detail.stale));
         } else if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') {
           // Structured refusals (below pledged: {message, below}) carry their words in `message`.
           setError((detail as { message: string }).message);
@@ -96,7 +267,8 @@ export function useChecklist() {
       // Fresh counts first, so saved cells never flash their old value and an
       // edit made meanwhile starts from the right count.
       await refresh();
-      setDraft((d) => dropSaved(d, sent));
+      edit((d) => dropSaved(d, sent));
+      void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
       setSaved(r.data);
       return true;
     } catch (e) {
@@ -107,8 +279,11 @@ export function useChecklist() {
     }
   };
 
+  /** Throw the draft away: every cell you see is dropped through the same PATCH as any
+   *  edit — one write at a time, retried until it lands, so a failed or racing request
+   *  can never bring discarded counts back. */
   const discard = () => {
-    setDraft({});
+    edit(() => ({}));
     setError(null);
   };
 
@@ -118,7 +293,7 @@ export function useChecklist() {
     withResolver: true,
   });
 
-  return { draft, summary, dirty, set, type, rebase, revert, add, setToAdd, confirm, save, saving, error, saved, discard, blocker };
+  return { draft, summary, dirty, set, type, rebase, revert, add, setToAdd, confirm, save, saving, error, saved, discard, blocker, syncError };
 }
 
 export type Checklist = ReturnType<typeof useChecklist>;

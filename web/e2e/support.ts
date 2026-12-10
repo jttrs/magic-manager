@@ -8,6 +8,7 @@ import recipes from './fixtures/recipes.json' with { type: 'json' };
 import deckDetail from './fixtures/deck-detail.json' with { type: 'json' };
 import ranking from './fixtures/ranking-mono-red.json' with { type: 'json' };
 import rankingOptions from './fixtures/ranking-options.json' with { type: 'json' };
+import { clearDraft, dropSavedFromDraft, getDraft, newDraft, patchDraft, type DraftMock } from './draftMock';
 import { planPreview } from './planPreview';
 import companionErrors from '../../extension/errors.json' with { type: 'json' };
 
@@ -28,10 +29,35 @@ export { planPreview };
 
 export const fixtures = { compare, commanders, families, collectionBlb, decks, recipes, deckDetail, ranking, rankingOptions };
 
-export async function mockApi(page: Page, overrides: Record<string, (url: URL) => { status?: number; json: unknown }> = {}) {
+/** The server's per-user Edit counts draft (GET/PATCH/DELETE /api/collection/checklist/draft), kept per page so it survives reloads. */
+const DRAFT_PATH = '/api/collection/checklist/draft';
+const drafts = new WeakMap<Page, DraftMock>();
+
+/** Call from a mocked save (POST /api/collection/checklist) that succeeds, before answering:
+ *  like the server, the saved cells leave the draft. */
+export function savedDraft(page: Page, body: { changes: Parameters<typeof dropSavedFromDraft>[1] }): void {
+  const d = drafts.get(page);
+  if (d) dropSavedFromDraft(d, body.changes);
+}
+
+export async function mockApi(
+  page: Page,
+  overrides: Record<string, (url: URL) => { status?: number; json: unknown }> = {},
+  opts: { draft?: Record<string, unknown> } = {},
+) {
+  const draft = newDraft(opts.draft);
+  drafts.set(page, draft);
   await page.route('https://cards.scryfall.io/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await page.route((u) => u.pathname.startsWith('/api/'), (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === DRAFT_PATH && !(DRAFT_PATH in overrides)) {
+      const method = route.request().method();
+      const { status = 200, json } =
+        method === 'PATCH' ? patchDraft(draft, route.request().postDataJSON() as Parameters<typeof patchDraft>[1])
+        : method === 'DELETE' ? clearDraft(draft)
+        : getDraft(draft);
+      return route.fulfill({ status, json });
+    }
     for (const [prefix, fn] of Object.entries(overrides)) {
       if (url.pathname.startsWith(prefix)) {
         const { status = 200, json } = fn(url);

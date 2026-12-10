@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, planPreview, test } from './support';
+import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, mockApi, planPreview, savedDraft, test } from './support';
 
 // The spreadsheet is the list view; `edit` picks what a typed number means (add = copies acquired).
 const COUNT_URL = `${COLLECTION_URL}&count=true&view=list`;
@@ -18,8 +18,10 @@ const saved = (n: number, added: number, removed = 0) => ({
 /** Records every save body and answers it (the preview keeps its default offline plan). */
 async function mockSave(page: Page, bodies: Body[], respond: (n: number) => { status?: number; json: unknown }) {
   await page.route('**/api/collection/checklist', (r) => {
-    bodies.push(r.request().postDataJSON() as Body);
+    const body = r.request().postDataJSON() as Body;
+    bodies.push(body);
     const { status = 200, json } = respond(bodies.length);
+    if (status === 200) savedDraft(page, body);
     return r.fulfill({ status, json });
   });
 }
@@ -213,8 +215,10 @@ test('checklist: counts typed while a save is in flight are kept', async ({ page
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route('**/api/collection/checklist', async (r) => {
-    bodies.push(r.request().postDataJSON() as Body);
+    const body = r.request().postDataJSON() as Body;
+    bodies.push(body);
     await held;
+    savedDraft(page, body);
     await r.fulfill({ json: saved(1, 2) });
   });
   await page.goto(`${COUNT_URL}&edit=modify`);
@@ -239,4 +243,158 @@ test('checklist: typing in the Card name filter never pulls focus into a count c
   await page.keyboard.type('g');
   await expect(filter).toBeFocused();
   await expect(filter).toHaveValue('ag');
+});
+
+const DRAFT_API = '**/api/collection/checklist/draft';
+const ALANIA = 'Alania, Divergent Storm BLB 327 nonfoil';
+const ALANIA_ID = 'f9dc7b8e-d381-49a0-a7f8-c8cd9acadc54';
+const ALANIA_KEY = `${ALANIA_ID}|nonfoil`;
+
+test('checklist draft is kept on the server: an edit is PATCHed and comes back with the browser cache gone', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/collection/checklist/draft'));
+  const settled = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/api/collection/checklist/draft'));
+  await page.getByLabel(ALANIA).click();
+  await page.keyboard.type('5');
+  const body = (await sent).postDataJSON() as { set: Record<string, { qty: number }>; drop: string[] };
+  expect(Object.keys(body.set)).toEqual([ALANIA_KEY]);
+  expect(body.set[ALANIA_KEY].qty).toBe(6); // owned 1 + 5 to add
+  await expect(page.getByLabel(ALANIA)).toHaveValue('5');
+  // Let the PATCH settle, then forget everything this browser cached.
+  await settled;
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByLabel(ALANIA)).toHaveValue('5');
+});
+
+test('checklist: a draft already on the server shows as edited on load', async ({ page }) => {
+  await mockApi(page, {}, {
+    draft: { [ALANIA_KEY]: { id: ALANIA_ID, finish: 'nonfoil', qty: 7, was: 1, min: 0, unit: null, name: 'Alania, Divergent Storm', family: 'Bloomburrow', adds: true } },
+  });
+  await page.goto(COUNT_URL);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('6');
+  await expect(page.getByRole('button', { name: /^Review .+…$/ })).toBeVisible();
+});
+
+test('checklist: a failed sync says the draft is only in this browser, and clears once it syncs', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  let fail = true;
+  await page.route(DRAFT_API, (r) => {
+    if (fail && r.request().method() === 'PATCH') return r.fulfill({ status: 500, json: { detail: 'boom' } });
+    return r.fallback();
+  });
+  await page.getByLabel(ALANIA).click();
+  await page.keyboard.type('3');
+  const note = page.getByText(/isn’t saved to your account yet/);
+  await expect(note).toBeVisible();
+  fail = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(note).toHaveCount(0);
+});
+
+test('checklist: Discard drops the server draft too, even when the first try fails', async ({ page }) => {
+  await mockApi(page, {}, {
+    draft: { [ALANIA_KEY]: { id: ALANIA_ID, finish: 'nonfoil', qty: 7, was: 1, min: 0, unit: null, name: 'Alania, Divergent Storm', family: 'Bloomburrow', adds: true } },
+  });
+  await page.goto(COUNT_URL);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('6');
+  let fail = true;
+  await page.route(DRAFT_API, (r) => {
+    if (fail && r.request().method() === 'PATCH') return r.fulfill({ status: 500, json: { detail: 'boom' } });
+    return r.fallback();
+  });
+  const failed = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.status() === 500);
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Discard copies' }).click();
+  await failed;
+  fail = false;
+  const dropped = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok());
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const body = (await dropped).request().postDataJSON() as { drop: string[] };
+  expect(body.drop).toEqual([ALANIA_KEY]);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByLabel(ALANIA)).toHaveValue('');
+});
+
+test('checklist: a sync the server refuses says why', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  await page.route(DRAFT_API, (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 422, json: { detail: 'the draft holds at most 10,000 cells; save or discard some counts' } }) : r.fallback(),
+  );
+  await page.getByLabel(ALANIA).click();
+  await page.keyboard.type('3');
+  await expect(page.getByText('Your draft couldn’t be saved to your account: the draft holds at most 10,000 cells; save or discard some counts. It’s kept in this browser.')).toBeVisible();
+});
+
+test('checklist: Save re-reads the draft, so a count another device already saved is not saved twice', async ({ page }) => {
+  await mockApi(page, {}, {
+    draft: { [ALANIA_KEY]: { id: ALANIA_ID, finish: 'nonfoil', qty: 7, was: 1, min: 0, unit: null, name: 'Alania, Divergent Storm', family: 'Bloomburrow', adds: true } },
+  });
+  const bodies: Body[] = [];
+  await mockSave(page, bodies, () => ({ json: saved(1, 6) }));
+  await page.goto(COUNT_URL);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('6');
+  // Another device saves it: the server drops the cell.
+  await page.route(DRAFT_API, (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ json: { rev: 5, updated_at: null, cells: {}, conflict: false } }) : r.fallback(),
+  );
+  await page.getByRole('button', { name: /^Review 6 copies to add/ }).click();
+  await review(page).getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText(/your draft changed on another device or tab/)).toBeVisible();
+  expect(bodies).toHaveLength(0);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('');
+});
+
+test('checklist: two tabs share their unsent edits, so neither overwrites the other\'s', async ({ page }) => {
+  const AGATE = 'Agate-Blade Assassin BLB 82 nonfoil';
+  const AZURE = 'Azure Beastbinder BLB 41 nonfoil';
+  const offline = async (p: Page) => p.route(DRAFT_API, (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
+  const other = await page.context().newPage();
+  await mockApi(other);
+  // This tab can't write its cache (storage full), so a tab opened after the edit only
+  // learns it from the hello answer.
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await offline(page);
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).fill('3'); // before the other tab opens: it says hello and is told
+  await offline(other);
+  await other.goto(COUNT_URL);
+  await expect(other.getByLabel(ALANIA)).toHaveValue('3');
+  await other.getByLabel(AGATE).fill('2');
+  await expect(page.getByLabel(AGATE)).toHaveValue('2');
+  await page.getByLabel(AZURE).fill('1'); // the other tab caches it: it must still hold this tab's edits
+  await expect(other.getByLabel(AZURE)).toHaveValue('1');
+  await other.close();
+  await page.close();
+
+  const fresh = await page.context().newPage();
+  await mockApi(fresh);
+  await offline(fresh);
+  await fresh.goto(COUNT_URL);
+  await expect(fresh.getByLabel(ALANIA)).toHaveValue('3');
+  await expect(fresh.getByLabel(AGATE)).toHaveValue('2');
+  await expect(fresh.getByLabel(AZURE)).toHaveValue('1');
+});
+
+test('checklist: leaving the page sends the edits the debounce still holds', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).click();
+  await page.clock.pauseAt(Date.now() + 60_000); // the debounce never fires on its own
+  const patches: unknown[] = [];
+  await page.route(DRAFT_API, (r) => {
+    if (r.request().method() === 'PATCH') patches.push(r.request().postDataJSON());
+    return r.fallback();
+  });
+  await page.keyboard.type('3');
+  await expect(page.getByLabel(ALANIA)).toHaveValue('3');
+  expect(patches).toHaveLength(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({ set: { [ALANIA_KEY]: { qty: expect.any(Number) } } });
 });

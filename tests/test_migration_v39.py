@@ -51,6 +51,21 @@ def test_upsert_keeps_layout_when_later_json_lacks_it(tmp_db, make_card):
     assert got == ("transform", BACK)
 
 
+def test_upsert_takes_a_new_back_when_the_layout_is_named(tmp_db, make_card):
+    """A full Scryfall payload (it names its layout) replaces face 2's image, or
+    clears it — the COALESCE rule would have kept a stale back forever."""
+    new_back = "https://img/back-v2.jpg"
+    with db.connect() as conn:
+        db.upsert_card(conn, make_card(id="a", **_transform()))
+        moved = _transform()
+        moved["card_faces"][1]["image_uris"] = {"normal": new_back}
+        db.upsert_card(conn, make_card(id="a", **moved))
+        assert conn.execute("SELECT back_image_uri FROM cards").fetchone()[0] == new_back
+        db.upsert_card(conn, make_card(id="a", layout="normal", image_uris={"normal": FRONT}))
+        got = tuple(conn.execute("SELECT layout, back_image_uri FROM cards").fetchone())
+    assert got == ("normal", None)
+
+
 def test_backfill_layouts(tmp_db, make_card, seed_cards, monkeypatch, tmp_path):
     seed_cards([make_card(id="a"), make_card(id="b", collector_number="2")])
     with db.connect() as conn:

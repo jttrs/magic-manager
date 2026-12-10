@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import db
-from . import collection_prefs
+from . import checklist_draft, collection_prefs
 from .analytics import consent
 # Your data, parents before children — the one registry is ``layout``. Card/price/
 # EDHREC/tag tables are caches and are never touched (cards only ever grow, so
@@ -42,7 +42,7 @@ from .layout import USER_TABLES
 # that describe the card catalog live in ``catalog_settings`` (V36), which a
 # restore never touches.
 KEEP_SETTINGS = (consent.SETTING_KEY, collection_prefs.SETTING_KEY, collection_prefs.FAMILY_RULES_KEY,
-                 collection_prefs.VARIANT_KINDS_KEY)
+                 collection_prefs.VARIANT_KINDS_KEY, checklist_draft.SETTING_KEY)
 
 SESSION_GAP_SECONDS = 30 * 60
 SNAPSHOT_FILE = "undo.db"

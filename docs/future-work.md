@@ -56,13 +56,6 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
-- **Card inspector — e2e + leftovers (review of the Mark all / Turn over / prev-next PR):** a
-  Playwright spec for Collection *Mark all shown* (badge count), inspector ←/→ + arrows (no wrap,
-  keys ignored in inputs and on widgets that handle them) and Turn over on a recorded two-faced
-  fixture; vitest for `useSelection.addMany` and the Copy-list menu's mark-all gating. Leftovers:
-  `cards.back_image_uri` is COALESCE-kept, so a Scryfall change to face 2 keeps the old back (needs
-  a layout-aware projection); unguarded `sessionStorage.setItem` in `useSelection` if a huge *Mark
-  all* hits the quota.
 - **Price history — web chart:** `price_trends.trend` already returns a weekly series and
   checkpoints. Surface it as a chart in the card inspector (one printing) and on Collection
   (the shown families, owned copies), via an `api/` adapter over the same engine.
@@ -79,11 +72,6 @@ Small PRs, one per item.
   sends every catalogued printing of ~37 families (~19 MB uncompressed, ~1.5 s on the owner's
   data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings
   when only owned cards are shown, fetching the rest when Missing is switched on.
-
-- **Edit counts draft on the server:** Collection's Edit counts draft lives in browser storage
-  (`mm.collection.checklist`), so it doesn't follow you to another device or browser. Store it
-  per user (a user table, so via the `db-upgrade` skill) and keep localStorage as the offline
-  cache. Owner decision 2026-12-06: browser storage first, server side later.
 
 - **CLI account delete and undo:** `mm auth delete-user` doesn't hold the web undo guard lock
   (the web route does) — a restore in flight could race the delete.
