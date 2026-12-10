@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import collectionZnr from './fixtures/collection-znr.json' with { type: 'json' };
 import familiesUnowned from './fixtures/families-unowned.json' with { type: 'json' };
-import { expect, mockApi, planPreview, test } from './support';
+import { expect, mockApi, planPreview, savedDraft, test } from './support';
 
 type Body = { family: string; changes: { scryfall_id: string; finish: string; add: number }[] };
 
@@ -23,6 +23,7 @@ async function mockUnowned(page: Page, saves: Body[]) {
   await page.route('**/api/collection/checklist', (r) => {
     const body = r.request().postDataJSON() as Body;
     saves.push(body);
+    savedDraft(page, body);
     return r.fulfill({ json: { ingest_id: 11, added: body.changes.length, updated: 0, zeroed: 0, copies_added: 7, copies_removed: 0, rows: body.changes.map((c) => ({ scryfall_id: c.scryfall_id, finish: c.finish, old_qty: 0, new_qty: c.add })) } });
   });
 }

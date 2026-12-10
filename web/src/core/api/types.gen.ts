@@ -1173,6 +1173,14 @@ export type ChecklistDraftPatchIn = {
      * Cell keys to remove.
      */
     drop?: Array<string>;
+    /**
+     * At
+     *
+     * When each edit (a key in set or drop) was made, ms since the epoch; an edit older than the stored one for its cell is ignored. A key without a time always applies.
+     */
+    at?: {
+        [key: string]: number;
+    };
 };
 
 /**

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, mockApi, planPreview, test } from './support';
+import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, mockApi, planPreview, savedDraft, test } from './support';
 
 // The spreadsheet is the list view; `edit` picks what a typed number means (add = copies acquired).
 const COUNT_URL = `${COLLECTION_URL}&count=true&view=list`;
@@ -18,8 +18,10 @@ const saved = (n: number, added: number, removed = 0) => ({
 /** Records every save body and answers it (the preview keeps its default offline plan). */
 async function mockSave(page: Page, bodies: Body[], respond: (n: number) => { status?: number; json: unknown }) {
   await page.route('**/api/collection/checklist', (r) => {
-    bodies.push(r.request().postDataJSON() as Body);
+    const body = r.request().postDataJSON() as Body;
+    bodies.push(body);
     const { status = 200, json } = respond(bodies.length);
+    if (status === 200) savedDraft(page, body);
     return r.fulfill({ status, json });
   });
 }
@@ -213,8 +215,10 @@ test('checklist: counts typed while a save is in flight are kept', async ({ page
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route('**/api/collection/checklist', async (r) => {
-    bodies.push(r.request().postDataJSON() as Body);
+    const body = r.request().postDataJSON() as Body;
+    bodies.push(body);
     await held;
+    savedDraft(page, body);
     await r.fulfill({ json: saved(1, 2) });
   });
   await page.goto(`${COUNT_URL}&edit=modify`);
@@ -340,4 +344,57 @@ test('checklist: Save re-reads the draft, so a count another device already save
   await expect(page.getByText(/your draft changed on another device or tab/)).toBeVisible();
   expect(bodies).toHaveLength(0);
   await expect(page.getByLabel(ALANIA)).toHaveValue('');
+});
+
+test('checklist: two tabs share their unsent edits, so neither overwrites the other\'s', async ({ page }) => {
+  const AGATE = 'Agate-Blade Assassin BLB 82 nonfoil';
+  const AZURE = 'Azure Beastbinder BLB 41 nonfoil';
+  const offline = async (p: Page) => p.route(DRAFT_API, (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
+  const other = await page.context().newPage();
+  await mockApi(other);
+  // This tab can't write its cache (storage full), so a tab opened after the edit only
+  // learns it from the hello answer.
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await offline(page);
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).fill('3'); // before the other tab opens: it says hello and is told
+  await offline(other);
+  await other.goto(COUNT_URL);
+  await expect(other.getByLabel(ALANIA)).toHaveValue('3');
+  await other.getByLabel(AGATE).fill('2');
+  await expect(page.getByLabel(AGATE)).toHaveValue('2');
+  await page.getByLabel(AZURE).fill('1'); // the other tab caches it: it must still hold this tab's edits
+  await expect(other.getByLabel(AZURE)).toHaveValue('1');
+  await other.close();
+  await page.close();
+
+  const fresh = await page.context().newPage();
+  await mockApi(fresh);
+  await offline(fresh);
+  await fresh.goto(COUNT_URL);
+  await expect(fresh.getByLabel(ALANIA)).toHaveValue('3');
+  await expect(fresh.getByLabel(AGATE)).toHaveValue('2');
+  await expect(fresh.getByLabel(AZURE)).toHaveValue('1');
+});
+
+test('checklist: leaving the page sends the edits the debounce still holds', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).click();
+  await page.clock.pauseAt(Date.now() + 60_000); // the debounce never fires on its own
+  const patches: unknown[] = [];
+  await page.route(DRAFT_API, (r) => {
+    if (r.request().method() === 'PATCH') patches.push(r.request().postDataJSON());
+    return r.fallback();
+  });
+  await page.keyboard.type('3');
+  await expect(page.getByLabel(ALANIA)).toHaveValue('3');
+  expect(patches).toHaveLength(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({ set: { [ALANIA_KEY]: { qty: expect.any(Number) } } });
 });

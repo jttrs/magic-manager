@@ -339,6 +339,7 @@ class ChecklistDraftPatchIn(BaseModel):
     base_rev: int = Field(ge=0, description="The rev your edits start from.")
     set: dict[str, DraftCell] = Field(default_factory=dict, description="Cells to store, keyed '<scryfall_id>|<finish>'.")
     drop: list[str] = Field(default_factory=list, max_length=checklist_draft.MAX_CELLS, description="Cell keys to remove.")
+    at: dict[str, int] = Field(default_factory=dict, description="When each edit (a key in set or drop) was made, ms since the epoch; an edit older than the stored one for its cell is ignored. A key without a time always applies.")
 
 
 def _draft_out(d: dict) -> ChecklistDraftOut:
@@ -352,9 +353,9 @@ def get_checklist_draft() -> ChecklistDraftOut:
 
 
 def patch_checklist_draft(req: ChecklistDraftPatchIn) -> ChecklistDraftOut:
-    """Per-cell edits to the stored draft; the last edit to a cell wins. ValueError → 422."""
+    """Per-cell edits to the stored draft; the newest edit of a cell wins. ValueError → 422."""
     cells = {k: v.model_dump(exclude_none=True) for k, v in req.set.items()}
-    return _draft_out(checklist_draft.patch(req.base_rev, cells, req.drop))
+    return _draft_out(checklist_draft.patch(req.base_rev, cells, req.drop, req.at))
 
 
 def clear_checklist_draft() -> ChecklistDraftOut:

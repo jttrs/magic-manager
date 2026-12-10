@@ -24,7 +24,7 @@ def key(sid="a", finish="nonfoil"):
 
 
 def test_empty_draft(tmp_db):
-    assert cd.get() == {"rev": 0, "updated_at": None, "cells": {}}
+    assert cd.get() == {"rev": 0, "updated_at": None, "cells": {}, "at": {}, "dropped": {}}
 
 
 def test_patch_sets_drops_and_bumps_rev(tmp_db):
@@ -189,3 +189,36 @@ def test_routes_and_save_drops_saved_cells(tmp_db, seed_cards, make_card):
         assert set(client.get("/api/collection/checklist/draft").json()["cells"]) == {key("b")}
         r = client.delete("/api/collection/checklist/draft")
         assert r.status_code == 200 and r.json()["cells"] == {}
+
+
+def test_a_late_older_edit_never_overwrites_a_newer_one(tmp_db):
+    # A timed-out PATCH (edit made at t=100) that the server still receives after the
+    # newer one (t=200) is ignored, set or drop; a re-send of the same edit applies.
+    cd.patch(0, {key(): cell(qty=6)}, at={key(): 200})
+    d = cd.patch(0, {key(): cell(qty=5)}, at={key(): 100})
+    assert d["cells"][key()]["qty"] == 6 and d["rev"] == 1   # nothing written
+    cd.patch(1, {}, [key()], at={key(): 150})
+    assert cd.get()["cells"][key()]["qty"] == 6
+    assert cd.patch(1, {key(): cell(qty=6)}, at={key(): 200})["rev"] == 2   # same edit again: applies
+    # A drop is remembered: an older late set can't bring the cell back, a newer one can.
+    cd.patch(2, {}, [key()], at={key(): 300})
+    assert cd.patch(3, {key(): cell(qty=9)}, at={key(): 250})["cells"] == {}
+    assert cd.patch(3, {key(): cell(qty=9)}, at={key(): 400})["cells"][key()]["qty"] == 9
+    # No time: always applies (an older client).
+    assert cd.patch(4, {key(): cell(qty=1)})["cells"][key()]["qty"] == 1
+    with pytest.raises(ValueError):
+        cd.patch(5, {key(): cell()}, at={key(): -1})
+
+
+def test_saved_and_discarded_cells_refuse_a_late_resend(tmp_db):
+    cd.patch(0, {key(): cell(qty=3), key("b"): cell("b", qty=1)}, at={key(): 100, key("b"): 100})
+    cd.drop_saved([CountChange(scryfall_id="a", finish="nonfoil", qty=3, expected=0)])
+    assert set(cd.get()["cells"]) == {key("b")}
+    assert key() not in cd.patch(0, {key(): cell(qty=3)}, at={key(): 100})["cells"]   # the saved edit, late
+    assert cd.patch(0, {key(): cell(qty=4)}, at={key(): 101})["cells"][key()]["qty"] == 4   # a new one
+    cd.clear()
+    assert cd.patch(0, {key("b"): cell("b", qty=1)}, at={key("b"): 100})["cells"] == {}
+    # Old drops are forgotten after a week of newer edits.
+    week = cd.DROPPED_KEEP_MS
+    cd.patch(0, {key("c"): cell("c")}, at={key("c"): 100 + week + 10})
+    assert key("b") not in cd.get()["dropped"]
