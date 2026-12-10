@@ -119,6 +119,9 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | outlet / other | `remove` (a cost), `move` (counters of any kind, incl. a leaving creature's counters onto another), `double`, `proliferate` (+ "another counter of each kind") |
 | removal | target (enabler) | `destroy`, `exile` (not blink, which returns it), `damage` (burn that can hit a creature, incl. "choose target …, then … damage to that creature"), `shrink` (-N/-N, +N/-N, -1/-1 counters), `bounce` (to hand, or tuck onto or into a library; airbend), `fight` (fight and bite), `combat` (kills what it blocks or is blocked by — Basilisks, Cockatrice, Wall of Tears) — each incl. auras that act on the creature they enchant and "each opponent exiles/returns one they control" |
 | | wipe (enabler) | `destroy`, `exile`, `damage`, `shrink`, `bounce` — all or each (or each one an opponent controls), incl. overload |
+| draw | you (enabler) | `one` (a card, incl. cycling, blitz, "target/each player draws a card"), `many` (two or more, X, that many, a card for each), `engine` (a recurring trigger or an ability that doesn't use the card up), `clue` (investigate, Clue tokens), `monarch` (you become the monarch) |
+| | other enablers | `loot` (draw then discard, discard then draw — incl. across two sentences and an additional-cost discard —, connive, learn, recruit, Blood tokens), `wheel` (a hand discarded, shuffled or exiled — or any number of cards from it — then a new one drawn), `others` (another player draws: target/each opponent, a controller or owner, gift a card, an opponent becomes the monarch) |
+| | matters (payoff) | `you` (whenever you draw, your second/third card, cards drawn this turn), `replace` (a replacement on your draws: draw two instead, look first), `opponent` (whenever an opponent draws, cards opponents drew this turn) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -147,6 +150,23 @@ cross-check uses the leaf slugs (`removal-destroy`, `removal-exile`,
 `removal-bounce`, `removal-tuck`, `removal-toughness`, `removal-fight`,
 `burn-creature`) on both groups, plus `sweeper` on `removal.wipe` and on
 `sacrifice.forces` (edict wipes).
+
+Draw: "target player" and "each player" draw count as you drawing too
+(`draw.you.one`/`many`) and as `draw.others`, since the target is usually you
+and a symmetric draw feeds you. Impulse (look at or exile the top and put
+or play it) isn't drawing. Replacements on another player's draws, draw hate
+("can't draw more than one card"), the draw step as timing, and
+back-references ("for each card drawn this way") are family `ignore`s.
+Tagger's `pure-draw` sits on `draw.you` (Clues and cycling are under it,
+so they're `draw.you.clue` and a cycling keyword rule); `loot` + `rummage` on
+`draw.loot`; `wheel-symmetrical`, `wheel-one-sided`, `miniwheel` on
+`draw.wheel`; `force-draw` on `draw.others`; `repeatable-clues` on
+`draw.you.clue`; `draw-matters` on the payoff group and
+`second-draw-matters` on `draw.matters.you`. `draw.you.one`, `many` and `engine` carry no slug: Tagger's
+`cantrip`, `burst-draw` and `repeatable-pure-draw` judge the whole card (a
+draw in the sentence after a trigger, impulse as burst draw, the monarch as
+repeatable), which a one-sentence rule can't see; the parent's check
+covers recall.
 
 ## 4. Method: authoring or extending a function
 
