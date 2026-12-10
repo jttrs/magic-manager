@@ -217,25 +217,30 @@ test('“Missing means” is a Settings preference, not a rail filter, and it st
   await expect((await means()).getByRole('radio', { name: 'The card' })).toBeChecked();
 });
 
-test('the copy picker: marked count badge, clear the marks, and a disabled picker says why', async ({ page }) => {
+test('the copy picker: marked count badge, clear the marks, and with nothing to buy it still offers Mark all', async ({ page }) => {
   await page.goto(COLLECTION_URL); // owned cards only: nothing to buy
   const picker = page.getByRole('button', { name: 'Copy a list for a store' });
-  await expect(picker).toHaveAttribute('aria-disabled', 'true');
+  // Nothing to buy, but the shown cards can still be marked: the menu opens for that, stores disabled.
+  await expect(picker).not.toHaveAttribute('aria-disabled', 'true');
   await expect(picker).toHaveAttribute('aria-description', /Nothing to buy/);
-  await picker.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await picker.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toContainText('Nothing to buy');
+  await expect(menu.getByRole('menuitem', { name: /TCGplayer/ })).toHaveAttribute('aria-disabled', 'true');
+  await menu.getByRole('menuitem', { name: `Mark all ${ownedN} shown cards` }).click();
+  await expect(page.getByRole('button', { name: /^Unmark / })).toHaveCount(ownedN);
+  await picker.click();
+  await page.getByRole('menuitem', { name: `Clear all ${ownedN} marks` }).click();
+  await expect(page.getByRole('button', { name: /^Unmark / })).toHaveCount(0);
 
   const marks = page.getByRole('button', { name: /^Mark / });
   await marks.nth(0).click();
   await marks.nth(0).click(); // the first mark became Unmark, so nth(0) is the next card
-  await expect(picker).not.toHaveAttribute('aria-disabled', 'true');
   await expect(picker).toContainText('2');
   await picker.click();
   await expect(page.getByRole('menu')).toContainText('Copy 2 marked cards');
   await page.getByRole('menuitem', { name: 'Clear all 2 marks' }).click();
   await expect(page.getByRole('button', { name: /^Unmark / })).toHaveCount(0);
-  await expect(picker).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('earmarked cards carry a mark, and a filter shows only them', async ({ page }) => {

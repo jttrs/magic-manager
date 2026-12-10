@@ -330,6 +330,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(decks, "unclassified_precon_count", lambda **k: 0)
     monkeypatch.setattr(scryfall_art, "backfill_illustration_ids", lambda: 0)
     monkeypatch.setattr(sets, "backfill_tcgplayer_ids", lambda: 0)
+    monkeypatch.setattr(sets, "backfill_layouts", lambda: 0)
 
 
 def test_post_merge_split_rehearsal(split_data, post_v36, no_network, capsys):
