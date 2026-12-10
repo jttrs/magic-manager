@@ -6,7 +6,7 @@ import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, clockOffset, diffOps, hasPending, isHello, readAck, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabAck, type TabMessage } from '../../core/checklistSync';
+import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, clockOffset, diffOps, editTime, hasPending, isHello, readAck, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabAck, type TabMessage } from '../../core/checklistSync';
 
 const draftQuery = () =>
   queryOptions({
@@ -109,8 +109,10 @@ export function useChecklist() {
     update((c) => afterFetch(c, data, trust));
   }, [serverDraft.data, serverDraft.dataUpdatedAt, fresh, update]);
 
+  const mounted = useRef(true);
   const retryLater = useCallback((again: () => void) => {
     if (retryTimer.current) clearTimeout(retryTimer.current);
+    if (!mounted.current) return; // the view is gone: the edits stay cached for the next visit
     retryTimer.current = setTimeout(again, RETRY_MS);
   }, []);
 
@@ -119,13 +121,14 @@ export function useChecklist() {
   const patch = useCallback(async (keepalive: boolean, again: () => void) => {
     const sent: Pending = cacheRef.current.pending;
     const body = toPatch(cacheRef.current);
+    const sentAt = body.at ?? {};
     const small = !keepalive || new TextEncoder().encode(JSON.stringify(body)).length <= KEEPALIVE_MAX_BYTES;
     const limit = timeoutSignal(SYNC_TIMEOUT_MS);
     try {
       const out = unwrap(await collectionChecklistDraftPatch({ body, signal: limit.signal, keepalive: keepalive && small }));
       offset.current = clockOffset(out.server_time, Date.now());
-      update((c) => afterPatch(c, sent, out));
-      channel.current?.postMessage({ ack: { sent, out } } satisfies TabAck);
+      update((c) => afterPatch(c, sent, out, sentAt));
+      channel.current?.postMessage({ ack: { sent, at: sentAt, out } } satisfies TabAck);
       setSyncError(null);
       if (out.conflict) void qc.invalidateQueries({ queryKey: ['checklistDraft'] });
     } catch (e) {
@@ -140,15 +143,16 @@ export function useChecklist() {
   /** Send the unsent edits; one PATCH at a time (edits made meanwhile go in the next).
    *  Across tabs too: a Web Lock lets one tab send while the others wait for its
    *  answer, so the same edits aren't sent once per tab. `keepalive` lets the request
-   *  outlive the page (sent as the tab closes; it doesn't wait for the lock). */
-  const send = useCallback(async (keepalive = false): Promise<void> => {
+   *  outlive the page; `closing` (the page is going away) sends without the lock, which
+   *  may not be granted before the page is gone. */
+  const send = useCallback(async (keepalive = false, closing = false): Promise<void> => {
     if (inFlight.current || !hasPending(cacheRef.current)) return;
     if (retryTimer.current) clearTimeout(retryTimer.current);
     const again = () => void send();
     inFlight.current = true;
     try {
       const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-      if (keepalive || !locks) {
+      if (closing || !locks) {
         await patch(keepalive, again);
         return;
       }
@@ -158,7 +162,7 @@ export function useChecklist() {
         // the retry covers a tab that closed mid-send).
         if (!lock) return retryLater(again);
         // An answer that arrived while waiting may have taken everything.
-        if (hasPending(cacheRef.current)) await patch(false, again);
+        if (hasPending(cacheRef.current)) await patch(keepalive, again);
       });
     } catch {
       retryLater(again); // the lock itself failed: try again later
@@ -166,8 +170,12 @@ export function useChecklist() {
       inFlight.current = false;
     }
   }, [key, patch, retryLater]);
-  useEffect(() => () => {
-    if (retryTimer.current) clearTimeout(retryTimer.current);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
   }, []);
 
   // Debounce: every edit restarts the timer; a settled PATCH changes the cache, which re-arms it for edits made in flight.
@@ -186,21 +194,24 @@ export function useChecklist() {
     // debounce still holds now, so it reaches the account instead of waiting for the
     // next visit from this browser. A request already in flight carries on; edits
     // made during it stay cached here.
-    const flush = () => {
+    // Closing goes without the lock (it may not be granted in time); a hidden tab may
+    // come back, so it takes the lock like any send.
+    const flush = (closing: boolean) => {
       if (timer.current) clearTimeout(timer.current);
-      void send(true);
+      void send(true, closing);
     };
+    const leave = () => flush(true);
     const hidden = () => {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') flush(false);
     };
     window.addEventListener('online', retry);
     window.addEventListener('focus', retry);
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', hidden);
     return () => {
       window.removeEventListener('online', retry);
       window.removeEventListener('focus', retry);
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', leave);
       document.removeEventListener('visibilitychange', hidden);
     };
   }, [send]);
@@ -221,7 +232,7 @@ export function useChecklist() {
       }
       const ack = readAck(ev.data);
       if (ack) {
-        update((c) => afterPatch(c, ack.sent, ack.out));
+        update((c) => afterPatch(c, ack.sent, ack.out, ack.at));
         setSyncError(null);
         return;
       }
@@ -241,7 +252,7 @@ export function useChecklist() {
     const prev = view(cacheRef.current);
     const ops = diffOps(prev, f(prev));
     if (!Object.keys(ops).length) return;
-    const when = Date.now() + offset.current; // on the server's clock
+    const when = editTime(cacheRef.current, Date.now() + offset.current);
     update((c) => addEdits(c, ops, when));
     const at: Record<string, number> = {};
     for (const k of Object.keys(ops)) at[k] = when;

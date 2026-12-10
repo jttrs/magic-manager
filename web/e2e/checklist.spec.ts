@@ -405,18 +405,23 @@ test('checklist: a draft sync that hangs gives up after 15 s and is sent again',
   await page.getByLabel(ALANIA).click();
   await page.clock.pauseAt(Date.now() + 60_000);
   let patches = 0;
+  let retried: { set: Record<string, unknown> } | undefined;
   await page.route(DRAFT_API, (r) => {
     if (r.request().method() !== 'PATCH') return r.fallback();
     patches += 1;
-    return patches === 1 ? new Promise<void>(() => {}) : r.fallback(); // the first one never answers
+    if (patches === 1) return new Promise<void>(() => {}); // the first one never answers
+    retried = r.request().postDataJSON() as { set: Record<string, unknown> };
+    return r.fallback();
   });
   await page.keyboard.type('3');
   await page.clock.runFor(800);
   await expect.poll(() => patches).toBe(1);
   await page.clock.runFor(14_000);
   expect(patches).toBe(1); // still waiting on the hung request
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').fill('1'); // made while it hangs: goes in the retry
   await page.clock.runFor(1_000 + 10_000); // gave up at 15 s; tried again 10 s later
   await expect.poll(() => patches).toBe(2);
+  expect(Object.keys(retried?.set ?? {})).toHaveLength(2); // both edits, the hung one's and the new one
   await expect(page.getByText(/isn’t saved to your account yet/)).toHaveCount(0); // the retry landed
 });
 
@@ -440,6 +445,7 @@ test('checklist: with two tabs open, one sends each edit and the other drops it'
   await mockApi(other);
   let patches = 0;
   for (const p of [page, other]) {
+    await p.clock.install();
     await p.route(DRAFT_API, (r) => {
       if (r.request().method() === 'PATCH') patches += 1;
       return r.fallback();
@@ -449,7 +455,10 @@ test('checklist: with two tabs open, one sends each edit and the other drops it'
   }
   await page.getByLabel(ALANIA).fill('3');
   await expect(other.getByLabel(ALANIA)).toHaveValue('3');
+  for (const p of [page, other]) await p.clock.runFor(1_000);
   await expect.poll(() => patches).toBe(1);
-  await page.waitForTimeout(2_000); // both debounces have long fired
+  // Past the 10 s retry a tab that found the lock taken would make: the ack left it nothing to send.
+  for (const p of [page, other]) await p.clock.runFor(12_000);
+  await page.waitForTimeout(300);
   expect(patches).toBe(1);
 });

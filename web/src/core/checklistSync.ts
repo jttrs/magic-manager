@@ -18,7 +18,13 @@ export type EditTimes = Readonly<Record<string, number>>;
 
 /** What this browser caches (localStorage). `at` is absent in caches written before
  *  edits were timed: an edit without a time always applies on the server. */
-export type DraftCache = { v: 2; rev: number; server: Draft; pending: Pending; at?: EditTimes };
+export type DraftCache = { v: 2; rev: number; server: Draft; pending: Pending; at?: EditTimes; last?: number };
+
+/** The time for an edit made now: on the server's clock (`now` already corrected), and
+ *  always after every edit this browser has made or heard of (`c.last`). The clock
+ *  offset jitters by the network delay, and an edit timed before an earlier one of the
+ *  same cell would be ignored by the server. */
+export const editTime = (c: DraftCache, now: number): number => Math.max(Math.round(now), (c.last ?? -1) + 1);
 
 export const emptyCache = (): DraftCache => ({ v: 2, rev: 0, server: {}, pending: {} });
 
@@ -51,7 +57,7 @@ export const addOps = (pending: Pending, ops: Pending): Pending => ({ ...pending
 export function addEdits(c: DraftCache, ops: Pending, when: number): DraftCache {
   const at: Record<string, number> = { ...c.at };
   for (const k of Object.keys(ops)) at[k] = when;
-  return { ...c, pending: addOps(c.pending, ops), at };
+  return { ...c, pending: addOps(c.pending, ops), at, last: Math.max(c.last ?? -1, when) };
 }
 
 /** Only the times of edits still pending. */
@@ -94,14 +100,17 @@ const fromServer = (cells: ChecklistDraftOut['cells']): Draft => readDraft(JSON.
  *  server, so they are never sent again — only edits made here while it was in
  *  flight (a cell edited again) stay. Take the server's draft unless a newer read
  *  already arrived (`out.rev` below the cached rev). */
-export function afterPatch(c: DraftCache, sent: Pending, out: ChecklistDraftOut): DraftCache {
+export function afterPatch(c: DraftCache, sent: Pending, out: ChecklistDraftOut, sentAt?: EditTimes): DraftCache {
   const pending: Record<string, DraftEntry | null> = {};
   for (const [k, e] of Object.entries(c.pending)) {
-    if (!(k in sent) || !sameEntry(sent[k], e)) pending[k] = e;
+    // Kept: not sent, sent with another value, or edited again since (newer than the
+    // sent edit, even with the same value — the server may have ignored the sent one).
+    const newer = sentAt?.[k] !== undefined && (c.at?.[k] ?? -1) > sentAt[k];
+    if (!(k in sent) || !sameEntry(sent[k], e) || newer) pending[k] = e;
   }
   const at = timesFor(c.at, pending);
   if (out.rev < c.rev) return { ...c, pending, at };
-  return { v: 2, rev: out.rev, server: fromServer(out.cells), pending, at };
+  return { v: 2, rev: out.rev, server: fromServer(out.cells), pending, at, last: c.last };
 }
 
 /** A server read: take it, keep every unsent edit on top. An older rev than the one
@@ -132,11 +141,12 @@ export function readCache(raw: string | null): DraftCache {
     server: readDraft(JSON.stringify(o.server ?? {})),
     pending: readOps(o.pending),
     at: readTimes(o.at),
+    ...(Number.isInteger(o.last) && (o.last as number) >= 0 ? { last: o.last as number } : {}),
   };
 }
 
 export const writeCache = (c: DraftCache): string | null =>
-  Object.keys(c.server).length || hasPending(c) ? JSON.stringify(c) : null;
+  Object.keys(c.server).length || hasPending(c) || c.last !== undefined ? JSON.stringify(c) : null;
 
 /** Edits another tab of this browser made (sent over the tab channel): taken as if made
  *  here, so every tab shows them and caches them — a tab closed while offline leaves
@@ -154,7 +164,9 @@ export function receiveOps(c: DraftCache, ops: Pending, at: EditTimes = {}): Dra
     if (at[k] !== undefined) times[k] = at[k];
     else delete times[k];
   }
-  return Object.keys(fresh).length ? { ...c, pending: addOps(c.pending, fresh), at: times } : c;
+  const heard = Math.max(c.last ?? -1, ...Object.values(at));
+  if (!Object.keys(fresh).length) return heard > (c.last ?? -1) ? { ...c, last: heard } : c;
+  return { ...c, pending: addOps(c.pending, fresh), at: times, last: heard };
 }
 
 /** Edit times read back (cache or tab channel): whole non-negative ms only. */
@@ -177,15 +189,15 @@ export const clockOffset = (serverTime: number, receivedAt: number): number =>
 
 /** What the tab that sent a PATCH tells the others once it lands: the edits it sent and
  *  the server's answer, so they drop the same edits instead of sending them again. */
-export type TabAck = { ack: { sent: Pending; out: ChecklistDraftOut } };
+export type TabAck = { ack: { sent: Pending; at: EditTimes; out: ChecklistDraftOut } };
 
 /** A tab-channel ack, checked; null when the message isn't one. */
-export function readAck(raw: unknown): { sent: Pending; out: ChecklistDraftOut } | null {
+export function readAck(raw: unknown): { sent: Pending; at: EditTimes; out: ChecklistDraftOut } | null {
   if (!raw || typeof raw !== 'object' || !('ack' in raw)) return null;
-  const a = (raw as { ack?: { sent?: unknown; out?: unknown } }).ack;
+  const a = (raw as { ack?: { sent?: unknown; at?: unknown; out?: unknown } }).ack;
   const out = a?.out as Partial<ChecklistDraftOut> | undefined;
   if (!out || typeof out !== 'object' || !Number.isInteger(out.rev) || !out.cells || typeof out.cells !== 'object') return null;
-  return { sent: readOps(a?.sent), out: out as ChecklistDraftOut };
+  return { sent: readOps(a?.sent), at: readTimes(a?.at), out: out as ChecklistDraftOut };
 }
 
 /** What a tab sends when it opens its channel; the others answer with their unsent edits. */
