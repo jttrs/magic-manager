@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .. import card_earmarks, collection_view, count_edit, family_status, gallery, scenes, scryfall, scryfall_tags, sets
+from .. import card_earmarks, checklist_draft, collection_view, count_edit, family_status, gallery, scenes, scryfall, scryfall_tags, sets
 from .edhrec import FunctionRootOut, function_roots
 from .ids import SetCode
 from .jobs import Artifact, JobResult, JobSpec, ProgressEvent, ProgressFn, register
@@ -301,9 +301,64 @@ def preview_checklist(req: ChecklistIn) -> ChecklistPreviewOut:
 
 
 def save_checklist(req: ChecklistIn) -> ChecklistOut:
-    """Edited checklist counts → ONE ``checklist`` ingest event (set and add rows)."""
-    res = count_edit.apply_counts(_changes(req), label=f"web:checklist · {req.family}")
+    """Edited checklist counts → ONE ``checklist`` ingest event (set and add rows).
+    The saved cells then leave the user's stored draft (``checklist_draft.drop_saved``)."""
+    changes = _changes(req)
+    res = count_edit.apply_counts(changes, label=f"web:checklist · {req.family}")
+    checklist_draft.drop_saved(changes)
     return ChecklistOut(**res)
+
+
+# ---------- the Edit counts draft, kept per user ----------
+
+class DraftCell(BaseModel):
+    """One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``).
+    Shape only: the bounds are ``checklist_draft.normalize`` (the one cell rule)."""
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    finish: Literal["nonfoil", "foil"]
+    qty: int
+    was: int
+    min: int = 0
+    unit: float | None = None
+    name: str
+    family: str
+    moved: bool | None = None
+    adds: bool | None = None
+
+
+class ChecklistDraftOut(BaseModel):
+    rev: int = Field(description="Goes up on every write.")
+    updated_at: str | None
+    cells: dict[str, DraftCell]
+    conflict: bool = Field(False, description="Another tab or device wrote since your base_rev (your edits still applied).")
+
+
+class ChecklistDraftPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_rev: int = Field(ge=0, description="The rev your edits start from.")
+    set: dict[str, DraftCell] = Field(default_factory=dict, description="Cells to store, keyed '<scryfall_id>|<finish>'.")
+    drop: list[str] = Field(default_factory=list, max_length=checklist_draft.MAX_CELLS, description="Cell keys to remove.")
+
+
+def _draft_out(d: dict) -> ChecklistDraftOut:
+    return ChecklistDraftOut(rev=d["rev"], updated_at=d["updated_at"],
+                             cells={k: DraftCell(**v) for k, v in d["cells"].items()},
+                             conflict=d.get("conflict", False))
+
+
+def get_checklist_draft() -> ChecklistDraftOut:
+    return _draft_out(checklist_draft.get())
+
+
+def patch_checklist_draft(req: ChecklistDraftPatchIn) -> ChecklistDraftOut:
+    """Per-cell edits to the stored draft; the last edit to a cell wins. ValueError → 422."""
+    cells = {k: v.model_dump(exclude_none=True) for k, v in req.set.items()}
+    return _draft_out(checklist_draft.patch(req.base_rev, cells, req.drop))
+
+
+def clear_checklist_draft() -> ChecklistDraftOut:
+    return _draft_out(checklist_draft.clear())
 
 
 # ---------- job: read a family's catalog ----------

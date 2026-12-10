@@ -332,7 +332,8 @@ export function ChecklistActions({ checklist: c }: { checklist: Checklist }) {
 export function ChecklistNotes({ checklist: c }: { checklist: Checklist }) {
   const low = c.summary.belowPledged;
   const moved = c.summary.moved;
-  if (!c.error && !low.length && !moved) return null;
+  const unsynced = c.syncError !== null && c.summary.cells > 0;
+  if (!c.error && !low.length && !moved && !unsynced) return null;
   return (
     <div className="mx-sheet mb-2 flex flex-col gap-1 text-sm">
       {c.error && <p role="alert" className="text-danger">Couldn’t save: {c.error}</p>}
@@ -344,6 +345,13 @@ export function ChecklistNotes({ checklist: c }: { checklist: Checklist }) {
           <Button tone="paper" emphasis="nav" onClick={() => c.confirm()}>Keep all my counts</Button>
         </p>
       )}
+      {unsynced && (
+        <p role="status" className="text-ink-muted">
+          {c.syncError
+            ? `Your draft couldn’t be saved to your account: ${c.syncError.replace(/\.?$/, '.')} It’s kept in this browser.`
+            : 'Your draft isn’t saved to your account yet — it’s kept in this browser and will sync when the connection is back.'}
+        </p>
+      )}
       {low.length > 0 && (
         <p className="text-danger">
           {low[0].name} has {low[0].min} {low[0].min === 1 ? 'copy' : 'copies'} in built decks — break {low[0].min === 1 ? 'it' : 'them'} down before setting fewer{low.length > 1 ? ` (and ${low.length - 1} more)` : ''}.
@@ -353,7 +361,7 @@ export function ChecklistNotes({ checklist: c }: { checklist: Checklist }) {
   );
 }
 
-/** Asks before leaving Collection with unsaved counts (they stay in this browser either way). */
+/** Asks before leaving Collection with unsaved counts (your draft is kept either way). */
 export function ChecklistLeaveGuard({ checklist: c }: { checklist: Checklist }) {
   const b = c.blocker;
   return (
@@ -364,7 +372,7 @@ export function ChecklistLeaveGuard({ checklist: c }: { checklist: Checklist }) 
       confirmLabel="Leave"
       onConfirm={async () => b.proceed?.()}
     >
-      <p>{fmtInt(c.summary.cells)} {c.summary.cells === 1 ? 'count isn’t' : 'counts aren’t'} saved yet. They stay in this browser — come back to Collection to save or discard them.</p>
+      <p>{fmtInt(c.summary.cells)} {c.summary.cells === 1 ? 'count isn’t' : 'counts aren’t'} saved yet. They’re kept as your draft — come back to Collection to save or discard them.</p>
     </ConfirmDialog>
   );
 }

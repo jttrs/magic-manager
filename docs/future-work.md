@@ -56,6 +56,13 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
+- **Edit counts draft sync — leftovers from its review:** (1) two tabs share one
+  localStorage cache and don't merge on the `storage` event, so while offline one tab's
+  unsent edits can overwrite the other's; (2) the draft PATCH has no timeout, so a hung
+  request blocks syncing until reload; (3) edits made in the last 800 ms before closing the
+  tab are sent only the next time Collection opens on that browser; (4) the e2e draft mock
+  (`web/e2e/support.ts`) doesn't run the cell rule or drop saved cells like the server.
+
 - **Card inspector — e2e + leftovers (review of the Mark all / Turn over / prev-next PR):** a
   Playwright spec for Collection *Mark all shown* (badge count), inspector ←/→ + arrows (no wrap,
   keys ignored in inputs and on widgets that handle them) and Turn over on a recorded two-faced
@@ -79,11 +86,6 @@ Small PRs, one per item.
   sends every catalogued printing of ~37 families (~19 MB uncompressed, ~1.5 s on the owner's
   data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings
   when only owned cards are shown, fetching the rest when Missing is switched on.
-
-- **Edit counts draft on the server:** Collection's Edit counts draft lives in browser storage
-  (`mm.collection.checklist`), so it doesn't follow you to another device or browser. Store it
-  per user (a user table, so via the `db-upgrade` skill) and keep localStorage as the offline
-  cache. Owner decision 2026-12-06: browser storage first, server side later.
 
 - **CLI account delete and undo:** `mm auth delete-user` doesn't hold the web undo guard lock
   (the web route does) — a restore in flight could race the delete.

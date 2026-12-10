@@ -3,6 +3,7 @@ import { AlertDialog } from 'radix-ui';
 import { useId, useMemo, useState } from 'react';
 import { markAccountReturn, takeAccountReturn } from '../../app/accountReturn';
 import { meQuery } from '../../app/auth';
+import { forgetChecklistDrafts } from '../../app/checklistCache';
 import { forgetSearches } from '../../app/lastSearch';
 import { serverModeQuery } from '../../app/queries';
 import { useSettingsSection } from '../../app/settings';
@@ -117,6 +118,7 @@ function DeleteDialog() {
       const r = await accountDelete({ body: { confirm: text } });
       if (!r.response?.ok) throw apiErrorFrom(r.error, r.response);
       forgetSearches(); // the account is gone: so are its remembered filters
+      forgetChecklistDrafts();
       window.location.assign('/?auth_error=account_deleted');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'auth.reauth_required') setStale(true);
