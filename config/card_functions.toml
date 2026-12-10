@@ -1393,7 +1393,7 @@ id = "counters.place"
 label = "Puts +1/+1 counters"
 role = "group"
 about = "Enablers: put +1/+1 counters on creatures you control, or have them enter with counters."
-tagger = ["gains-pp-counters", "gives-pp-counters", "pp-counters-matter"]
+tagger = ["gains-p1-p1-counters", "gives-p1-p1-counters", "p1-p1-counters-matter"]
 
 [[function]]
 id = "counters.place.self"
@@ -1445,7 +1445,7 @@ label = "Triggers on +1/+1 counters"
 about = "Whenever one or more +1/+1 counters are put on a creature (yours or any)."
 match = [{ scope = "clause", pattern = '\+1/\+1 counters? (?:is|are) put on\b|\byou put (?:one or more )?\+1/\+1 counters?\b' }]
 scryfall = ['o:/\+1\/\+1 counters? (is|are) put on/', 'o:/you put (one or more )?\+1\/\+1 counters?/']
-tagger = ["pp-counters-matter"]
+tagger = ["p1-p1-counters-matter"]
 pairs_with = ["counters.place", "counters.proliferate"]
 [function.examples]
 must = ["Herd Baloth", "Simic Ascendancy", "Fathom Mage", "Enduring Scalelord", "Chekov and McCoy"]
@@ -1458,7 +1458,7 @@ about = "Static payoffs and conditions on creatures with +1/+1 counters, or scal
 match = [{ scope = "sentence", pattern = '\b(?:with|without|has|have|had|has no|have no) (?:(?:exactly|at least) [a-z]+ |(?:a|an|one or more|[a-z]+ or more|no) )?\+1/\+1 counters? on (?:it|them|him|her)\b|(?<!\ba )(?<!\bthat )\b(?:for each|number of|amount of) \+1/\+1 counters?\b|\byou.ve put (?:one or more|[a-z]+ or more|a) \+1/\+1 counters?\b|\beach \+1/\+1 counter on\b' }]
 exclude = [{ scope = "sentence", pattern = '\b(?:enters?|escapes|battlefield)\b[^.]*\bwith\b', reason = "a creature entering with counters — placement, tagged counters.place" }]
 scryfall = ['o:/(with|without|has|have|had)[a-z ]* \+1\/\+1 counters? on (it|them|him|her)/', 'o:/(for each|number of|amount of) \+1\/\+1 counter/', 'o:/put (one or more|[a-z]+ or more|a) \+1\/\+1 counters?/', 'o:/each \+1\/\+1 counter on/']
-tagger = ["pp-counters-matter", "repeatable-proliferate"]
+tagger = ["p1-p1-counters-matter", "repeatable-proliferate"]
 pairs_with = ["counters.place", "counters.proliferate"]
 [function.examples]
 must = ["Abzan Falconer", "Herald of Secret Streams", "Wave Goodbye", "Kid Loki", "Forgotten Ancient", "Hangarback Walker"]
@@ -1471,7 +1471,7 @@ role = "outlet"
 about = "An activated ability or cost that removes +1/+1 counters from your creatures — spends what the enablers placed."
 match = [{ scope = "sentence", pattern = '^[^:"]*\bremove [^:".]*\+1/\+1 counters?\b[^:"]*:' }]
 scryfall = ['o:/remove [^:.]*\+1\/\+1 counters?[^:]*:/']
-tagger = ["pp-counters-matter"]
+tagger = ["p1-p1-counters-matter"]
 pairs_with = ["counters.place", "counters.proliferate"]
 [function.examples]
 must = ["Pentavus"]
@@ -1487,7 +1487,7 @@ match = [
   { scope = "sentence", pattern = '\bmove [^.]*\bcounters?\b[^.]*\bonto\b|\bput (?:its|those) counters on\b' },
 ]
 scryfall = ['o:/move [^.]*\+1\/\+1 counters?/', 'o:/put (its|their|those|the|all) \+1\/\+1 counters onto/', 'o:/move [^.]*counters?[^.]*onto/', 'o:/put (its|those) counters on/']
-tagger = ["pp-counters-matter"]
+tagger = ["p1-p1-counters-matter"]
 pairs_with = ["counters.place"]
 [function.examples]
 must = ["Forgotten Ancient", "Bioshift", "Scrounging Bandar", "The Ozolith", "Nesting Grounds", "Resourceful Defense", "Fate Transfer", "Essence Channeler", "Joraga Peach"]
@@ -1502,7 +1502,7 @@ match = [
   { scope = "sentence", pattern = '\bdouble the number of\b[^.]*\bcounters?\b' },
 ]
 scryfall = ['o:/counters would be put/', 'o:/would put (one or more )?(\+1\/\+1 )?counters/', 'o:/double the number of[^.]*counters?/', 'o:/for each \+1\/\+1 counter on[^.]*put (another|an additional)/']
-tagger = ["counter-doubler", "pp-counters-matter", "repeatable-proliferate"]
+tagger = ["counter-doubler", "p1-p1-counters-matter", "repeatable-proliferate"]
 pairs_with = ["counters.place"]
 [function.examples]
 must = ["Hardened Scales", "Doubling Season", "Corpsejack Menace", "Branching Evolution", "Kalonian Hydra"]

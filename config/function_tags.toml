@@ -36,8 +36,8 @@
 #     `discard-outlet` (loot/rummage — your own discard as a cost).
 #   - Mill = `mill` (self-mill + opponent mill; self-mill incl. surveil is a
 #     graveyard-deck function too). Graveyard hate = `hate-graveyard`.
-#   - +1/+1 counters = `gives-pp-counters` (puts counters on others) +
-#     `pp-counters-matter` (payoffs), NOT `gains-pp-counters` (creatures that
+#   - +1/+1 counters = `gives-p1-p1-counters` (puts counters on others) +
+#     `p1-p1-counters-matter` (payoffs), NOT `gains-p1-p1-counters` (creatures that
 #     grow themselves — a keyword, not a deck function).
 #   - Haste enabler = `gives-haste` (not `gains-haste`, the creature's own keyword).
 #   - Blink = `flicker`; Cost reduction = `cost-reducer`; Extra combat =
@@ -164,8 +164,8 @@ tags = [
 key = "counters"
 label = "+1/+1 counters"
 tags = [
-  { id = "c1100c9e-08bf-4845-9263-1a5f86b9005f", slug = "gives-pp-counters" },
-  { id = "aaba92d3-4e92-4ac7-9111-3576e1fc178c", slug = "pp-counters-matter" },
+  { id = "c1100c9e-08bf-4845-9263-1a5f86b9005f", slug = "gives-p1-p1-counters" },
+  { id = "aaba92d3-4e92-4ac7-9111-3576e1fc178c", slug = "p1-p1-counters-matter" },
 ]
 
 [[roots]]

@@ -489,6 +489,78 @@ def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, 
     return out
 
 
+@dataclass(frozen=True)
+class Overlap:
+    """A tag earned only on wording a family ``ignore`` also describes.
+
+    ``tag()`` never reads ignores (they only explain probe hits), so a match
+    rule can tag a card its own family calls "not this function" — a leak
+    (Doubling Season as a Treasure maker, a die roll as a death trigger). Most
+    overlaps are intended (a fight spell's "target creature you control"), so
+    coverage lists them for review rather than failing on them."""
+    function: str
+    piece: str         # the matched text
+    ignore: Rule       # the ignore whose match overlaps it
+
+
+def _placed_units(text: Text) -> dict[str, list[tuple[str, int]]]:
+    """Each scope's units with their start offset in :attr:`Text.full`, so
+    matches from different scopes compare in one coordinate space. Keywords
+    are not in the text: each gets its own space past its end."""
+    spans = text.spans()
+    clauses = []
+    for si, clause in text.clauses:
+        sentence = text.sentences[si]
+        clauses.append((clause, spans[si][0] + max(sentence.find(clause), 0)))
+    past = len(text.full) + 1
+    return {"sentence": [(u, a) for u, (a, _) in zip(text.sentences, spans)],
+            "clause": clauses, "text": [(text.full, 0)],
+            "keyword": [(k, past * (i + 1)) for i, k in enumerate(text.keywords)]}
+
+
+def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[Overlap]:
+    """The card's direct tags whose EVERY match (no same-scope exclude
+    rejecting its unit) overlaps a family ignore's match — each ignore read on
+    units of its own scope, positions compared in the card's text; keyword
+    ignores only for keyword rules. One :class:`Overlap` per such tag, naming
+    its first match."""
+    text = text or normalize(card)
+    placed = _placed_units(text)
+    ignored: dict[str, list[tuple[Rule, int, int]]] = {}
+    out = []
+    for fid, ev in tag(card, catalog, text=text).items():
+        if ev.via:
+            continue
+        fn = catalog.functions[fid]
+        if fn.family not in ignored:
+            ignored[fn.family] = [(r, off + m.start(), off + m.end())
+                                  for r in catalog.families[fn.family].ignore
+                                  for unit, off in placed.get(r.scope, ())
+                                  for m in r.pattern.finditer(unit)]
+        spans = ignored[fn.family]
+        first, leak = None, False
+        for rule in fn.match:
+            for unit, off in placed.get(rule.scope, ()):
+                if any(x.scope == rule.scope and x.pattern.search(unit) for x in fn.exclude):
+                    continue
+                for m in rule.pattern.finditer(unit):
+                    a, b = off + m.start(), off + m.end()
+                    ig = next((r for r, i, j in spans
+                               if (r.scope == "keyword") == (rule.scope == "keyword")
+                               and i < b and a < j), None)
+                    if ig is None:
+                        leak = True
+                        break
+                    first = first or (m.group(0), ig)
+                if leak:
+                    break
+            if leak:
+                break
+        if not leak and first:
+            out.append(Overlap(fid, first[0], first[1]))
+    return out
+
+
 def tag_all(cards: Iterable[Card], catalog: Catalog) -> dict[str, dict[str, Evidence]]:
     """``{oracle_id: {function_id: Evidence}}`` for every card that has a tag."""
     out = {}
@@ -825,6 +897,10 @@ class FunctionCoverage:
     # card is a family ignore — listed so a miss whose real wording the probe
     # never sees doesn't stay hidden (they don't fail coverage)
     tagger_ignored: list[str] = field(default_factory=list)
+    # tags earned only on wording a family ignore also describes — a leak or an
+    # intended overlap, listed for review (they don't fail coverage):
+    # (card, matched text, the ignore's reason)
+    on_ignored: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -876,6 +952,11 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
     by_oid = {c.oracle_id: c for c in cards}
     names = by_name(cards)
     tagged = tag_all(cards, catalog)
+    on_ignored: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
+    for c in cards:
+        if c.oracle_id in tagged:
+            for o in overlaps(c, catalog):
+                on_ignored[o.function].append((c.name, o.piece, o.ignore.reason))
     rng = random.Random(seed)
     checked_tagger = tagger is not None
     tagger = tagger or {}
@@ -925,7 +1006,8 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
             len(set(hit_ids) - tagged_by_slug) if fn.tagger else 0,
             [(by_oid[o].name, tagged[o][fn.id].unit) for o in picks],
             parity(fn, tagged, by_oid, search=search, count=count) if scryfall_parity and fn.match else None,
-            [s for s in fn.tagger if s not in tagger] if checked_tagger else [], ignored))
+            [s for s in fn.tagger if s not in tagger] if checked_tagger else [], ignored,
+            sorted(on_ignored.get(fn.id, []))))
     famcov = []
     for f in fams:
         status: collections.Counter = collections.Counter()
