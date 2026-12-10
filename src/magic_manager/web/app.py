@@ -570,6 +570,22 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
 
+    # The Edit counts draft: per user, no undo guard (not collection data, like preferences).
+    @app.get("/api/collection/checklist/draft", response_model=collection_api.ChecklistDraftOut, tags=["collection"])
+    def collection_checklist_draft():
+        return collection_api.get_checklist_draft()
+
+    @app.patch("/api/collection/checklist/draft", response_model=collection_api.ChecklistDraftOut, tags=["collection"])
+    def collection_checklist_draft_patch(body: collection_api.ChecklistDraftPatchIn):
+        try:
+            return collection_api.patch_checklist_draft(body)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+    @app.delete("/api/collection/checklist/draft", response_model=collection_api.ChecklistDraftOut, tags=["collection"])
+    def collection_checklist_draft_clear():
+        return collection_api.clear_checklist_draft()
+
     @app.post("/api/collection/checklist", response_model=collection_api.ChecklistOut, tags=["collection"], dependencies=[write("before saving a checklist")])
     def collection_checklist(body: collection_api.ChecklistIn):
         try:

@@ -1122,6 +1122,60 @@ export type CheckOut = {
 };
 
 /**
+ * ChecklistDraftOut
+ */
+export type ChecklistDraftOut = {
+    /**
+     * Rev
+     *
+     * Goes up on every write.
+     */
+    rev: number;
+    /**
+     * Updated At
+     */
+    updated_at: string | null;
+    /**
+     * Cells
+     */
+    cells: {
+        [key: string]: DraftCell;
+    };
+    /**
+     * Conflict
+     *
+     * Another tab or device wrote since your base_rev (your edits still applied).
+     */
+    conflict?: boolean;
+};
+
+/**
+ * ChecklistDraftPatchIn
+ */
+export type ChecklistDraftPatchIn = {
+    /**
+     * Base Rev
+     *
+     * The rev your edits start from.
+     */
+    base_rev: number;
+    /**
+     * Set
+     *
+     * Cells to store, keyed '<scryfall_id>|<finish>'.
+     */
+    set?: {
+        [key: string]: DraftCell;
+    };
+    /**
+     * Drop
+     *
+     * Cell keys to remove.
+     */
+    drop?: Array<string>;
+};
+
+/**
  * ChecklistIn
  */
 export type ChecklistIn = {
@@ -2836,6 +2890,54 @@ export type DraftCardIn = {
      * Count
      */
     count: number;
+};
+
+/**
+ * DraftCell
+ *
+ * One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``).
+ */
+export type DraftCell = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Finish
+     */
+    finish: 'nonfoil' | 'foil';
+    /**
+     * Qty
+     */
+    qty: number;
+    /**
+     * Was
+     */
+    was: number;
+    /**
+     * Min
+     */
+    min?: number;
+    /**
+     * Unit
+     */
+    unit?: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Family
+     */
+    family: string;
+    /**
+     * Moved
+     */
+    moved?: boolean | null;
+    /**
+     * Adds
+     */
+    adds?: boolean | null;
 };
 
 /**
@@ -9906,6 +10008,63 @@ export type CollectionChecklistPreviewResponses = {
 };
 
 export type CollectionChecklistPreviewResponse = CollectionChecklistPreviewResponses[keyof CollectionChecklistPreviewResponses];
+
+export type CollectionChecklistDraftClearData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/collection/checklist/draft';
+};
+
+export type CollectionChecklistDraftClearResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChecklistDraftOut;
+};
+
+export type CollectionChecklistDraftClearResponse = CollectionChecklistDraftClearResponses[keyof CollectionChecklistDraftClearResponses];
+
+export type CollectionChecklistDraftData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/collection/checklist/draft';
+};
+
+export type CollectionChecklistDraftResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChecklistDraftOut;
+};
+
+export type CollectionChecklistDraftResponse = CollectionChecklistDraftResponses[keyof CollectionChecklistDraftResponses];
+
+export type CollectionChecklistDraftPatchData = {
+    body: ChecklistDraftPatchIn;
+    path?: never;
+    query?: never;
+    url: '/api/collection/checklist/draft';
+};
+
+export type CollectionChecklistDraftPatchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CollectionChecklistDraftPatchError = CollectionChecklistDraftPatchErrors[keyof CollectionChecklistDraftPatchErrors];
+
+export type CollectionChecklistDraftPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChecklistDraftOut;
+};
+
+export type CollectionChecklistDraftPatchResponse = CollectionChecklistDraftPatchResponses[keyof CollectionChecklistDraftPatchResponses];
 
 export type CollectionChecklistData = {
     body: ChecklistIn;

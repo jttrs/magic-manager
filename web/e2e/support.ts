@@ -28,10 +28,36 @@ export { planPreview };
 
 export const fixtures = { compare, commanders, families, collectionBlb, decks, recipes, deckDetail, ranking, rankingOptions };
 
-export async function mockApi(page: Page, overrides: Record<string, (url: URL) => { status?: number; json: unknown }> = {}) {
+/** The server's per-user Edit counts draft (GET/PATCH/DELETE /api/collection/checklist/draft), kept per mockApi call so it survives reloads. */
+type DraftMock = { rev: number; cells: Record<string, unknown> };
+const DRAFT_PATH = '/api/collection/checklist/draft';
+
+export async function mockApi(
+  page: Page,
+  overrides: Record<string, (url: URL) => { status?: number; json: unknown }> = {},
+  opts: { draft?: Record<string, unknown> } = {},
+) {
+  const draft: DraftMock = { rev: opts.draft ? 1 : 0, cells: { ...opts.draft } };
+  const draftOut = (conflict = false) => ({ rev: draft.rev, updated_at: null, cells: draft.cells, conflict });
   await page.route('https://cards.scryfall.io/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await page.route((u) => u.pathname.startsWith('/api/'), (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === DRAFT_PATH && !(DRAFT_PATH in overrides)) {
+      const method = route.request().method();
+      if (method === 'PATCH') {
+        const body = route.request().postDataJSON() as { base_rev: number; set: Record<string, unknown>; drop: string[] };
+        const conflict = body.base_rev !== draft.rev;
+        Object.assign(draft.cells, body.set);
+        for (const k of body.drop) delete draft.cells[k];
+        draft.rev += 1;
+        return route.fulfill({ json: draftOut(conflict) });
+      }
+      if (method === 'DELETE') {
+        draft.cells = {};
+        draft.rev += 1;
+      }
+      return route.fulfill({ json: draftOut() });
+    }
     for (const [prefix, fn] of Object.entries(overrides)) {
       if (url.pathname.startsWith(prefix)) {
         const { status = 200, json } = fn(url);

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import type { ChecklistDraftOut } from './api';
+import type { Draft, DraftEntry } from './checklist';
+import { addOps, afterFetch, afterPatch, applyOps, diffOps, emptyCache, hasPending, readCache, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+
+const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
+  id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
+});
+const k = (id: string) => `${id}|nonfoil`;
+const out = (rev: number, cells: Draft): ChecklistDraftOut => ({ rev, updated_at: null, cells: { ...cells }, conflict: false });
+
+describe('checklist draft sync', () => {
+  it('diffs drafts into per-cell edits and applies them back', () => {
+    const prev: Draft = { [k('a')]: e('a', 1), [k('b')]: e('b', 2) };
+    const next: Draft = { [k('a')]: e('a', 3), [k('c')]: e('c', 1), [k('b')]: e('b', 2) };
+    const ops = diffOps(prev, next);
+    expect(ops).toEqual({ [k('a')]: e('a', 3), [k('c')]: e('c', 1) });
+    expect(diffOps(next, prev)).toEqual({ [k('a')]: e('a', 1), [k('c')]: null });
+    expect(applyOps(prev, ops)).toEqual(next);
+    // A flag flip is an edit; absent and false are the same.
+    expect(diffOps({ [k('a')]: e('a', 1) }, { [k('a')]: e('a', 1, { moved: false }) })).toEqual({});
+    expect(Object.keys(diffOps({ [k('a')]: e('a', 1) }, { [k('a')]: e('a', 1, { moved: true }) }))).toEqual([k('a')]);
+  });
+
+  it('shows the server draft with unsent edits on top and builds the PATCH', () => {
+    const c: DraftCache = { v: 2, rev: 4, server: { [k('a')]: e('a', 1), [k('b')]: e('b', 1) }, pending: { [k('a')]: e('a', 5), [k('b')]: null } };
+    expect(view(c)).toEqual({ [k('a')]: e('a', 5) });
+    expect(toPatch(c)).toEqual({ base_rev: 4, set: { [k('a')]: e('a', 5) }, drop: [k('b')] });
+    expect(addOps(c.pending, { [k('b')]: e('b', 9) })).toEqual({ [k('a')]: e('a', 5), [k('b')]: e('b', 9) });
+  });
+
+  it('keeps only the edits made while a PATCH was in flight', () => {
+    const sent = { [k('a')]: e('a', 5), [k('b')]: null };
+    const c: DraftCache = { v: 2, rev: 4, server: {}, pending: { ...sent, [k('a')]: e('a', 6), [k('c')]: e('c', 1) } };
+    const next = afterPatch(c, sent, out(5, { [k('a')]: e('a', 5), [k('d')]: e('d', 2) }));
+    expect(next.rev).toBe(5);
+    expect(next.pending).toEqual({ [k('a')]: e('a', 6), [k('c')]: e('c', 1) });
+    // Another device's cell (d) arrives with the reply.
+    expect(view(next)).toEqual({ [k('a')]: e('a', 6), [k('c')]: e('c', 1), [k('d')]: e('d', 2) });
+  });
+
+  it('takes a newer server read, keeps unsent edits, and ignores an older one', () => {
+    const c: DraftCache = { v: 2, rev: 3, server: {}, pending: { [k('a')]: e('a', 2) } };
+    expect(afterFetch(c, out(2, { [k('z')]: e('z', 1) }))).toBe(c);
+    const n = afterFetch(c, out(7, { [k('z')]: e('z', 1) }));
+    expect(n.rev).toBe(7);
+    expect(view(n)).toEqual({ [k('a')]: e('a', 2), [k('z')]: e('z', 1) });
+  });
+
+  it('reads the cache, uploading a draft saved before drafts were synced', () => {
+    expect(readCache(null)).toEqual(emptyCache());
+    expect(readCache('nope')).toEqual(emptyCache());
+    const legacy = readCache(JSON.stringify({ [k('a')]: e('a', 2), junk: { id: 1 } }));
+    expect(legacy.rev).toBe(0);
+    expect(legacy.server).toEqual({});
+    expect(legacy.pending).toEqual({ [k('a')]: e('a', 2) });
+    const c: DraftCache = { v: 2, rev: 3, server: { [k('a')]: e('a', 1) }, pending: { [k('b')]: e('b', 1), [k('a')]: null } };
+    expect(readCache(writeCache(c))).toEqual(c);
+    expect(writeCache(emptyCache())).toBeNull();
+    expect(hasPending(c)).toBe(true);
+  });
+});

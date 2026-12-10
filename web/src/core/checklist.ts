@@ -1,6 +1,7 @@
-// Checklist mode (Collection): an in-browser draft of owned counts per printing
-// + finish, its running diff, and the save payload. Framework-free; the engine
-// (sets.apply_counts) does the write.
+// Checklist mode (Collection): a draft of owned counts per printing + finish,
+// its running diff, and the save payload. The draft is kept per user on the
+// server (see checklistSync.ts); the engine (count_edit.apply_counts) does the
+// write. Framework-free.
 import type { ChecklistOut, ChecklistPreviewOut, CollectionCardOut, CountIn } from './api';
 import { fmtInt, fmtUsd } from './format';
 
@@ -9,7 +10,7 @@ const FINISHES: readonly Finish[] = ['nonfoil', 'foil'];
 
 /** One edited cell. Carries what the diff needs so the draft stands alone
  *  (it survives reloads and family switches, and saves in one go). */
-type DraftEntry = {
+export type DraftEntry = {
   id: string;
   finish: Finish;
   /** The new count. */

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, planPreview, test } from './support';
+import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, mockApi, planPreview, test } from './support';
 
 // The spreadsheet is the list view; `edit` picks what a typed number means (add = copies acquired).
 const COUNT_URL = `${COLLECTION_URL}&count=true&view=list`;
@@ -237,4 +237,76 @@ test('checklist: typing in the Card name filter never pulls focus into a count c
   await page.keyboard.type('g');
   await expect(filter).toBeFocused();
   await expect(filter).toHaveValue('ag');
+});
+
+const DRAFT_API = '**/api/collection/checklist/draft';
+const ALANIA = 'Alania, Divergent Storm BLB 327 nonfoil';
+const ALANIA_ID = 'f9dc7b8e-d381-49a0-a7f8-c8cd9acadc54';
+const ALANIA_KEY = `${ALANIA_ID}|nonfoil`;
+
+test('checklist draft is kept on the server: an edit is PATCHed and comes back with the browser cache gone', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/collection/checklist/draft'));
+  const settled = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/api/collection/checklist/draft'));
+  await page.getByLabel(ALANIA).click();
+  await page.keyboard.type('5');
+  const body = (await sent).postDataJSON() as { set: Record<string, { qty: number }>; drop: string[] };
+  expect(Object.keys(body.set)).toEqual([ALANIA_KEY]);
+  expect(body.set[ALANIA_KEY].qty).toBe(6); // owned 1 + 5 to add
+  await expect(page.getByLabel(ALANIA)).toHaveValue('5');
+  // Let the PATCH settle, then forget everything this browser cached.
+  await settled;
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByLabel(ALANIA)).toHaveValue('5');
+});
+
+test('checklist: a draft already on the server shows as edited on load', async ({ page }) => {
+  await mockApi(page, {}, {
+    draft: { [ALANIA_KEY]: { id: ALANIA_ID, finish: 'nonfoil', qty: 7, was: 1, min: 0, unit: null, name: 'Alania, Divergent Storm', family: 'Bloomburrow', adds: true } },
+  });
+  await page.goto(COUNT_URL);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('6');
+  await expect(page.getByRole('button', { name: /^Review .+…$/ })).toBeVisible();
+});
+
+test('checklist: a failed sync says the draft is only in this browser, and clears once it syncs', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  let fail = true;
+  await page.route(DRAFT_API, (r) => {
+    if (fail && r.request().method() === 'PATCH') return r.fulfill({ status: 500, json: { detail: 'boom' } });
+    return r.fallback();
+  });
+  await page.getByLabel(ALANIA).click();
+  await page.keyboard.type('3');
+  const note = page.getByText(/isn’t saved to your account yet/);
+  await expect(note).toBeVisible();
+  fail = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(note).toHaveCount(0);
+});
+
+test('checklist: Discard drops the server draft too, even when the first try fails', async ({ page }) => {
+  await mockApi(page, {}, {
+    draft: { [ALANIA_KEY]: { id: ALANIA_ID, finish: 'nonfoil', qty: 7, was: 1, min: 0, unit: null, name: 'Alania, Divergent Storm', family: 'Bloomburrow', adds: true } },
+  });
+  await page.goto(COUNT_URL);
+  await expect(page.getByLabel(ALANIA)).toHaveValue('6');
+  let fail = true;
+  await page.route(DRAFT_API, (r) => {
+    if (fail && r.request().method() === 'PATCH') return r.fulfill({ status: 500, json: { detail: 'boom' } });
+    return r.fallback();
+  });
+  const failed = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.status() === 500);
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Discard copies' }).click();
+  await failed;
+  fail = false;
+  const dropped = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok());
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const body = (await dropped).request().postDataJSON() as { drop: string[] };
+  expect(body.drop).toEqual([ALANIA_KEY]);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByLabel(ALANIA)).toHaveValue('');
 });

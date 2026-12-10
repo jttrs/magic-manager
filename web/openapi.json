@@ -2697,6 +2697,85 @@
         }
       }
     },
+    "/api/collection/checklist/draft": {
+      "get": {
+        "tags": [
+          "collection"
+        ],
+        "summary": "Collection Checklist Draft",
+        "operationId": "collection_checklist_draft",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistDraftOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "collection"
+        ],
+        "summary": "Collection Checklist Draft Clear",
+        "operationId": "collection_checklist_draft_clear",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistDraftOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "collection"
+        ],
+        "summary": "Collection Checklist Draft Patch",
+        "operationId": "collection_checklist_draft_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistDraftPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistDraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/collection/checklist": {
       "post": {
         "tags": [
@@ -6970,6 +7049,79 @@
         ],
         "title": "CheckOut"
       },
+      "ChecklistDraftOut": {
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "title": "Rev",
+            "description": "Goes up on every write."
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "cells": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DraftCell"
+            },
+            "type": "object",
+            "title": "Cells"
+          },
+          "conflict": {
+            "type": "boolean",
+            "title": "Conflict",
+            "description": "Another tab or device wrote since your base_rev (your edits still applied).",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "rev",
+          "updated_at",
+          "cells"
+        ],
+        "title": "ChecklistDraftOut"
+      },
+      "ChecklistDraftPatchIn": {
+        "properties": {
+          "base_rev": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Rev",
+            "description": "The rev your edits start from."
+          },
+          "set": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DraftCell"
+            },
+            "type": "object",
+            "title": "Set",
+            "description": "Cells to store, keyed '<scryfall_id>|<finish>'."
+          },
+          "drop": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Drop",
+            "description": "Cell keys to remove."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_rev"
+        ],
+        "title": "ChecklistDraftPatchIn"
+      },
       "ChecklistIn": {
         "properties": {
           "family": {
@@ -9918,6 +10070,95 @@
           "count"
         ],
         "title": "DraftCardIn"
+      },
+      "DraftCell": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil"
+            ],
+            "title": "Finish"
+          },
+          "qty": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Qty"
+          },
+          "was": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Was"
+          },
+          "min": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Min",
+            "default": 0
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "moved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved"
+          },
+          "adds": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "finish",
+          "qty",
+          "was",
+          "name",
+          "family"
+        ],
+        "title": "DraftCell",
+        "description": "One unsaved cell of the Edit counts sheet (``DraftEntry`` in ``core/checklist.ts``)."
       },
       "DraftCombosIn": {
         "properties": {
