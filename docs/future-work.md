@@ -165,8 +165,12 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  More families, authored the same way (`card-functions-author`): next by EDHREC weight are card
-  draw, ramp, counterspells and protection.
+  More families, authored the same way (`card-functions-author`): next by EDHREC weight are ramp,
+  counterspells and protection.
+  Draw family goldens: the family's ignore shapes (another player's draw, draw hate, "this way"
+  back-references, riders, token replacement) and two lookaheads (`who didn't` on the
+  target/each-player rules, `connives this way` on draw.loot) have no fixture card that fails
+  if they are removed; coverage on the full corpus catches a regression, the offline suite doesn't.
 
 ## 4. Deferred by decision
 
