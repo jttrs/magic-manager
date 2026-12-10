@@ -173,7 +173,9 @@ test('checklist: Use the current counts drops the flagged cells; an emptied draf
   await page.route('**/api/collection/checklist/preview', (r) => {
     const body = r.request().postDataJSON() as Body;
     const plan = planPreview(fixtures.collectionBlb.cards, body.changes);
-    const staleNow = body.changes.some((ch) => ch.scryfall_id === STALE_ID);
+    // Like the server: stale only while the change still starts from the old count — the
+    // rebased re-preview (expected = current) is fine, so the dialog settles on the flagged cells.
+    const staleNow = body.changes.some((ch) => ch.scryfall_id === STALE_ID && ch.expected !== STALE_ROW.current);
     return r.fulfill({ json: staleNow ? { ...plan, ok: false, stale: [STALE_ROW] } : plan });
   });
   await page.goto(`${COUNT_URL}&edit=modify`);
