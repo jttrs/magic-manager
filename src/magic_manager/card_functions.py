@@ -489,6 +489,58 @@ def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, 
     return out
 
 
+@dataclass(frozen=True)
+class Overlap:
+    """A tag earned only on wording a family ``ignore`` also describes.
+
+    ``tag()`` never reads ignores (they only explain probe hits), so a match
+    rule can tag a card its own family calls "not this function" — a leak
+    (Doubling Season as a Treasure maker, a die roll as a death trigger). Most
+    overlaps are intended (a fight spell's "target creature you control"), so
+    coverage lists them for review rather than failing on them."""
+    function: str
+    piece: str         # the matched text
+    ignore: Rule       # the ignore whose match overlaps it
+
+
+def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[Overlap]:
+    """The card's direct tags whose EVERY match (no same-scope exclude
+    rejecting its unit) overlaps a family ignore's match in the same unit —
+    keyword ignores only for keyword rules. One :class:`Overlap` per such tag,
+    naming its first match."""
+    text = text or normalize(card)
+    units = _card_units(text)
+    out = []
+    for fid, ev in tag(card, catalog, text=text).items():
+        if ev.via:
+            continue
+        fn = catalog.functions[fid]
+        ignores = catalog.families[fn.family].ignore
+        first = None
+        for rule in fn.match:
+            for unit in units.get(rule.scope, ()):
+                if any(x.scope == rule.scope and x.pattern.search(unit) for x in fn.exclude):
+                    continue
+                for m in rule.pattern.finditer(unit):
+                    ig = next((r for r in ignores
+                               if (r.scope == "keyword") == (rule.scope == "keyword")
+                               and any(i.start() < m.end() and m.start() < i.end()
+                                       for i in r.pattern.finditer(unit))), None)
+                    if ig is None:
+                        break
+                    first = first or (m.group(0), ig)
+                else:
+                    continue
+                break
+            else:
+                continue
+            break
+        else:
+            if first:
+                out.append(Overlap(fid, first[0], first[1]))
+    return out
+
+
 def tag_all(cards: Iterable[Card], catalog: Catalog) -> dict[str, dict[str, Evidence]]:
     """``{oracle_id: {function_id: Evidence}}`` for every card that has a tag."""
     out = {}
@@ -825,6 +877,10 @@ class FunctionCoverage:
     # card is a family ignore — listed so a miss whose real wording the probe
     # never sees doesn't stay hidden (they don't fail coverage)
     tagger_ignored: list[str] = field(default_factory=list)
+    # tags earned only on wording a family ignore also describes — a leak or an
+    # intended overlap, listed for review (they don't fail coverage):
+    # (card, matched text, the ignore's reason)
+    on_ignored: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -876,6 +932,11 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
     by_oid = {c.oracle_id: c for c in cards}
     names = by_name(cards)
     tagged = tag_all(cards, catalog)
+    on_ignored: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
+    for c in cards:
+        if c.oracle_id in tagged:
+            for o in overlaps(c, catalog):
+                on_ignored[o.function].append((c.name, o.piece, o.ignore.reason))
     rng = random.Random(seed)
     checked_tagger = tagger is not None
     tagger = tagger or {}
@@ -925,7 +986,8 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
             len(set(hit_ids) - tagged_by_slug) if fn.tagger else 0,
             [(by_oid[o].name, tagged[o][fn.id].unit) for o in picks],
             parity(fn, tagged, by_oid, search=search, count=count) if scryfall_parity and fn.match else None,
-            [s for s in fn.tagger if s not in tagger] if checked_tagger else [], ignored))
+            [s for s in fn.tagger if s not in tagger] if checked_tagger else [], ignored,
+            sorted(on_ignored.get(fn.id, []))))
     famcov = []
     for f in fams:
         status: collections.Counter = collections.Counter()

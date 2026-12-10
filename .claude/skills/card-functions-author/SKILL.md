@@ -14,7 +14,7 @@ The method is `docs/card-functions.md` section 4. Scripts decide everything exce
 2. Edit `config/card_functions.toml`: rules, excludes (each with a reason), golden `must` / `must_not`, `scryfall` terms, `tagger` slugs (+ known misses), `pairs_with`.
 3. Rebuild the offline fixture: `uv run python scripts/function_fixture.py`.
 4. `uv run pytest tests/test_card_functions.py`.
-5. `uv run mm functions coverage --family <F>` until exit 0.
+5. `uv run mm functions coverage --family <F>` until exit 0. Then review the report's *Tagged only on wording a family ignore describes* list for the functions you touched: each row is a leak (guard the rule or add an exclude + `must_not` golden) or an intended overlap; tell the user which you judged intended.
 6. `uv run mm functions coverage --family <F> --scryfall` (parity; no ignored terms).
 7. `uv run mm functions drift` — expect retagged rows from your edit; review them.
 8. After the user approves, `uv run mm functions drift --update-baseline` (it refuses unreviewed corpus drift; `--accept-drift` only after the user reviews it) and commit the baseline with the catalog change ([[card-functions-drift]]).
