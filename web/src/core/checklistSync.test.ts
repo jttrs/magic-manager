@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, diffOps, emptyCache, hasPending, readCache, readMessage, readOps, receiveOps, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, diffOps, emptyCache, hasPending, isHello, readCache, readMessage, readOps, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
@@ -123,5 +123,8 @@ describe('checklist draft sync', () => {
     expect(readMessage({ ops: { [k('a')]: e('a', 1) }, at: { [k('a')]: 9, [k('b')]: -1 } })).toEqual({ ops: { [k('a')]: e('a', 1) }, at: { [k('a')]: 9 } });
     expect(readMessage({ [k('a')]: null })).toEqual({ ops: { [k('a')]: null }, at: {} });
     expect(readMessage(7)).toEqual({ ops: {}, at: {} });
+    expect(isHello(TAB_HELLO)).toBe(true);
+    expect(isHello({ ops: {} })).toBe(false);
+    expect(readMessage(TAB_HELLO).ops).toEqual({});
   });
 });

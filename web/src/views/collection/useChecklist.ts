@@ -6,7 +6,7 @@ import { meQuery } from '../../app/auth';
 import { unwrap } from '../../app/queries';
 import { collectionChecklist, collectionChecklistDraft, collectionChecklistDraftPatch, type ChecklistOut, type CollectionCardOut } from '../../core/api';
 import { addPending, cellKey, confirmMoved, dropSaved, familyLabel, rebaseStale, setCell, setPending, summarize, toChanges, typeCell, type Draft, type EditMode, type Finish, type StaleRow } from '../../core/checklist';
-import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, readCache, readMessage, receiveOps, toPatch, view, writeCache, type DraftCache, type Pending, type TabMessage } from '../../core/checklistSync';
+import { addEdits, afterFetch, afterPatch, CHECKLIST_CACHE_KEY, checklistCacheKey, diffOps, hasPending, isHello, readCache, readMessage, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache, type Pending, type TabMessage } from '../../core/checklistSync';
 
 const draftQuery = () =>
   queryOptions({
@@ -150,15 +150,23 @@ export function useChecklist() {
   }, [send]);
 
   // Other tabs of this browser share the cache: each edit is told to them (and theirs
-  // to this one), so no tab's cached copy overwrites another's unsent edits.
+  // to this one), so no tab's cached copy overwrites another's unsent edits. A tab that
+  // opens says hello and the others answer with their unsent edits, so edits made while
+  // it was loading (after it read the cache) still reach it.
   const channel = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel(key);
     ch.onmessage = (ev: MessageEvent) => {
+      if (isHello(ev.data)) {
+        const c = cacheRef.current;
+        if (hasPending(c)) ch.postMessage({ ops: c.pending, at: { ...c.at } } satisfies TabMessage);
+        return;
+      }
       const { ops, at } = readMessage(ev.data);
       if (Object.keys(ops).length) update((c) => receiveOps(c, ops, at));
     };
+    ch.postMessage(TAB_HELLO);
     channel.current = ch;
     return () => {
       ch.close();

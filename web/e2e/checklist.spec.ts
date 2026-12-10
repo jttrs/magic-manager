@@ -352,15 +352,22 @@ test('checklist: two tabs share their unsent edits, so neither overwrites the ot
   const offline = async (p: Page) => p.route(DRAFT_API, (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
   const other = await page.context().newPage();
   await mockApi(other);
-  for (const p of [page, other]) {
-    await offline(p);
-    await p.goto(COUNT_URL);
-  }
-  await page.getByLabel(ALANIA).fill('3');
-  await expect(other.getByLabel(ALANIA)).toHaveValue('3'); // told to the other tab
+  // This tab can't write its cache (storage full), so a tab opened after the edit only
+  // learns it from the hello answer.
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await offline(page);
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).fill('3'); // before the other tab opens: it says hello and is told
+  await offline(other);
+  await other.goto(COUNT_URL);
+  await expect(other.getByLabel(ALANIA)).toHaveValue('3');
   await other.getByLabel(AGATE).fill('2');
   await expect(page.getByLabel(AGATE)).toHaveValue('2');
-  await page.getByLabel(AZURE).fill('1'); // this tab caches last: it must still hold the other tab's edit
+  await page.getByLabel(AZURE).fill('1'); // the other tab caches it: it must still hold this tab's edits
   await expect(other.getByLabel(AZURE)).toHaveValue('1');
   await other.close();
   await page.close();

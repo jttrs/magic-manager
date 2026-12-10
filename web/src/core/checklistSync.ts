@@ -168,6 +168,10 @@ function readTimes(raw: unknown): Record<string, number> {
 /** What one tab tells the others: its edits and when it made them. */
 export type TabMessage = { ops: Pending; at: EditTimes };
 
+/** What a tab sends when it opens its channel; the others answer with their unsent edits. */
+export const TAB_HELLO = { hello: 1 } as const;
+export const isHello = (raw: unknown): boolean => !!raw && typeof raw === 'object' && (raw as { hello?: unknown }).hello === 1;
+
 /** A tab-channel message, checked (a tab still running older code sends bare edits). */
 export function readMessage(raw: unknown): TabMessage {
   if (raw && typeof raw === 'object' && 'ops' in raw) {
