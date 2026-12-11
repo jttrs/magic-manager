@@ -1147,6 +1147,12 @@ export type ChecklistDraftOut = {
      * Another tab or device wrote since your base_rev (your edits still applied).
      */
     conflict?: boolean;
+    /**
+     * Server Time
+     *
+     * The server's clock when it answered, ms since the epoch: the browser times its edits on it, so a device with a wrong clock still orders its edits right.
+     */
+    server_time: number;
 };
 
 /**

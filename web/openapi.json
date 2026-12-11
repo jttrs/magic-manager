@@ -7121,13 +7121,19 @@
             "title": "Conflict",
             "description": "Another tab or device wrote since your base_rev (your edits still applied).",
             "default": false
+          },
+          "server_time": {
+            "type": "integer",
+            "title": "Server Time",
+            "description": "The server's clock when it answered, ms since the epoch: the browser times its edits on it, so a device with a wrong clock still orders its edits right."
           }
         },
         "type": "object",
         "required": [
           "rev",
           "updated_at",
-          "cells"
+          "cells",
+          "server_time"
         ],
         "title": "ChecklistDraftOut"
       },

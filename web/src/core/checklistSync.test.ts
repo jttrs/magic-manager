@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistDraftOut } from './api';
 import type { Draft, DraftEntry } from './checklist';
-import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, diffOps, emptyCache, hasPending, isHello, readCache, readMessage, readOps, receiveOps, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
+import { addOps, afterFetch, afterPatch, applyOps, addEdits, checklistCacheKey, clockOffset, diffOps, editTime, emptyCache, hasPending, isHello, readAck, readCache, readMessage, readOps, receiveOps, retryDelay, TAB_HELLO, toPatch, view, writeCache, type DraftCache } from './checklistSync';
 
 const e = (id: string, qty: number, over: Partial<DraftEntry> = {}): DraftEntry => ({
   id, finish: 'nonfoil', qty, was: 0, min: 0, unit: 1, name: id.toUpperCase(), family: 'Test', ...over,
 });
 const k = (id: string) => `${id}|nonfoil`;
-const out = (rev: number, cells: Draft): ChecklistDraftOut => ({ rev, updated_at: null, cells: { ...cells }, conflict: false });
+const out = (rev: number, cells: Draft): ChecklistDraftOut => ({ rev, updated_at: null, cells: { ...cells }, conflict: false, server_time: 0 });
 
 describe('checklist draft sync', () => {
   it('diffs drafts into per-cell edits and applies them back', () => {
@@ -126,5 +126,35 @@ describe('checklist draft sync', () => {
     expect(isHello(TAB_HELLO)).toBe(true);
     expect(isHello({ ops: {} })).toBe(false);
     expect(readMessage(TAB_HELLO).ops).toEqual({});
+  });
+  it('measures the clock offset and reads acks from other tabs', () => {
+    expect(clockOffset(10_500, 10_000)).toBe(500);
+    expect(clockOffset(Number.NaN, 10_000)).toBe(0);
+    const o = out(4, { [k('a')]: e('a', 2) });
+    expect(readAck({ ack: { sent: { [k('a')]: e('a', 2), bad: 1 }, at: { [k('a')]: 5 }, out: o } })).toEqual({ sent: { [k('a')]: e('a', 2) }, at: { [k('a')]: 5 }, out: o });
+    expect(readAck({ ack: { sent: {}, out: { rev: 'x', cells: {} } } })).toBeNull();
+    expect(readAck({ ops: {} })).toBeNull();
+    // Another tab's ack drops the same edits here, and only those.
+    const c = addEdits(addEdits(emptyCache(), { [k('a')]: e('a', 2) }, 1), { [k('b')]: e('b', 1) }, 2);
+    const acked = afterPatch(c, { [k('a')]: e('a', 2) }, o);
+    expect(acked.pending).toEqual({ [k('b')]: e('b', 1) });
+  });
+  it('never times an edit before one this browser made or heard of', () => {
+    let c = addEdits(emptyCache(), { [k('a')]: e('a', 2) }, editTime(emptyCache(), 1_500));
+    expect(editTime(c, 1_350)).toBe(1_501); // the offset shrank: still after the first
+    expect(editTime(c, 2_000)).toBe(2_000);
+    c = receiveOps(c, {}, { [k('b')]: 3_000 });
+    expect(editTime(c, 2_000)).toBe(3_001);
+    expect(readCache(writeCache({ ...emptyCache(), last: 9 })).last).toBe(9); // kept with nothing else cached
+  });
+
+  it('keeps a newer re-edit with the same value when an older edit is acknowledged', () => {
+    const c = addEdits(emptyCache(), { [k('a')]: e('a', 5) }, 300);
+    const acked = afterPatch(c, { [k('a')]: e('a', 5) }, out(2, {}), { [k('a')]: 100 });
+    expect(acked.pending).toEqual({ [k('a')]: e('a', 5) });
+    expect(afterPatch(c, { [k('a')]: e('a', 5) }, out(2, {}), { [k('a')]: 300 }).pending).toEqual({});
+  });
+  it('backs off retries: 10 s, doubling, at most 5 minutes', () => {
+    expect([1, 2, 3, 4, 5, 6, 20].map(retryDelay)).toEqual([10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000]);
   });
 });

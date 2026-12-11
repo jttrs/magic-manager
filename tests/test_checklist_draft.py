@@ -222,3 +222,32 @@ def test_saved_and_discarded_cells_refuse_a_late_resend(tmp_db):
     week = cd.DROPPED_KEEP_MS
     cd.patch(0, {key("c"): cell("c")}, at={key("c"): 100 + week + 10})
     assert key("b") not in cd.get()["dropped"]
+
+
+def test_draft_responses_carry_the_server_clock(tmp_db):
+    import time
+
+    from magic_manager.web.app import create_app
+    with TestClient(create_app(serve_frontend=False)) as client:
+        before = time.time_ns() // 1_000_000
+        t = client.get("/api/collection/checklist/draft").json()["server_time"]
+        assert before <= t <= time.time_ns() // 1_000_000
+        r = client.patch("/api/collection/checklist/draft", json={"base_rev": 0, "set": {key(): cell()}})
+        assert r.json()["server_time"] >= t
+
+
+def test_times_after_now_count_as_now(tmp_db, monkeypatch):
+    # A device clock running fast (stored before edits used the server's clock, or an
+    # old page still open) can't make the cell's newer edits lose.
+    monkeypatch.setattr(cd, "now_ms", lambda: 1_000)
+    cd.patch(0, {key(): cell(qty=6)}, at={key(): 50_000})          # a fast device
+    assert cd.get()["at"][key()] == 1_000
+    assert cd.patch(1, {key(): cell(qty=7)}, at={key(): 1_000})["cells"][key()]["qty"] == 7
+    # Already stored far ahead (before the clamp): clamped on the next write.
+    with db.connect() as conn:
+        d = cd._read(conn)
+        cd._write(conn, d["rev"] + 1, d["cells"], {key(): 90_000}, {key("b"): 90_000})
+        conn.commit()
+    monkeypatch.setattr(cd, "now_ms", lambda: 2_000)
+    assert cd.patch(3, {key(): cell(qty=8)}, at={key(): 2_000})["cells"][key()]["qty"] == 8
+    assert key("b") in cd.patch(4, {key("b"): cell("b")}, at={key("b"): 2_000})["cells"]

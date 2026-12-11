@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from typing import Any
@@ -41,6 +42,11 @@ MAX_COUNT = 9999   # MAX_CELL_COUNT in web/src/core/checklist.ts
 MAX_AT = 2**53     # an edit time is a JS Date.now()
 #: How long a dropped cell's time is kept to refuse an older late edit of it.
 DROPPED_KEEP_MS = 7 * 24 * 3600 * 1000
+
+
+def now_ms() -> int:
+    """The server's clock in ms since the epoch — what edits are timed on."""
+    return time.time_ns() // 1_000_000
 
 
 def _empty() -> dict[str, Any]:
@@ -152,10 +158,17 @@ def patch(base_rev: int, set_cells: Mapping[str, Any] | None = None,
     times = dict(at or {})
     if _times(times) != times:
         raise ValueError(f"at: edit times are whole milliseconds from 0 to {MAX_AT}")
+    # No edit is made after now: a later time came from a device clock running fast
+    # (stored before edits were timed on the server's clock, or an old page still open),
+    # and would otherwise make the newer edits of its cell lose until real time caught up.
+    now = now_ms()
+    times = {k: min(t, now) for k, t in times.items()}
     with db.connect() as conn:
         db.begin_user_write(conn)
         cur = _read(conn)
-        cells, cell_at, dropped = dict(cur["cells"]), dict(cur["at"]), dict(cur["dropped"])
+        cells = dict(cur["cells"])
+        cell_at = {k: min(t, now) for k, t in cur["at"].items()}
+        dropped = {k: min(t, now) for k, t in cur["dropped"].items()}
 
         def older(k: str) -> bool:   # an edit made before the stored one for this cell
             t = times.get(k)
