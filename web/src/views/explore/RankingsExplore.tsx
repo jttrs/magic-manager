@@ -8,8 +8,7 @@ import { useSelection } from '../../app/selection';
 import { ViewLayout } from '../../components/AppShell';
 import { Button } from '../../components/Button';
 import { CardArt } from '../../components/CardFace';
-import { useInspector } from '../../app/useInspector';
-import { CardInspector } from '../../components/CardInspector';
+import { useInspect } from '../../app/inspect';
 import { CardHover } from '../../components/CardHover';
 import { ColorIdentity, ManaCost } from '../../components/ManaSymbols';
 import { IconAction } from '../../components/IconAction';
@@ -92,7 +91,8 @@ export function RankingsExplore({ search, set, subnav }: Props) {
   const r = ranking.data?.cached ? ranking.data : undefined;
   const scope = (ranking.data?.scope ?? search.rank) as RankScope;
   const cards = useMemo(() => (ranking.data?.rows ?? []).map((x) => rankedCard(scope, x)), [ranking.data, scope]);
-  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(cards);
+  const openCard = useInspect();
+  const inspect = (c: GuideCard) => openCard(c, { list: cards });
   // Marks outlive the page and the name filter: remember every card seen.
   const [seen] = useState(() => new Map<string, GuideCard>());
   const marked = useMemo(() => {
@@ -229,7 +229,6 @@ export function RankingsExplore({ search, set, subnav }: Props) {
           <div className="min-h-0 flex-1">{body}</div>
         </div>
       </GuideSheet>
-      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     </ViewLayout>
   );
 }

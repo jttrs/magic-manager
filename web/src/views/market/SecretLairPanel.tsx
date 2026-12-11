@@ -17,6 +17,7 @@ import { filterSortDrops, SLD_BASIS_LABEL, SLD_LIMITS, sldGap, sldRows, splitBon
 import { CardTile } from '../../components/CardTile';
 import { CardValueCells, CardValueHeads } from './CardValueCells';
 import { fromCostLine } from '../../core/guideCard';
+import { useInspect } from '../../app/inspect';
 import { MasterDetail } from './DealsWorkspace';
 import type { CostState } from './useDealsData';
 import { SldInspector } from './SldInspector';
@@ -182,18 +183,18 @@ function DropTable({ shown, costs, basis, watched, item, onPick }: { shown: SldR
   );
 }
 
-const NO_MARKS: ReadonlySet<string> = new Set();
-const noToggle = () => {};
-
 /** The drop's cards as small tiles: guaranteed first, then each bonus group. */
 function DropTiles({ cost, state, basis }: { cost?: ProductCostOut; state?: CostState; basis: SldBasis }) {
+  const inspect = useInspect();
   if (!cost) return <p className="text-sm text-ink-muted" title={state?.error}>{state?.loading === false ? '—' : '…'}</p>;
   const { cards, named, possible } = splitBonus(cost.lines);
+  // The inspector steps through every tile in the order shown: guaranteed, then each bonus group.
+  const all = [...cards, ...named, ...possible].map((l) => fromCostLine(l, basis));
   const group = (title: string | null, lines: typeof cards) => lines.length > 0 && (
     <section key={title ?? 'cards'} aria-label={title ?? 'Guaranteed cards'} className="flex flex-col gap-1.5">
       {title && <h4 className="text-xs voice-semi font-medium uppercase tracking-caps text-ink-muted">{title}</h4>}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))]">
-        {lines.map((l) => <CardTile key={`${l.scryfall_id}|${l.finish}`} card={fromCostLine(l, basis)} selected={NO_MARKS.has(l.scryfall_id)} onToggle={noToggle} />)}
+        {lines.map((l) => <CardTile key={`${l.scryfall_id}|${l.finish}`} card={fromCostLine(l, basis)} selected={false} onInspect={(c) => inspect(c, { list: all })} />)}
       </div>
     </section>
   );

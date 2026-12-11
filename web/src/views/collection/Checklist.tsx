@@ -1,3 +1,5 @@
+import { CardRef } from '../../components/CardRef';
+import { CARD_REF_NAME } from '../../components/cardRefClass';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '../../components/Button';
@@ -166,7 +168,7 @@ const CountLine = memo(function CountLine({ line, draft, mode, focus, grabFocus,
   return (
     <div className={`min-h-10 items-center ruled ${GRID} ${edited ? 'highlighter' : ''}`}>
       <span className="flex min-w-0 flex-col leading-tight @[26rem]:hidden">
-        <span className="truncate text-sm voice-semi text-ink">{card.name}</span>
+        <CardRef card={card} className={`${CARD_REF_NAME} text-sm voice-semi`} />
         <span className="truncate text-2xs tabular text-ink-muted" translate="no">
           {[card.setCode, card.cn, rarityLetter(card.rarity)].filter(Boolean).join(' · ')}
           {card.tags.length > 0 && ` · ${card.tags.join(' · ')}`}
@@ -175,11 +177,7 @@ const CountLine = memo(function CountLine({ line, draft, mode, focus, grabFocus,
       <span className="hidden truncate text-xs tabular uppercase text-ink-muted @[26rem]:block" translate="no">{data.set_code}</span>
       <span className="hidden truncate text-xs tabular text-ink-muted @[26rem]:block" translate="no">{data.collector_number}</span>
       <span className="hidden min-w-0 @[26rem]:block">
-        {data.scryfall_url ? (
-          <a href={data.scryfall_url} target="_blank" rel="noopener noreferrer" className="block truncate text-sm voice-semi text-ink underline-offset-2 hover:underline">{card.name}</a>
-        ) : (
-          <span className="block truncate text-sm voice-semi text-ink">{card.name}</span>
-        )}
+        <CardRef card={card} className={`${CARD_REF_NAME} block max-w-full text-sm voice-semi`} />
       </span>
       <span className="hidden text-xs tabular text-ink-muted @[26rem]:block" title={data.rarity}>{rarityLetter(data.rarity)}</span>
       <span className="hidden truncate text-xs text-ink-muted @[48rem]:block">{treatmentLabels(data.treatment).join(' · ')}</span>

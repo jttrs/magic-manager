@@ -24,6 +24,7 @@ import { FlagsButton } from './flags/FlagsButton';
 import { AccountButton } from './auth/AccountButton';
 import { useCollectionPrefsSettings } from './settings/CollectionPrefsSettings';
 import { AccountSettings } from './account/AccountSettings';
+import { InspectorProvider } from '../app/inspector';
 
 const NAV = [
   { to: '/collection', label: 'Collection' },
@@ -78,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <PrivacyPrompt />
       <AccountSettings />
-      {children}
+      <InspectorProvider>{children}</InspectorProvider>
     </div>
   );
 }

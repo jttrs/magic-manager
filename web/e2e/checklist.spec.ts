@@ -98,13 +98,14 @@ test('Add mode stages copies to add; Modify mode sets a count; the review lists 
   expect(sent[agate]).toEqual({ scryfall_id: agate, finish: 'nonfoil', qty: 4, expected: 6 });
 });
 
-test('the spreadsheet columns: set, number, linked name, rarity, treatment and prices', async ({ page }) => {
+test('the spreadsheet columns: set, number, name (opens the inspector), rarity, treatment and prices', async ({ page }) => {
   await page.goto(COUNT_URL);
   const row = page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil').locator('xpath=ancestor::div[contains(@class,"ruled")][1]');
-  await expect(row.getByRole('link', { name: 'Alania, Divergent Storm' })).toHaveAttribute('href', 'https://scryfall.com/card/blb/327');
   await expect(row).toContainText('Borderless');
   await expect(row).toContainText('$2.09');
   await expect(row).toContainText('$2.94');
+  await row.getByRole('button', { name: 'Alania, Divergent Storm' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Alania, Divergent Storm');
 });
 
 test('checklist draft survives a reload; Discard asks first and clears it', async ({ page }) => {

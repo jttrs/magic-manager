@@ -60,6 +60,10 @@ test('a deck costs out three ways and its buy list uses the cheapest printings',
   await expect(ledger.getByRole('row', { name: /Buy it sealed/ })).toContainText('$30.00');
   await expect(ledger.getByRole('row', { name: /unused cards first/ })).toContainText('$9.00lowest');
   await expect(page.getByRole('table', { name: /To buy/ })).toContainText('XYZ 9');
+  // a buy-list card's name opens the card inspector
+  await page.getByRole('table', { name: /To buy/ }).getByRole('button', { name: 'Pricey Card' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Pricey Card');
+  await page.keyboard.press('Escape');
   await copyListFor(page, 'ManaPool');
   await expect(page.getByText('Copied 1 line', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('1 cheap-print [manapool]');
@@ -85,6 +89,10 @@ test('cards show the foil premium, filter under a cap and sort smallest first', 
   await page.goto('/market?code=blb&tab=cards');
   await expect(page.getByRole('row', { name: /Pricey Foil/ })).toContainText('+400%');
   await expect(page.getByRole('row', { name: /Surge Card/ })).toContainText('fancy foil');
+  // a card's name opens the inspector, which steps through the table
+  await page.getByRole('button', { name: 'Pricey Foil' }).click();
+  await expect(page.getByRole('dialog')).toContainText(/\d of 3/);
+  await page.keyboard.press('Escape');
 
   await page.goto('/market?code=blb&tab=cards&foilMax=25&sort=foil');
   const rows = page.getByRole('table').getByRole('row');

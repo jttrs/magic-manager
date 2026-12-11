@@ -1,3 +1,6 @@
+import { CardRef } from '../../components/CardRef';
+import { CARD_REF_NAME } from '../../components/cardRefClass';
+import { fromPrinting } from '../../core/guideCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { purchaseReviewQuery, purchaseStoresQuery, unwrap } from '../../app/queries';
@@ -164,7 +167,9 @@ function LineRow({ l }: { l: ReviewLineOut }) {
   return (
     <div role="row" className={`${COLS} ruled grid grid-cols-3 items-start gap-x-3 gap-y-1.5 border-b border-rule py-2`}>
       <span role="cell" className="col-span-full min-w-0 @[42rem]:col-span-1">
-        <span className="block text-md voice-semi font-medium text-ink">{l.name}</span>
+        {l.printing
+          ? <CardRef card={fromPrinting(l.printing)} className={`${CARD_REF_NAME} block max-w-full text-md voice-semi font-medium`}>{l.name}</CardRef>
+          : <span className="block text-md voice-semi font-medium text-ink">{l.name}</span>}
         {set && <span className="block text-xs text-ink-muted">{set}</span>}
         {note && <span className="block text-xs text-ink">{note}</span>}
         {l.kind === 'single' && l.printing != null && l.owned > 0 && <span className="block text-xs text-ink-muted">you own {fmtInt(l.owned)}</span>}

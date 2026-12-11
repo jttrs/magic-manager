@@ -1,3 +1,5 @@
+import { CardRef } from '../components/CardRef';
+import { CARD_REF_NAME } from '../components/cardRefClass';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { DropdownMenu, Popover, Tabs } from 'radix-ui';
@@ -11,8 +13,7 @@ import { Check } from '../components/controls/Check';
 import { Pressable } from '../components/controls/Pressable';
 import { TitleInput } from '../components/controls/Inputs';
 import { TextInput } from '../components/controls/TextField';
-import { useInspector } from '../app/useInspector';
-import { CardInspector } from '../components/CardInspector';
+import { useInspect } from '../app/inspect';
 import { Chevron } from '../components/icons/Chevron';
 import { DeckCombosBody } from '../components/Combos';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -66,10 +67,10 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   const [review, setReview] = useState<PreviewOut | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const { inspecting, open, close: closeInspector, nav } = useInspector([]);
+  const openCard = useInspect();
   const [bulk, setBulk] = useState<BulkState>(BULK_EMPTY);
   // Each pane passes the printings in the order it lists them, so the inspector steps through that list.
-  const inspect: Inspect = (p, list) => open(fromPrinting(p), list ? uniqueIds(list).map(fromPrinting) : undefined);
+  const inspect: Inspect = (p, list) => openCard(fromPrinting(p), { list: list ? uniqueIds(list).map(fromPrinting) : undefined });
   const stats = draftStats(draft, detail.deck.format);
   const renamed = name.trim() !== detail.deck.name && name.trim().length > 0;
   const dirty = stats.dirty || renamed;
@@ -161,7 +162,6 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
         )}
       </div>
 
-      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
       <ConfirmDialog
         open={review != null}
         onOpenChange={(o) => !o && setReview(null)}
@@ -349,7 +349,7 @@ function FindCards({ slug, draft, format, onAdd, onEdit, onInspect, bulk, onBulk
         <EarmarkTab slug={slug} draft={draft} onAdd={onAdd} onInspect={onInspect} />
       </Tabs.Content>
       <Tabs.Content value="combos" className="flex min-h-0 flex-1 flex-col">
-        <CombosTab draft={draft} onAdd={onAdd} onInspect={onInspect} />
+        <CombosTab draft={draft} onAdd={onAdd} />
       </Tabs.Content>
       <Tabs.Content value="art" className="flex min-h-0 flex-1 flex-col">
         <ArtSwapTab draft={draft} onEdit={onEdit} onInspect={onInspect} tag={artTag} onTag={setArtTag} />
@@ -361,12 +361,12 @@ function FindCards({ slug, draft, format, onAdd, onEdit, onInspect, bulk, onBulk
 type FindTab = 'search' | 'bulk' | 'suggest' | 'earmarked' | 'combos' | 'art';
 
 /** Commander Spellbook over the unsaved draft: what one more card would complete, then what's in. */
-function CombosTab({ draft, onAdd, onInspect }: { draft: Draft; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect }) {
+function CombosTab({ draft, onAdd }: { draft: Draft; onAdd: (p: PrintingOut, board: Board) => void }) {
   const cards = useDebounced(draftCards(draft), 600);
   const q = useQuery(draftCombosQuery(cards));
   return (
     <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-sheet pb-8 [scrollbar-gutter:stable]">
-      <DeckCombosBody data={q.data} pending={q.isFetching} error={q.error} onAdd={(p) => onAdd(p, 'main')} onInspect={onInspect} />
+      <DeckCombosBody data={q.data} pending={q.isFetching} error={q.error} onAdd={(p) => onAdd(p, 'main')} />
     </div>
   );
 }
@@ -553,14 +553,15 @@ function SwapList({ swap }: { swap: NonNullable<PreviewOut['swap']> }) {
 
 function SwapGroup({ title, lines, note, tone }: { title: string; lines: SwapLineOut[]; note: string; tone?: 'danger' }) {
   if (!lines.length) return null;
+  const cards = lines.map((l) => fromPrinting(l.printing));
   return (
     <section className="flex flex-col gap-1">
       <h3 className={`border-b border-rule pb-0.5 text-sm voice-semi font-medium ${tone === 'danger' ? 'text-danger' : 'text-ink'}`}>{title}</h3>
       <p className="text-xs text-ink-muted">{note}</p>
       <ul className="max-h-36 overflow-y-auto text-sm">
-        {lines.map((l) => (
+        {lines.map((l, i) => (
           <li key={`${l.printing.scryfall_id}|${l.finish}`} className="flex gap-2 py-0.5">
-            <span className="min-w-0 flex-1 truncate">{l.printing.name}</span>
+            <CardRef card={cards[i]} list={cards} className={`${CARD_REF_NAME} flex-1`} />
             <span className="tabular text-ink-muted">{l.printing.set_code.toUpperCase()} · ×{l.qty}{l.finish === 'foil' ? ' ✦' : ''}</span>
           </li>
         ))}

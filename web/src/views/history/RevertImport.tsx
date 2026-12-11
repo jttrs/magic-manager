@@ -1,3 +1,6 @@
+import { CardRef } from '../../components/CardRef';
+import { CARD_REF_NAME } from '../../components/cardRefClass';
+import { fromPrinting } from '../../core/guideCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -71,7 +74,7 @@ function PlanBody({ plan }: { plan: RevertPlanOut }) {
               <li key={`${p.scryfall_id}|${l.finish}`} className="ruled flex flex-col gap-0.5 py-1.5">
                 <span className="flex items-baseline gap-3">
                   <span className="min-w-0 flex-1 truncate">
-                    <span className="voice-semi text-ink">{p.name}</span>
+                    <CardRef card={fromPrinting(p)} className={`${CARD_REF_NAME} voice-semi`} />
                     <span className="text-ink-muted"> · {p.set_code.toUpperCase()} {p.collector_number}{l.finish === 'foil' ? ' · foil' : ''}</span>
                   </span>
                   <span className="shrink-0 tabular text-ink">{l.remove ? `−${fmtInt(l.remove)}` : `+${fmtInt(l.restore)}`}</span>

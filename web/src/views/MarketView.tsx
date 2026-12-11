@@ -12,6 +12,8 @@ import { useDealsReads } from './market/useDealsReads';
 import { SecretLairFind, SecretLairPanel, SecretLairSort } from './market/SecretLairPanel';
 import { dealFilters, useDealCosts, useDealsData } from './market/useDealsData';
 import { CardLines } from './market/CardLines';
+import { CardRef } from '../components/CardRef';
+import { fromRef, type GuideCard } from '../core/guideCard';
 import { ProductContents } from './market/ProductContents';
 import { FoilGapCell, FoilPremiumFilter } from './market/FoilGap';
 import { FloorBasis } from './market/FloorBasis';
@@ -437,6 +439,8 @@ function CardsPanel({ code, search }: { code: string; search: MarketSearch }) {
   if (q.isPending) return <Loading label="Reading the family’s printings…" />;
   if (q.isError) return <ErrorNote error={q.error} onRetry={() => q.refetch()} />;
   if (!shown.length) return <EmptyNote title="Nothing matches">Clear the name filter, show all printings, or allow any foil premium.</EmptyNote>;
+  const pageRows = shown.slice(0, limit);
+  const refs = pageRows.map((c) => fromRef(c));
   return (
     <div className="flex flex-col">
       <table className="mx-sheet w-[calc(100%-2*var(--spacing-sheet))] border-collapse text-sm tabular">
@@ -452,7 +456,7 @@ function CardsPanel({ code, search }: { code: string; search: MarketSearch }) {
           </tr>
         </thead>
         <tbody>
-          {shown.slice(0, limit).map((c) => <CardLine key={c.scryfall_id} c={c} foilFocus={foilFocus} />)}
+          {pageRows.map((c, i) => <CardLine key={c.scryfall_id} c={c} card={refs[i]} list={refs} foilFocus={foilFocus} />)}
         </tbody>
       </table>
       {shown.length > limit && (
@@ -464,13 +468,13 @@ function CardsPanel({ code, search }: { code: string; search: MarketSearch }) {
   );
 }
 
-function CardLine({ c, foilFocus }: { c: CardPriceOut; foilFocus: boolean }) {
+function CardLine({ c, card, list, foilFocus }: { c: CardPriceOut; card: GuideCard; list: GuideCard[]; foilFocus: boolean }) {
   const extra = premium(c);
   const same = c.floor_set_code === c.set_code && c.floor_collector_number === c.collector_number;
   return (
     <tr className="border-b border-rule/60">
       <th scope="row" className="py-1.5 pr-3 text-left font-normal">
-        <span className="text-ink">{c.name}</span>
+        <CardRef card={card} list={list} />
         <span className="ml-2 text-xs text-ink-muted">{c.set_code.toUpperCase()} {c.collector_number}{c.treatment ? ' · treated' : ''}</span>
       </th>
       <td className="py-1.5 pl-3 text-right text-ink">{fmtUsd(c.price_usd ?? c.price_usd_foil)}{c.price_usd == null && c.price_usd_foil != null && <span className="ml-1 text-xs text-ink-muted">foil</span>}</td>

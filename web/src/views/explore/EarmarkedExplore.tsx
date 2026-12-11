@@ -4,8 +4,7 @@ import { cardEarmarksQuery } from '../../app/queries';
 import { useSelection } from '../../app/selection';
 import { ViewLayout } from '../../components/AppShell';
 import { CardArt } from '../../components/CardFace';
-import { useInspector } from '../../app/useInspector';
-import { CardInspector } from '../../components/CardInspector';
+import { useInspect } from '../../app/inspect';
 import { Pressable } from '../../components/controls/Pressable';
 import { Segmented, SelectField, SideSection, TextField } from '../../components/Sidebar';
 import { ViewToggle } from '../../components/ArrangeControls';
@@ -38,7 +37,8 @@ export function EarmarkedExplore({ search, set, subnav }: Props) {
   const marked = cards.filter((c) => selected.has(c.key));
   // The list view's order (the grid's own sheet steps through its sections).
   const listCards = useMemo(() => shown.map(earmarkCard).filter((c) => c != null), [shown]);
-  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(listCards);
+  const openCard = useInspect();
+  const inspect = (c: GuideCard) => openCard(c, { list: listCards });
 
   const sidebar = (
     <>
@@ -81,7 +81,6 @@ export function EarmarkedExplore({ search, set, subnav }: Props) {
       <GuideSheet title="Earmarked" arrange={<ViewToggle value={search.rview} onChange={(rview) => set({ rview })} />} marked={{ count: marked.length, getText: () => exportLines(marked), onClear: clear }}>
         <div className="flex h-full min-h-0 flex-col">{body}</div>
       </GuideSheet>
-      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     </ViewLayout>
   );
 }

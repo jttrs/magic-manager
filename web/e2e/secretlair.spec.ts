@@ -145,3 +145,25 @@ test('a watched foil-only drop shows as watched (the watchlist drops its " Foil 
   await page.getByRole('button', { name: 'Alien Auroras Galaxy Foil Edition' }).click();
   await expect(page.getByRole('button', { name: 'Stop watching' })).toBeVisible();
 });
+
+test('Secret Lair: a card tile and a card in the drop inspector open the card inspector', async ({ page }) => {
+  await page.route('**/api/cards/*/holdings', (r) => r.fulfill({ json: { scryfall_id: 'id-2664', owned: {}, pledged: {}, free: {}, decks: [], other_printings_owned: 0 } }));
+  await page.goto('/market?subject=sld');
+  const garfield = page.getByRole('row', { name: /Garfield/ });
+  await garfield.getByRole('button', { name: 'Show cards' }).click();
+  // a tile inspects (no mark toggle — this list has no marks)
+  await expect(page.getByRole('region', { name: 'Guaranteed cards' }).getByRole('button', { name: /^(Mark|Unmark) / })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Inspect Counterspell' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Counterspell');
+  await expect(dialog).toContainText('1 of 2');           // steps through the drop's tiles, bonus included
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog).toContainText('Clone');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // the drop inspector's card list: the name opens it too
+  await page.getByRole('button', { name: 'Garfield: As Intended' }).click();
+  await page.getByRole('table').filter({ hasText: 'Guaranteed cards' }).getByRole('button', { name: 'Counterspell' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Counterspell');
+});
