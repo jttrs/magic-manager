@@ -11,7 +11,7 @@ type SavedChange = { scryfall_id: string; finish: string; qty?: number | null; a
 
 export const newDraft = (cells?: Record<string, unknown>): DraftMock => ({ rev: cells ? 1 : 0, cells: { ...cells }, at: {}, dropped: {} });
 
-const out = (d: DraftMock, conflict = false) => ({ rev: d.rev, updated_at: null, cells: d.cells, conflict });
+const out = (d: DraftMock, conflict = false) => ({ rev: d.rev, updated_at: null, cells: d.cells, conflict, server_time: Date.now() });
 
 export const getDraft = (d: DraftMock): Reply => ({ json: out(d) });
 

@@ -98,13 +98,40 @@ test('Add mode stages copies to add; Modify mode sets a count; the review lists 
   expect(sent[agate]).toEqual({ scryfall_id: agate, finish: 'nonfoil', qty: 4, expected: 6 });
 });
 
-test('the spreadsheet columns: set, number, linked name, rarity, treatment and prices', async ({ page }) => {
+test('the spreadsheet columns: set, number, name (opens the inspector), rarity, treatment and prices', async ({ page }) => {
   await page.goto(COUNT_URL);
   const row = page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil').locator('xpath=ancestor::div[contains(@class,"ruled")][1]');
-  await expect(row.getByRole('link', { name: 'Alania, Divergent Storm' })).toHaveAttribute('href', 'https://scryfall.com/card/blb/327');
   await expect(row).toContainText('Borderless');
   await expect(row).toContainText('$2.09');
   await expect(row).toContainText('$2.94');
+  await row.getByRole('button', { name: 'Alania, Divergent Storm' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Alania, Divergent Storm');
+});
+
+test('a card name inside the review opens the inspector on top; Escape closes only the inspector', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
+  await page.keyboard.type('2');
+  await page.getByRole('button', { name: /^Review 2 copies to add/ }).click();
+  await review(page).getByRole('button', { name: 'Azure Beastbinder' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Azure Beastbinder');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(review(page)).toBeVisible();
+  await expect(review(page).getByRole('button', { name: 'Approve' })).toBeEnabled();
+});
+
+test('leaving the page closes the inspector (browser Back included)', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  await page.getByRole('link', { name: 'Decks' }).click();
+  await expect(page).toHaveURL(/\/decks/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/collection/);
+  await page.getByRole('button', { name: 'Alania, Divergent Storm' }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Alania, Divergent Storm');
+  await page.goForward();
+  await expect(page).toHaveURL(/\/decks/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('checklist draft survives a reload; Discard asks first and clears it', async ({ page }) => {
@@ -397,4 +424,68 @@ test('checklist: leaving the page sends the edits the debounce still holds', asy
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await expect.poll(() => patches.length).toBe(1);
   expect(patches[0]).toMatchObject({ set: { [ALANIA_KEY]: { qty: expect.any(Number) } } });
+});
+
+test('checklist: a draft sync that hangs gives up after 15 s and is sent again', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).click();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  let patches = 0;
+  let retried: { set: Record<string, unknown> } | undefined;
+  await page.route(DRAFT_API, (r) => {
+    if (r.request().method() !== 'PATCH') return r.fallback();
+    patches += 1;
+    if (patches === 1) return new Promise<void>(() => {}); // the first one never answers
+    retried = r.request().postDataJSON() as { set: Record<string, unknown> };
+    return r.fallback();
+  });
+  await page.keyboard.type('3');
+  await page.clock.runFor(800);
+  await expect.poll(() => patches).toBe(1);
+  await page.clock.runFor(14_000);
+  expect(patches).toBe(1); // still waiting on the hung request
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').fill('1'); // made while it hangs: goes in the retry
+  await page.clock.runFor(1_000 + 10_000); // gave up at 15 s; tried again 10 s later
+  await expect.poll(() => patches).toBe(2);
+  expect(Object.keys(retried?.set ?? {})).toHaveLength(2); // both edits, the hung one's and the new one
+  await expect(page.getByText(/isn’t saved to your account yet/)).toHaveCount(0); // the retry landed
+});
+
+test('checklist: edits are timed on the server\'s clock, not a wrong one here', async ({ page }) => {
+  const DAY = 86_400_000;
+  await page.clock.install({ time: Date.now() - DAY }); // this device's clock is a day behind
+  const at: number[] = [];
+  await page.route(DRAFT_API, (r) => {
+    if (r.request().method() === 'PATCH') at.push(...Object.values((r.request().postDataJSON() as { at: Record<string, number> }).at));
+    return r.fallback();
+  });
+  await page.goto(COUNT_URL);
+  await page.getByLabel(ALANIA).fill('3');
+  await page.clock.runFor(1_000);
+  await expect.poll(() => at.length).toBe(1);
+  expect(Math.abs(at[0] - Date.now())).toBeLessThan(60_000); // the server's time, not a day ago
+});
+
+test('checklist: with two tabs open, one sends each edit and the other drops it', async ({ page }) => {
+  const other = await page.context().newPage();
+  await mockApi(other);
+  let patches = 0;
+  for (const p of [page, other]) {
+    await p.clock.install();
+    await p.route(DRAFT_API, (r) => {
+      if (r.request().method() === 'PATCH') patches += 1;
+      return r.fallback();
+    });
+    await p.goto(COUNT_URL);
+    await expect(p.getByLabel(ALANIA)).toBeVisible();
+  }
+  await page.getByLabel(ALANIA).fill('3');
+  await expect(other.getByLabel(ALANIA)).toHaveValue('3');
+  for (const p of [page, other]) await p.clock.runFor(1_000);
+  await expect.poll(() => patches).toBe(1);
+  // Past the 10 s retry a tab that found the lock taken would make: the ack left it nothing to send.
+  for (const p of [page, other]) await p.clock.runFor(12_000);
+  await page.waitForTimeout(300);
+  expect(patches).toBe(1);
 });

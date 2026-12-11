@@ -30,6 +30,11 @@ test('the rankings list joins what you own, with type, color and cost columns; n
   await expect(actions.getByRole('button', { name: 'Refresh' })).toBeVisible();
   await expect(actions.getByRole('link', { name: /Open results in EDHREC/ })).toHaveAttribute('href', 'https://edhrec.com/commanders/mono-red/week');
 
+  // The art crop opens the inspector, stepping through the ranking.
+  await krenko.getByRole('button', { name: 'Inspect Krenko, Mob Boss' }).click();
+  await expect(page.getByRole('dialog', { name: 'Krenko, Mob Boss' })).toContainText(new RegExp(`\\d+ of ${ranking.rows.length}`));
+  await page.keyboard.press('Escape');
+
   await page.getByRole('radio', { name: 'Unused' }).click();
   await expect(page).toHaveURL(/own=unused/);
   const unused = ranking.rows.filter((r) => (r.facts.free ?? 0) > 0).length;

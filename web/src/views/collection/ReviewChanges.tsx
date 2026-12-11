@@ -3,6 +3,9 @@ import { AlertDialog } from 'radix-ui';
 import { useEffect, useMemo } from 'react';
 import { checklistPreviewQuery } from '../../app/queries';
 import { Button } from '../../components/Button';
+import { CardRef } from '../../components/CardRef';
+import { CARD_REF_NAME } from '../../components/cardRefClass';
+import { fromRef } from '../../core/guideCard';
 import { dialogContentClass, dialogOverlayClass, dialogTitleClass } from '../../components/controls/surfaces';
 import type { ChecklistPreviewOut } from '../../core/api';
 import { cellKey, familyLabel, movedLines, reviewGroups, reviewProblems, reviewRevertNote, reviewTotals, toChanges, type Finish } from '../../core/checklist';
@@ -117,16 +120,17 @@ function Sections({ p }: { p: ChecklistPreviewOut }) {
 function Section({ title, rows }: { title: string; rows: PlanRow[] }) {
   if (!rows.length) return null;
   const shown = rows.slice(0, ROW_CAP);
+  const cards = shown.map((r) => fromRef(r));
   return (
     <section aria-label={title} className="flex flex-col">
       <h3 className="border-b border-rule pb-1 text-sm voice-condensed font-medium uppercase tracking-caps text-ink-muted">
         {title} · {fmtInt(rows.length)}
       </h3>
       <ul>
-        {shown.map((r) => (
+        {shown.map((r, i) => (
           <li key={`${r.scryfall_id}|${r.finish}`} className="ruled grid min-h-8 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-3 py-1 text-sm">
             <span className="min-w-0">
-              <span className="block truncate voice-semi text-ink">{r.name}</span>
+              <CardRef card={cards[i]} list={cards} className={`${CARD_REF_NAME} block max-w-full voice-semi`} />
               <span className="block truncate text-2xs tabular text-ink-muted" translate="no">
                 {r.set_code.toUpperCase()} · {r.collector_number} · {r.finish === 'foil' ? 'foil ✦' : 'nonfoil'}
               </span>

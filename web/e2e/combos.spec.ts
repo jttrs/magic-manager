@@ -34,6 +34,10 @@ test('editor: the Combos tab lists what one card would complete and adds it', as
   await how.click();
   await expect(page.getByText('All permanents are artifacts.')).toBeVisible();
   await expect(page.getByRole('link', { name: /Commander Spellbook/ }).first()).toHaveAttribute('href', 'https://commanderspellbook.com/combo/near-1/');
+  // A piece with a printing opens the card inspector.
+  await page.getByRole('button', { name: 'Mycosynth Lattice', exact: true }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Mycosynth Lattice' })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Add Mycosynth Lattice' }).click();
   await expect(page.getByText('+1')).toBeVisible();

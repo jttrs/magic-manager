@@ -13,9 +13,10 @@ import { AddCardMark, SpellbookMark } from './icons/marks';
 import { Button } from './Button';
 import { IconAction } from './IconAction';
 import { Pressable } from './controls/Pressable';
+import { CardRef } from './CardRef';
+import { fromPrinting } from '../core/guideCard';
 import { dialogContentClass, dialogOverlayClass } from './controls/surfaces';
 
-type Inspect = (p: PrintingOut) => void;
 const crop = (url: string) => url.replace('/normal/', '/art_crop/');
 
 /** Pieces as a "+"-joined line. `tone` decides each piece's ink. */
@@ -35,11 +36,27 @@ function Pieces({ combo, tone }: { combo: ComboOut; tone: (p: PieceOut) => 'add'
   );
 }
 
+/** The combo's cards, each opening the card inspector (the combo head is a button, so they can't sit there). */
+function ComboCards({ combo }: { combo: ComboOut }) {
+  const cards = combo.pieces.flatMap((p) => (p.printing ? [fromPrinting(p.printing)] : []));
+  return (
+    <Row k="Cards">
+      {combo.pieces.map((p, i) => (
+        <span key={`${p.name}-${i}`}>
+          {i > 0 && <span className="text-ink-muted"> + </span>}
+          {p.printing ? <CardRef card={fromPrinting(p.printing)} list={cards} className="text-left text-ink underline underline-offset-4 decoration-rule-strong hover:decoration-ink focus-visible:decoration-ink">{p.name}</CardRef> : p.name}
+        </span>
+      ))}
+    </Row>
+  );
+}
+
 /** How the combo works: extra pieces, setup, mana, steps, and the Spellbook page. */
 function ComboHow({ combo }: { combo: ComboOut }) {
   const s = steps(combo);
   return (
     <div className="ml-6 flex flex-col gap-1.5 pb-2 text-sm text-ink">
+      <ComboCards combo={combo} />
       {combo.produces.length > 2 && <Row k="Result">{combo.produces.join(' · ')}</Row>}
       {combo.requires.length > 0 && <Row k="Also needs">{combo.requires.join(' · ')}</Row>}
       {combo.prerequisites && <Row k="Setup"><span className="whitespace-pre-line">{combo.prerequisites}</span></Row>}
@@ -97,7 +114,7 @@ function ComboLine({ combo, tone, extra }: { combo: ComboOut; tone: (p: PieceOut
 }
 
 /** A card that would complete near-miss combos, with Add when the editor offers it. */
-function NearMissLine({ nm, onAdd, onInspect }: { nm: NearMiss; onAdd?: (p: PrintingOut) => void; onInspect?: Inspect }) {
+function NearMissLine({ nm, onAdd }: { nm: NearMiss; onAdd?: (p: PrintingOut) => void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const { piece } = nm.card;
@@ -109,8 +126,8 @@ function NearMissLine({ nm, onAdd, onInspect }: { nm: NearMiss; onAdd?: (p: Prin
       <div className="flex items-center gap-3 py-1.5">
         {img ? <img src={img} alt="" loading="lazy" decoding="async" className="size-10 shrink-0 rounded-xs object-cover" /> : <span aria-hidden="true" className="size-10 shrink-0 rounded-xs border border-rule bg-paper-sunk" />}
         <span className="flex min-w-0 flex-1 flex-col">
-          {pr && onInspect ? (
-            <Pressable onClick={() => onInspect(pr)} className="min-w-0 self-start truncate text-md voice-semi font-medium text-ink underline-offset-4 decoration-rule-strong hover:underline focus-visible:underline">{piece.name}</Pressable>
+          {pr ? (
+            <CardRef card={fromPrinting(pr)} className="min-w-0 self-start truncate text-md voice-semi font-medium text-ink underline-offset-4 decoration-rule-strong hover:underline focus-visible:underline">{piece.name}</CardRef>
           ) : <span className="truncate text-md voice-semi font-medium text-ink">{piece.name}</span>}
           <span className="truncate text-xs tabular text-ink-muted">
             <Button tone="paper" emphasis="link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
@@ -150,7 +167,7 @@ function Status({ pending, error, unavailable }: { pending: boolean; error: unkn
 }
 
 /** A deck's combos: near-misses first (what to add), then what's already in it. */
-export function DeckCombosBody({ data, pending, error, onAdd, onInspect }: { data?: DeckCombosOut; pending: boolean; error: unknown; onAdd?: (p: PrintingOut) => void; onInspect?: Inspect }) {
+export function DeckCombosBody({ data, pending, error, onAdd }: { data?: DeckCombosOut; pending: boolean; error: unknown; onAdd?: (p: PrintingOut) => void }) {
   if (!data || !data.available) return <Status pending={pending && !data} error={error} unavailable={data?.error} />;
   const misses = nearMisses(data);
   return (
@@ -158,7 +175,7 @@ export function DeckCombosBody({ data, pending, error, onAdd, onInspect }: { dat
       <p className="pb-2 text-sm tabular text-ink-muted" aria-live="polite">{deckCombosSummary(data)}{pending ? ' · updating…' : ''}</p>
       <Head count={fmtCount(misses.length, 'card')}>One card away</Head>
       {misses.length ? (
-        <ul>{misses.map((nm) => <NearMissLine key={nm.card.piece.oracle_id ?? nm.card.piece.name} nm={nm} onAdd={onAdd} onInspect={onInspect} />)}</ul>
+        <ul>{misses.map((nm) => <NearMissLine key={nm.card.piece.oracle_id ?? nm.card.piece.name} nm={nm} onAdd={onAdd} />)}</ul>
       ) : <p className="py-2 text-sm text-ink-muted">No combo in this deck’s colors is one card away.</p>}
       <Head count={fmtCount(data.included.length, 'combo')}>In this deck</Head>
       {data.included.length ? (

@@ -21,7 +21,7 @@ const PURCHASES = {
   paid_usd: 30, compared_paid_usd: 30, worth_usd: 27.5, gain_usd: -2.5,
   totals: { orders: 2, paid_usd: 30, singles_paid_usd: 30, sealed_paid_usd: 0, other_paid_usd: 0, collection_value_usd: 45.5, collection_unpriced: 0, gain_usd: 15.5 },
 };
-const PRINTING = { scryfall_id: '8d8432a7-1c8a-4cfb-947c-ecf9791063eb', oracle_id: null, name: 'Sol Ring', set_code: 'cmm', set_name: 'Commander Masters', collector_number: '400', rarity: 'uncommon' };
+const PRINTING = { scryfall_id: '8d8432a7-1c8a-4cfb-947c-ecf9791063eb', oracle_id: null, name: 'Sol Ring', set_code: 'cmm', set_name: 'Commander Masters', collector_number: '400', rarity: 'uncommon', type_line: 'Artifact', finishes: ['nonfoil', 'foil'], treatment: '', image_uri: null, released_at: '2023-08-04', price_usd: 2, price_usd_foil: 4 };
 const REVIEW = {
   purchase: { ...PURCHASES.purchases[0], shipping_usd: 1.25, tax_usd: 0.5, total_usd: 11.75, subtotal_usd: 9.5 },
   lines: [
@@ -155,6 +155,10 @@ test('reviewing an order: lines are read-only, one button adds every single', as
   await expect(page.getByText(/subtotal is \$9\.50/)).toBeVisible();
   await expect(page.getByText('Sealed product — recorded only, not added as a card')).toBeVisible();
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
+  // a single's name opens the card inspector
+  await page.getByRole('button', { name: 'Sol Ring', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Sol Ring');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add 3 cards to your collection' }).click();
   await expect(page.getByText('Added 3 cards to your collection.')).toBeVisible();
   expect(posted.apply).toBe(true);

@@ -196,6 +196,11 @@ test('editor: add a card from search, see the diff, save a new version (built de
   await page.getByRole('button', { name: 'Save deck' }).click();
   const review = page.getByRole('alertdialog', { name: 'Update your built deck' });
   await expect(review).toContainText('Put in · 1');
+  // A card in the review opens the inspector on top; Escape returns to the review.
+  await review.getByRole('button', { name: 'Sol Ring', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Sol Ring' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Sol Ring' })).toHaveCount(0);
   await review.getByRole('button', { name: 'Save and update' }).click();
   await expect(page).toHaveURL(/\/decks\?deck=/);
   expect(saved!.expected_version_id).toBe(7);

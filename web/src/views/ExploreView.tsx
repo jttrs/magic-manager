@@ -6,8 +6,7 @@ import { useSelection } from '../app/selection';
 import { ViewLayout } from '../components/AppShell';
 import { Button } from '../components/Button';
 import { Pressable } from '../components/controls/Pressable';
-import { useInspector } from '../app/useInspector';
-import { CardInspector } from '../components/CardInspector';
+import { useInspect } from '../app/inspect';
 import { CommanderPicker, type PickedCard } from '../components/CommanderPicker';
 import { GuideColumns, type Column } from '../components/GuideColumns';
 import { InfoTip } from '../components/InfoTip';
@@ -71,7 +70,8 @@ export function ExploreView() {
   const rules = useMemo(() => decodeSort(search.sort, COMPARE_SORT), [search.sort]);
   const cmdView = useMemo(() => (cmd.data && role === 'commander' ? buildCommander(cmd.data, search, rules) : null), [cmd.data, role, search, rules]);
   const plateCards = useMemo(() => (prof ? [prof.a, ...(prof.b ? [prof.b] : [])].map(profileCard) : []), [prof]);
-  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(plateCards);
+  const openCard = useInspect();
+  const inspect = (c: GuideCard) => openCard(c, { list: plateCards });
   const cardGroups = useMemo(() => (prof ? coplayGroups(prof) : []), [prof]);
   const cardTags = useMemo(() => roleTags(search.tags, cardGroups.map(([g]) => g)), [search.tags, cardGroups]);
 
@@ -231,7 +231,6 @@ export function ExploreView() {
           <div className="min-h-0 flex-1">{body}</div>
         </div>
       </GuideSheet>
-      <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     </ViewLayout>
   );
 }
