@@ -9,7 +9,8 @@ import { TallyControls, type Tally } from './TallyControls';
 type Props = {
   card: GuideCard;
   selected: boolean;
-  onToggle: (key: string) => void;
+  /** Omit for a list with no marks: then the art only inspects and no list toggle shows. */
+  onToggle?: (key: string) => void;
   onInspect?: (card: GuideCard) => void;
   barLabels?: [string, string];
   /** Collection: add buttons in place of the holdings line, with this card's pending copies. */
@@ -26,7 +27,7 @@ export const CardTile = memo(function CardTile({ card, selected, onToggle, onIns
       <Pressable
         aria-label={onInspect ? `Inspect ${card.name}` : `${selected ? 'Unmark' : 'Mark'} ${card.name}`}
         aria-pressed={onInspect ? undefined : selected}
-        onClick={() => (onInspect ? onInspect(card) : onToggle(card.key))}
+        onClick={() => (onInspect ? onInspect(card) : onToggle?.(card.key))}
         className="group/pair block w-full rounded-card transition-transform ease-guide hover:-translate-y-0.5 focus-visible:-translate-y-0.5"
       >
         <CardArt
@@ -39,12 +40,12 @@ export const CardTile = memo(function CardTile({ card, selected, onToggle, onIns
         <GuideLine card={card} />
         {card.note && <GuideNote note={card.note} />}
         {/* Holdings share a line with the list toggle so the name keeps the full width. */}
-        {(card.owned || onInspect || tally) && (
+        {(card.owned || (onInspect && onToggle) || tally) && (
           <span className="-my-1 flex min-h-7 items-center gap-1">
             <span className="min-w-0 flex-1">
               {tally ? <TallyControls card={card} tally={tally} pendingNf={pendingNf} pendingFo={pendingFo} /> : card.owned && <Holdings card={card} />}
             </span>
-            {onInspect && <MarkToggle name={card.name} marked={selected} onToggle={() => onToggle(card.key)} size="sm" />}
+            {onInspect && onToggle && <MarkToggle name={card.name} marked={selected} onToggle={() => onToggle(card.key)} size="sm" />}
           </span>
         )}
         <Tags tags={card.tags} />

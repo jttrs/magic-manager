@@ -17,7 +17,7 @@ import { EdhrecMark, ExploreMark, ScryfallMark, TcgplayerMark, TurnOverMark } fr
 
 const RARITY_NAME: Record<string, string> = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', mythic: 'Mythic', special: 'Special', bonus: 'Bonus' };
 
-/** Stepping through the list the card was opened from (see `useInspector`). */
+/** Stepping through the list the card was opened from (set by `InspectorProvider`, app/inspector.tsx). */
 export type InspectorNav = { prev: GuideCard | null; next: GuideCard | null; go: (c: GuideCard) => void; /** "12 of 214" */ position?: string };
 
 const large = (url: string) => url.replace('/normal/', '/large/');

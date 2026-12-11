@@ -1,3 +1,6 @@
+import { CardRef } from '../../components/CardRef';
+import { CARD_REF_NAME } from '../../components/cardRefClass';
+import { fromPrinting } from '../../core/guideCard';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -55,6 +58,7 @@ export function DeckActions({ detail, slug, onAddToCollection }: { detail: DeckD
   const allBuilt = deck.built >= deck.slugs.length && deck.pledged_pct >= 100;
   const plan = dialog?.kind === 'build' ? dialog.plan : null;
   const short = plan ? plan.need - plan.covered : 0;
+  const shortCards = plan ? plan.short.map((s) => fromPrinting(s.printing)) : [];
 
   return (
     <>
@@ -93,9 +97,9 @@ export function DeckActions({ detail, slug, onAddToCollection }: { detail: DeckD
             </p>
             {short > 0 && (
               <ul aria-label="Missing cards" className="max-h-48 overflow-y-auto border-t border-rule pt-2 text-sm">
-                {plan.short.map((s) => (
+                {plan.short.map((s, i) => (
                   <li key={`${s.printing.scryfall_id}|${s.finish}`} className="flex gap-2 py-0.5">
-                    <span className="min-w-0 flex-1 truncate">{s.printing.name}</span>
+                    <CardRef card={shortCards[i]} list={shortCards} className={`${CARD_REF_NAME} flex-1`} />
                     <span className="tabular text-ink-muted">{s.printing.set_code.toUpperCase()} · ×{s.qty}{s.finish === 'foil' ? ' ✦' : ''}</span>
                   </li>
                 ))}

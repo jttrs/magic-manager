@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DeckLineOut } from '../../core/api';
+import { fromCostLine } from '../../core/guideCard';
+import { CardRef } from '../../components/CardRef';
 import { Pressable } from '../../components/controls/Pressable';
 import { fmtInt, fmtUsd } from '../../core/format';
 
@@ -33,6 +35,7 @@ export function CardLines({ title, lines, unitBasis, worth = false, labels = DEC
       return (x - y) * sort.dir || a.name.localeCompare(b.name);
     });
   }, [lines, sortable, sort]);
+  const cards = useMemo(() => rows.map((l) => fromCostLine(l, 'exact')), [rows]);
   if (!lines.length) return null;
   const unit = unitBasis === 'floor' ? floorOf : exactOf;
   const total = lines.reduce((s, l) => s + (unit(l) ?? 0) * (l.buy || l.need), 0);
@@ -63,10 +66,10 @@ export function CardLines({ title, lines, unitBasis, worth = false, labels = DEC
         </tr>
       </thead>
       <tbody>
-        {rows.map((l) => (
+        {rows.map((l, i) => (
           <tr key={`${l.scryfall_id}|${l.finish}`} className="border-b border-rule/60">
             <th scope="row" className="py-1.5 pr-3 text-left font-normal">
-              <span className="text-ink">{l.name}</span>
+              <CardRef card={cards[i]} list={cards} />
               {l.bonus && <span className="ml-2 text-xs voice-semi text-accent-ink" title="Shipped with the drop as its bonus card">bonus</span>}
               <span className="ml-2 text-xs text-ink-muted">{l.set_code.toUpperCase()} {l.collector_number}{l.finish !== 'nonfoil' ? ` · ${l.finish}` : ''}</span>
             </th>

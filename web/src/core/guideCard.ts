@@ -218,15 +218,22 @@ export function exportLines(cards: GuideCard[]): string {
 /** The card's front image on Scryfall's CDN, derived from its id (cost lines carry no image). */
 const scryfallImage = (id: string): string => `https://cards.scryfall.io/normal/front/${id[0]}/${id[1]}/${id}.jpg`;
 
+/** The least the app knows about a printing (cart lines, review rows, cost lines). */
+export type PrintingRef = { scryfall_id: string; name: string; set_code: string; collector_number: string; finish?: string | null; image_uri?: string | null; rarity?: string | null; type_line?: string | null };
+
+/** Any exact-printing reference as a card for the inspector; the art falls back to Scryfall's CDN path. */
+export function fromRef(r: PrintingRef): GuideCard {
+  const group = typeGroup(r.type_line ?? null);
+  return {
+    key: `${r.scryfall_id}|${r.finish ?? ''}`, scryfallId: r.scryfall_id, name: r.name, image: r.image_uri ?? scryfallImage(r.scryfall_id),
+    href: `https://scryfall.com/card/${r.set_code}/${encodeURIComponent(r.collector_number)}`,
+    setCode: r.set_code.toUpperCase(), cn: r.collector_number, rarity: r.rarity ?? null, finish: r.finish ?? null,
+    price: null, pct: null, bars: null, group, cmc: null, colors: [], typeGroup: group, released: null, owned: null, missing: false, tags: [],
+    lines: { plain: `1 ${r.name}` }, typeLine: r.type_line ?? null,
+  };
+}
+
 /** One cost line as a tile card, its caption price at the chosen basis. */
 export function fromCostLine(l: DeckLineOut, basis: 'exact' | 'floor'): GuideCard {
-  const image = l.image_uri ?? scryfallImage(l.scryfall_id);   // local art, else Scryfall's CDN path
-  return {
-    key: `${l.scryfall_id}|${l.finish}`, scryfallId: l.scryfall_id, name: l.name, image,
-    href: `https://scryfall.com/card/${l.set_code}/${encodeURIComponent(l.collector_number)}`,
-    setCode: l.set_code.toUpperCase(), cn: l.collector_number, rarity: null, finish: l.finish,
-    price: basis === 'exact' ? l.unit_usd : l.floor_usd, pct: null, bars: null, group: typeGroup(null), cmc: null, colors: [],
-    typeGroup: typeGroup(null), released: null, owned: null, missing: false, tags: [],
-    lines: { plain: `${l.need} ${l.name}` },
-  };
+  return { ...fromRef(l), price: basis === 'exact' ? l.unit_usd : l.floor_usd, lines: { plain: `${l.need} ${l.name}` } };
 }

@@ -62,6 +62,12 @@ test('paste: resolve → review (pick printing, finish refits, unresolved left o
   await expect(list.getByRole('listitem')).toHaveCount(3);
   await expect(page.getByText('1 not found')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Include Notacard' })).toBeDisabled();
+  // A found line's name opens the card inspector; a line not found has nothing to open.
+  await list.getByRole('button', { name: 'Lightning Bolt', exact: true }).click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Lightning Bolt' }).last()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeVisible();
+  await expect(list.getByRole('button', { name: 'Notacard', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /^Printing of Sol Ring/ }).click();
   await page.getByRole('list', { name: 'Printings of Sol Ring' }).getByRole('button').nth(1).click();
   await expect(page.getByText('Foil only')).toBeVisible();

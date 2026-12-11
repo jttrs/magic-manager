@@ -4,8 +4,7 @@ import { Chevron } from './icons/Chevron';
 import { Pressable } from './controls/Pressable';
 import type { GuideCard, GuideGroup } from '../core/guideCard';
 import { CardRow } from './CardRow';
-import { CardInspector } from './CardInspector';
-import { useInspector } from '../app/useInspector';
+import { useInspect } from '../app/inspect';
 import { CardTile } from './CardTile';
 import type { Tally } from './TallyControls';
 
@@ -114,7 +113,8 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
     const i = rows.findIndex((r) => r.kind === 'cards' && r.items.some((x) => x.key === c.key));
     if (i >= 0) virt.scrollToIndex(i, { align: 'auto' });
   }, [rows, virt]);
-  const { inspecting, open: inspect, close: closeInspector, nav } = useInspector(visibleCards, scrollToCard);
+  const openCard = useInspect();
+  const inspect = useCallback((c: GuideCard) => openCard(c, { list: visibleCards, onGo: scrollToCard }), [openCard, visibleCards, scrollToCard]);
 
   /** Scroll to the previous/next head of the same level, then focus its toggle. */
   const jump = (from: number, dir: 1 | -1) => {
@@ -139,7 +139,6 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
 
   return (
     <>
-    <CardInspector card={inspecting} onClose={closeInspector} nav={nav} />
     <div ref={setRegion} role="region" aria-label={label} tabIndex={0} className="@container h-full min-h-0 overflow-y-auto overscroll-contain px-sheet pb-6 focus-visible:outline-offset-[-2px]">
       <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
         {virt.getVirtualItems().map((vi) => {

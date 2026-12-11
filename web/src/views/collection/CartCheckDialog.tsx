@@ -1,3 +1,5 @@
+import { CardRef } from '../../components/CardRef';
+import { fromRef } from '../../core/guideCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, ToggleGroup } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
@@ -243,12 +245,14 @@ function Section({ title, n, meta, empty, children }: { title: string; n: number
   );
 }
 
-function Line({ card, right }: { card: { name: string; set: string; num: string; fin?: string; condition?: string | null; language?: string | null }; right: ReactNode }) {
+function Line({ card, right }: { card: { scryfall_id?: string | null; name: string; set: string; num: string; fin?: string; condition?: string | null; language?: string | null }; right: ReactNode }) {
   const q = lineQualifier(card);
   return (
     <li className="flex items-baseline gap-3 border-b border-rule py-1.5 text-sm">
       <span className="min-w-0 flex-1">
-        <span className="text-ink">{card.name}</span>
+        {card.scryfall_id
+          ? <CardRef card={fromRef({ scryfall_id: card.scryfall_id, name: card.name, set_code: card.set, collector_number: card.num, finish: card.fin })} />
+          : <span className="text-ink">{card.name}</span>}
         <span className="ml-2 text-xs text-ink-muted">{card.set.toUpperCase()} {card.num}{card.fin === 'foil' ? ' · foil' : ''}{q ? ` · ${q}` : ''}</span>
       </span>
       <span className="shrink-0 text-right tabular text-ink-muted">{right}</span>
