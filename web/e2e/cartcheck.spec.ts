@@ -3,7 +3,7 @@ import { COLLECTION_URL, expect, test } from './support';
 const audit = {
   lines: 3, copies: 4, total: 21.5, unidentified: [], family: 'blb', families: ['blb'],
   dupes: [{ scryfall_id: 'd1', name: 'Twice Card', set: 'BLB', num: '5', fin: '', nf_qty: 2, fo_qty: 0, nf_price: 1, fo_price: null, cheaper: null, note: '×2 nonfoil' }],
-  owned: [{ scryfall_id: 'o1', name: 'Owned Card', set: 'BLB', num: '6', fin: 'nonfoil', owned_qty: 1, your: 2 }],
+  owned: [{ scryfall_id: null, name: 'Owned Card', set: 'BLB', num: '6', fin: 'nonfoil', owned_qty: 1, your: 2 }],
   missing: [{ scryfall_id: 'm1', name: 'Gap Card', set: 'blb', num: '7', fin: 'nonfoil', market: 3 }],
   overpay: [{ scryfall_id: 'p1', name: 'Pricey Card', set: 'BLB', num: '8', fin: 'foil', qty: 1, your: 15, market: 10, over: 5, pct: 50 }],
 };
@@ -39,4 +39,16 @@ test('with the flag on and an account: read the cart and see what to fix', async
   await expect(dialog.getByRole('region', { name: 'Over market' })).toContainText('+50%');
   await expect(dialog.getByRole('region', { name: 'Still missing from BLB' })).toContainText('Gap Card');
   expect(sent).toEqual({ family: 'blb' });
+
+  // An identified line opens the card inspector on top (one card: no stepping); one with no
+  // printing id is plain text. Escape returns to the cart check.
+  await dialog.getByRole('button', { name: 'Pricey Card', exact: true }).click();
+  const inspector = page.getByRole('dialog', { name: 'Pricey Card' });
+  await expect(inspector).toBeVisible();
+  await expect(inspector.getByRole('button', { name: /^Next card/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(inspector).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Owned Card' })).toHaveCount(0);
+  await expect(dialog.getByText('Owned Card')).toBeVisible();
 });
