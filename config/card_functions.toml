@@ -178,7 +178,7 @@ scryfall = ['o:/additional cost to cast[^.]*sacrifice/', 'o:/[a-z]—sacrifice/'
 tagger = ["repeatable-sacrifice-outlet"]
 pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player", "dies.trigger.yours", "dies.trigger.any"]
 [function.examples]
-must = ["Anhelo, the Painter", '"Zekes, Acid Rock Fan"', "Mind Extraction", "Cabal Therapy", "Stomped by the Foot", "Thunderclap", "Elder Deep-Fiend", "Spark Harvest", "Scourge of Nel Toth"]
+must = ["Anhelo, the Painter", "Xeketh, Revenist Faithful", "Mind Extraction", "Cabal Therapy", "Stomped by the Foot", "Thunderclap", "Elder Deep-Fiend", "Spark Harvest", "Scourge of Nel Toth"]
 must_not = ["Diabolic Edict", "Foul Emissary", "Evin, Waterdeep Opportunist", "Piston Sledge", "Case of the Burning Masks", "Chittering Skitterling"]
 
 [[function]]
@@ -2230,3 +2230,400 @@ must_not = ["Divination"]
 "The Necrobloom" = "one-off wording, not a general pattern: 'Landfall — Whenever a land you control enters, create a 0/1 green Plant creature token.' — reviewed 2026-12"
 "Zone of Flame" = "one-off wording, not a general pattern: 'Enchant zone' — reviewed 2026-12"
 
+
+# ------------------------------------------------------------------ ramp
+# Rules that read the type line (`type = …`) see the whole card's type line —
+# both faces of a double-faced card.
+
+[[family]]
+id = "ramp"
+label = "Ramp"
+about = "Making more mana than your land drops give you: creatures, artifacts and other permanents that tap for mana, rituals and one-shot mana, mana doublers, putting extra lands onto the battlefield, Treasure, and making your other spells cheaper. A land's own mana ability, a spell that costs less to cast itself, and fetching a land to hand are not ramp."
+probe = '\badds? (?:\w+ ){0,3}(?:\{|mana\b)|\buntaps? [^.]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains)\b|\bproduces? (?:twice|three times) as much\b|\b(?:treasure|gold|powerstone) tokens?\b|\bsearch(?:es)? (?:your|you|their|his or her) library for [^.]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)\b|\b(?:lander|land(?: creature)?) tokens?\b|\breturns? [^.]*\blands?(?: cards?)? from [^.]*\bgraveyards? to the battlefield\b|\blands? cards?\b[^.]*\bonto the battlefield\b|\bplay (?:an|one|two|three|any number of|\w+) additional lands?\b|\bcosts? (?:(?:\{[^}]+\})+|x|one|two|three) less\b'
+ignore = [
+  { scope = "sentence", pattern = '\badds?\b|\bmana\b', type = '^(?!.*\b(?:creature|artifact|enchantment|planeswalker|instant|sorcery|battle)\b).*\bland\b', reason = "a land's own mana ability — every land taps for mana; ramp is mana beyond the land drop" },
+  { scope = "sentence", pattern = '^(?:[^—.:]{1,40} — )?(?:\{[^}]+\}, )*\{t\}[^:]*: adds?\b', type = '\bland\b', reason = "the mana ability of a land (or a card's land face) — every land taps for mana" },
+  { scope = "sentence", pattern = '\b(?:not to|can.t|doesn.t|don.t|won.t) untap\b|\buntap (?:this|enchanted) (?:land|permanent)\b|\buntap this land\b|\buntap step\b|\bthat player untaps\b', reason = "untap restrictions, a land untapping itself, or another player's untap — not extra mana for you" },
+  { scope = "sentence", type = '^(?!.*\b(?:land|creature)\b).*\b(?:instant|sorcery)\b', pattern = '^(?!sacrifice this token\b)[^.]*?: adds? ', reason = "a mana ability an instant or sorcery grants to a land, token or creature — the spell is judged on its own effect" },
+  { scope = "sentence", pattern = '\badds?\b|\bmana\b', type = '\b(?:conspiracy|stickers)\b', reason = "a Conspiracy or sticker sheet — not a card in play" },
+  { scope = "text", type = '^(?!.*\b(?:instant|sorcery)\b)', pattern = '(?<![^\n])(?![^\n]*?: )(?!(?:[^—\n:]{1,40} — )?(?:if you do, )?(?:when|whenever|at the beginning of)\b)[^\n]*\n(?:(?:if|for each|otherwise)\b[^\n]*?,? (?:you may |they )?adds? |(?:you )?adds? |(?:[^,\n:]*, )?target player adds )', reason = "mana added after a sentence that is neither an ability with a cost nor a trigger (a die roll, a 'third time' condition, a loyalty ability's tail) — one-off wording" },
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:tapped|taps?) [^.]*\bfor mana\b)[^.]*\b(?:that player|each player|all players|they|its controller) (?:may )?adds?\b|\bif a player would add mana\b', reason = "mana for another or every player (group hug), not your ramp" },
+  { scope = "sentence", pattern = '\b(?:artifact|creature|enchantment|saga|permanent)s?\b[^.]*\b(?:or|and/or|and) (?:a )?land cards?\b|\bland cards? or (?:a )?(?:creature|artifact|enchantment)\b', reason = "puts any of several permanent types onto the battlefield — cheating permanents in, not ramp" },
+  { scope = "sentence", pattern = '\bsacrifice (?:this land|CARDNAME)\b[^:]*:(?![^.]*\b(?:up to two|two)\b|[^.]*\bcard and an?\b)[^.]*\bsearch\b', type = '^(?!.*\b(?:creature|artifact|enchantment|planeswalker|instant|sorcery|battle)\b).*\bland\b', reason = "a fetchland trades itself for the land it finds — no extra land" },
+  { scope = "sentence", pattern = '\b(?:this|that) (?:spell|ability|creature|card|copy) costs? [^.]*\bless\b|\bthis \w+.s [\w ]*ability costs? [^.]*\bless\b|^(?:it|they|this|CARDNAME|enchanted card)(?: also)? costs?\b[^.]*\bless\b|\bcosts? [^.]*\bless to cast this way\b|\bthey also cost\b', reason = "a card that costs less to cast or activate itself (or one named card) — a discount, not ramp" },
+  { scope = "sentence", pattern = '^(?:it|this|that) (?:land )?(?:creature )?token (?:has|gains)\b', reason = "a token's granted ability, judged by the sentence that makes the token" },
+  { scope = "text", pattern = '(?<![^\n])(?![^\n]*\bonto the battlefield\b)[^\n]*\bsearch(?:es)? (?:your|you|their|his or her) library for [^\n]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)\b[^\n]*(?=$|\n(?![^\n]*\bonto the battlefield\b))|(?<![^\n])(?![^\n]*\bonto the battlefield\b)[^\n]*\bsearch(?:es)? (?:your|you|their|his or her) library for [^\n]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)\b[^\n]*\b(?:into (?:your|their) hand|on top)\b', reason = "fetches a land to hand or the top of the library — selection, not ramp" },
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|target opponent|each opponent|an opponent|that creature.s controller|defending player|they) (?:may )?(?:search(?:es)? (?:their|his or her) library|creates? [^.]*\b(?:treasure|gold|powerstone|lander|land(?: creature)?) tokens?)\b', reason = "another player gets the land or Treasure — compensation for removal, not your ramp" },
+  { scope = "sentence", pattern = '^(?![^.]*\bcreates?\b)[^.]*\b(?:(?:treasure|gold|powerstone|lander)s?|land (?:creature )?tokens?)\b', reason = "a Treasure or land-token cost, payoff or count — not making one" },
+  { scope = "sentence", pattern = '\bspells? [^.]*\bcosts? [^.]*\bmore\b|\bspells? (?:your|each) opponents? cast(?:s)? cost\b', reason = "a tax or an opponent's discount, not your ramp" },
+]
+
+[[function]]
+id = "ramp.mana"
+label = "Makes mana"
+role = "group"
+about = "A permanent or spell that adds mana, or makes tokens that do."
+tagger = ["mana-producer", "mana-dork", "mana-rock"]
+
+[[function]]
+id = "ramp.mana.creature"
+label = "Mana creature"
+role = "enabler"
+about = "A creature with a mana ability (a mana dork, or one that sacrifices itself for mana)."
+match = [
+  { scope = "sentence", type = '^(?!.*\bland\b).*\bcreature\b', pattern = '^(?!sacrifice this token\b)(?![^.]*\beach player adds\b)[^.]*?: (?:[^.:]*?\b)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+  { scope = "text", type = '^(?!.*\bland\b).*\bcreature\b', pattern = '(?:^|\n)(?!sacrifice this token\b)[^\n]*?: [^\n]*\n(?:(?:if|for each|otherwise|then)\b[^\n]*?, )?(?:[^\n]*?\band )?(?:target player |you (?:may )?)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+]
+scryfall = ['(t:creature o:/: .*adds? /)', '(t:creature o:/choose a colou?r\. add/)']
+tagger = ["mana-dork"]
+pairs_with = ["ramp.mana.extra"]
+[function.examples]
+must = ["Llanowar Elves", "Birds of Paradise", "Circle of Dreams Druid", "Bloom Tender", "Incubation Druid", "Deathrite Shaman", "Selvala, Explorer Returned", "Metalworker", "Soulbright Seeker"]
+must_not = ["Sol Ring", "Akki Rockspeaker"]
+
+[[function]]
+id = "ramp.mana.rock"
+label = "Mana rock"
+role = "enabler"
+about = "A noncreature artifact with a mana ability — Sol Ring, Signets, Talismans, Treasure-like one-shots."
+match = [
+  { scope = "sentence", type = '^(?!.*\b(?:creature|land)\b).*\bartifact\b', pattern = '^(?!sacrifice this token\b)(?![^.]*\beach player adds\b)[^.]*?: (?:[^.:]*?\b)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+  { scope = "text", type = '^(?!.*\b(?:creature|land)\b).*\bartifact\b', pattern = '(?:^|\n)(?!sacrifice this token\b)[^\n]*?: [^\n]*\n(?:(?:if|for each|otherwise|then)\b[^\n]*?, )?(?:[^\n]*?\band )?(?:target player |you (?:may )?)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+]
+scryfall = ['(t:artifact -t:creature o:/: .*adds? /)', '(t:artifact -t:creature o:/choose a colou?r\. add/)']
+tagger = ["mana-rock"]
+pairs_with = ["ramp.mana.extra"]
+[function.examples]
+must = ["Sol Ring", "Arcane Signet", "Coalition Relic", "Mind Stone", "Commander's Sphere", "Astral Cornucopia", "Radiant Lotus"]
+must_not = ["Llanowar Elves", "Dark Ritual"]
+
+[[function]]
+id = "ramp.mana.other"
+label = "Other mana permanent"
+role = "enabler"
+about = "An enchantment, planeswalker or battle with a mana ability, its own or one it grants."
+match = [
+  { scope = "sentence", type = '^(?!.*\b(?:creature|artifact|land)\b).*\b(?:enchantment|planeswalker|battle)\b', pattern = '^(?!sacrifice this token\b)(?![^.]*\beach player adds\b)[^.]*?: (?:[^.:]*?\b)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+  { scope = "text", type = '^(?!.*\b(?:creature|artifact|land)\b).*\b(?:enchantment|planeswalker|battle)\b', pattern = '(?:^|\n)(?!sacrifice this token\b)[^\n]*?: [^\n]*\n(?:(?:if|for each|otherwise|then)\b[^\n]*?, )?(?:[^\n]*?\band )?(?:target player |you (?:may )?)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+]
+scryfall = ['((t:enchantment or t:planeswalker or t:battle) -t:creature -t:artifact o:/: .*adds? /)', '((t:enchantment or t:planeswalker or t:battle) o:/choose a colou?r\. add/)']
+pairs_with = ["ramp.mana.extra"]
+[function.examples]
+must = ["Sarkhan, Fireblood", "Cryptolith Rite"]
+must_not = ["Sol Ring"]
+
+[[function]]
+id = "ramp.mana.extra"
+label = "Mana doubler"
+role = "enabler"
+about = "Makes your mana sources produce more: an extra mana whenever a land or permanent is tapped for mana, or twice as much."
+match = [
+  { scope = "sentence", pattern = '\b(?:tapped|taps?) [^.]*\bfor (?:mana\b|\{)[^.]*\badds? (?:\w+ ){0,3}(?:\{|mana\b)|\bcauses? you to add\b[^.]*\badds? (?:an|one) additional\b|\bproduces? (?:twice|three times) as much\b|\bdouble the amount of [^.]*\bmana\b' },
+]
+scryfall = ['o:/tapped for (mana|\{)/', 'o:/taps? .* for (mana|\{).*adds? /', 'o:/causes? you to add.*adds? (an|one) additional/', 'o:/produces? (twice|three times) as much/', 'o:/double the amount of .*mana/']
+tagger = ["mana-increaser"]
+pairs_with = ["ramp.mana.creature", "ramp.mana.rock"]
+[function.examples]
+must = ["Mana Reflection", "Utopia Sprawl", "Wild Growth", "Roxanne, Starfall Savant", "Caged Sun", "Forsaken Monument", "Doubling Cube", "Heartbeat of Spring"]
+must_not = ["Llanowar Elves"]
+
+[[function]]
+id = "ramp.mana.trigger"
+label = "Mana from a trigger"
+role = "enabler"
+about = "A triggered ability that adds mana — when it enters, attacks, at the beginning of combat or a main phase, whenever you cast. No Tagger cross-check: Tagger's combat-ramp mixes attack-trigger mana with attack-trigger Treasure."
+match = [
+  { scope = "sentence", type = '^(?!.*\bland\b)|\b(?:creature|artifact|enchantment|planeswalker|instant|sorcery|battle)\b', pattern = '^(?:[^—.:]{1,40} — )?(?:if you do, )?(?:when|whenever|at the beginning of)\b[^.]*?,[^.]*\badds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+  { scope = "sentence", pattern = '^(?:(?:[ivx]+|\d+(?:[-–]\d+)?)(?:, (?:[ivx]+|\d+))* — (?:[^—.]{1,30} — )?|• |cumulative upkeep\s*—\s*)adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+  { scope = "keyword", pattern = '^firebending$' },
+  { scope = "text", type = '^(?!.*\bland\b)|\b(?:creature|artifact|enchantment|planeswalker|instant|sorcery|battle)\b', pattern = '(?:^|\n)(?:[^—\n:]{1,40} — )?(?:when|whenever|at the beginning of)\b[^\n]*\n(?:(?:if|for each|otherwise|then)\b[^\n]*?, )?(?:[^\n]*?\band )?(?:target player |you (?:may )?)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:tapped|taps?) [^.]*\bfor (?:mana\b|\{)|\bcauses? you to add\b', reason = "a mana doubler — ramp.mana.extra" },
+]
+scryfall = ['o:/(when|whenever|at the beginning of).*, .*adds? /', 'o:/— ?adds? /', 'o:/• adds? /', 'kw:firebending']
+pairs_with = ["ramp.mana.extra"]
+[function.examples]
+must = ["Akki Rockspeaker", "Hidden Herbalists", "Chancellor of the Tangle", "The First Eruption", "Galadriel, Light of Valinor", "Fire Sages", "Neheb, Dreadhorde Champion"]
+must_not = ["Utopia Sprawl", "Forsaken Monument", "Llanowar Elves", "Crumbling Vestige"]
+
+[[function]]
+id = "ramp.mana.untap"
+label = "Untaps lands"
+role = "enabler"
+about = "Untaps lands so they can be tapped for mana again — Arbor Elf, Frantic Search, Rewind."
+match = [
+  { scope = "sentence", pattern = '\buntaps? (?:target|another target|up to \w+|one|two|three|four|five|six|seven|x|all|each|those|that|it and|any number of)\b[^.]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|gates?|deserts?|caves?)\b(?![^.]*\b(?:an opponent|opponents?) controls?\b)' },
+]
+scryfall = ['o:/untaps? .*(lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)/']
+pairs_with = ["ramp.mana.extra"]
+[function.examples]
+must = ["Arbor Elf", "Argothian Elder", "Krosan Restorer", "Frantic Search"]
+must_not = ["Llanowar Elves"]
+
+[[function]]
+id = "ramp.ritual"
+label = "Ritual"
+role = "enabler"
+about = "An instant or sorcery that adds mana."
+match = [
+  { scope = "sentence", type = '^(?!.*\bland\b).*\b(?:instant|sorcery)\b', pattern = '^(?![^.]*?: )(?!(?:[^—.]{1,40} — )?(?:when|whenever|at the beginning of (?!(?:your|the) next\b)))(?!sacrifice this token\b)[^.]*\badds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+]
+scryfall = ['((t:instant or t:sorcery) -t:land o:/adds? /)']
+tagger = ["ritual"]
+[function.examples]
+must = ["Dark Ritual", "Seething Song", "Rite of Flame", "Jeska's Will", "Battle Hymn", "Mana Drain"]
+must_not = ["Llanowar Elves", "Sol Ring", "Agadeem's Awakening // Agadeem, the Undercrypt", "Essence Feed", "Glóin the Mighty // Easy Pickings"]
+
+[[function]]
+id = "ramp.land"
+label = "Extra lands"
+role = "group"
+about = "Puts lands onto the battlefield beyond the land drop."
+tagger = ["land-ramp", "extra-land"]
+
+[[function]]
+id = "ramp.land.put"
+label = "Land ramp"
+role = "enabler"
+about = "Puts lands onto the battlefield from your library (searched for, or found among the cards you look at) or from a graveyard — yours, or each player's."
+match = [
+  { scope = "sentence", pattern = '\bsearch(?:es)? (?:your|you|their|his or her) library for [^.]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)\b[^.]*\bonto the battlefield\b' },
+  { scope = "sentence", pattern = '\bputs? (?:target|a|an|up to (?:one|two|three|x)|any number of|all|those|that|the|them|\w+) (?:basic )?(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?) cards? (?![^.]*\bfrom (?:your|their) hand onto\b)(?:[^.]*? )?onto the battlefield\b' },
+  { scope = "sentence", pattern = '\bif (?:it|that card).s a land card, (?:you may |the player (?:may )?|they (?:may )?)?puts? (?:it|that card) onto the battlefield\b|\bif a (?:basic )?land card is revealed this way, (?:you may )?put it onto the battlefield\b' },
+  { scope = "sentence", pattern = '\bput (?:target|a|an|up to (?:one|two|three|x)|any number of|all) lands? cards? from (?:a|your|their|each player.s|all) graveyards? onto the battlefield\b' },
+  { scope = "sentence", pattern = '\blands? cards?\b[^.]*,[^.]*\bput (?:it|them) (?:from your graveyard )?onto the battlefield\b' },
+  { scope = "sentence", pattern = '\breturns? (?:this card and )?(?:target |a |an |up to \w+ (?:target )?|any number of |all |each |\w+ )?(?:basic )?lands?(?: cards?)? from (?:your|their|a|all|his or her) graveyards? to the battlefield\b' },
+  { scope = "text", pattern = '\b(?:reveal|exile)s? cards from the top of [^\n]*\buntil (?:you|they) (?:reveal|exile) an? (?:basic )?land card\b[^\n]*(?:\n[^\n]*){0,2}?\bput (?:that card|it) onto the battlefield\b' },
+  { scope = "sentence", pattern = '\bcreates? [^.]*\b(?:lander|land(?: creature)?) tokens?\b' },
+  { scope = "text", pattern = '\bsearch your library for [^\n]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)\b[^\n]*\n[^\n]*\bput (?:it|that card|them|those cards|both cards|(?:one|two|three|\w+) of (?:them|those cards)) onto the battlefield\b' },
+]
+exclude = [
+  { scope = "sentence", type = '^(?!.*\b(?:creature|artifact|enchantment|planeswalker|instant|sorcery|battle)\b).*\bland\b', pattern = '\bsacrifice (?:this land|CARDNAME)\b[^:]*:(?![^.]*\b(?:up to two|two)\b|[^.]*\bcard and an?\b)[^.]*\bsearch\b', reason = "a fetchland trades itself for the land" },
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|target opponent|each opponent|an opponent|that creature.s controller|defending player) (?:may )?(?:search(?:es)? (?:their|his or her) library|creates? [^.]*\b(?:lander|land(?: creature)?) tokens?)\b', reason = "another player gets the land — compensation for removal" },
+  { scope = "sentence", pattern = '\b(?:artifact|creature|enchantment)s?\b[^.]*\b(?:or|and/or) (?:a )?land cards?\b|\bland cards? or (?:a )?(?:creature|artifact|enchantment)\b', reason = "one pick of several permanent types — cheating permanents in, not ramp" },
+]
+scryfall = ['o:/search(es)? (your|you|their|his or her) library for .*(lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?).*onto the battlefield/', 'o:/puts? .*(lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?) cards? .*onto the battlefield/', 'o:/a land card, .*puts? (it|that card) onto the battlefield/', 'o:/land cards? .*put (it|them) .*onto the battlefield/', '(o:/search(es)? (your|you|their|his or her) library for .*(lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)/ o:/put (it|that card|them|those cards|both cards|[a-z]+ of (them|those cards)) onto the battlefield/)', 'o:/land card is revealed this way, (you may )?put it onto the battlefield/', 'o:/returns? .*lands?( cards?)? from .*graveyards? to the battlefield/', 'o:/until (you|they) (reveal|exile) an? (basic )?land card/', 'o:/creates? .*(lander|land( creature)?) tokens?/']
+tagger = ["land-ramp"]
+pairs_with = ["land.landfall"]
+[function.examples]
+must = ["Rampant Growth", "Cultivate", "Kodama's Reach", "Explosive Vegetation", "Solemn Simulacrum", "Hour of Promise", "Kaslem's Stonetree // Kaslem's Strider", "Nadu, Winged Wisdom", "Galadriel of Lothlórien", "Waking the Trolls", "Wild Evocation", "Clear the Land", "Riveteers Confluence", "Hedge Shredder", "Wood Elves", "Farseek", "Quarry Beetle", "Clifftop Lookout", "Galactic Wayfarer", "Myriad Landscape", "Krosan Verge", "Stoic Farmer", "Flourishing Bloom-Kin", "Nine-Fingers Keene", "Viewpoint Synchronization", "Sword of Hearth and Home"]
+must_not = ["Evolving Wilds", "Path to Exile", "Weathered Wayfarer", "Emergency Eject", "Arbiter of the Ideal"]
+
+[[function]]
+id = "ramp.land.extra"
+label = "Extra land drops"
+role = "enabler"
+about = "Play additional lands each turn, or put lands from your hand onto the battlefield (yours, or each player's)."
+match = [
+  { scope = "sentence", pattern = '\bplay (?:an|one|two|three|any number of|x) additional lands?\b|\bput (?:a|an|up to (?:one|two|three|x)|any number of|x) (?:basic )?lands? cards? from (?:your|their) hand onto the battlefield\b' },
+]
+scryfall = ['o:/lands? cards? from (your|their) hand onto the battlefield/', 'o:/additional lands?/']
+tagger = ["extra-land"]
+pairs_with = ["land.landfall"]
+[function.examples]
+must = ["Exploration", "Burgeoning", "Growth Spiral", "Dryad of the Ilysian Grove", "Baldur's Gate Wilderness", "Firebrand Ranger", "Rites of Flourishing"]
+must_not = ["Rampant Growth"]
+
+[[function]]
+id = "ramp.mana.treasure"
+label = "Makes Treasure"
+role = "enabler"
+about = "Creates Treasure, Gold or Powerstone tokens — mana you can bank."
+match = [
+  { scope = "sentence", pattern = '\bcreates? [^.]*\b(?:treasure|gold|powerstone)(?: artifact)? tokens?\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|target opponent|each opponent|an opponent|that creature.s controller|defending player) (?:may )?creates? [^.]*\b(?:treasure|gold|powerstone) tokens?\b', reason = "another player gets the Treasure" },
+]
+scryfall = ['o:/creates? .*(treasure|gold|powerstone)/']
+pairs_with = ["tokens.matters.count"]
+[function.examples]
+must = ["Smothering Tithe", "Dockside Extortionist", "Pitiless Plunderer", "Brazen Freebooter", "Tireless Provisioner"]
+must_not = ["Sol Ring", "An Offer You Can't Refuse"]
+
+[[function]]
+id = "ramp.mana.spawn"
+label = "Makes mana tokens"
+role = "enabler"
+about = "Creates Eldrazi Spawn or Scion tokens (\"Sacrifice this token: Add {C}\") or other tokens that sacrifice for mana."
+match = [
+  { scope = "sentence", pattern = '^sacrifice this token: adds? ' },
+]
+scryfall = ['o:/sacrifice this token: add/']
+[function.examples]
+must = ["Awakening Zone", "Basking Broodscale"]
+must_not = ["Llanowar Elves"]
+
+[[function]]
+id = "ramp.reduce"
+label = "Cost reducer"
+role = "enabler"
+about = "Makes your other spells or abilities cost less."
+match = [
+  { scope = "sentence", pattern = '\bcosts? (?:(?:\{[^}]+\})+|x|one|two|three) less\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:this|that) (?:spell|ability|creature|card|copy) costs?\b|\bthis \w+.s [\w ]*ability costs?\b|^(?:it|they|this|CARDNAME|enchanted card)(?: also)? costs?\b|\bless to cast this way\b|\bthey also cost\b', reason = "costs less to cast itself (or one named card) — a discount, not ramp" },
+]
+scryfall = ['o:/costs? .* less/']
+tagger = ["cost-reducer"]
+[function.examples]
+must = ["Goblin Electromancer", "Emerald Medallion", "Jhoira's Familiar", "Goblin Warchief", "Warbringer", "Myth Unbound"]
+must_not = ["Ghalta, Primal Hunger", "Ghostfire Blade", "Geistlight Snare"]
+
+# ramp: Tagger cards the catalog deliberately doesn't tag, with the reason
+
+[tagger_known_misses."ramp.mana"]
+"Alpha Guard" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Applied Geometry" = "copies a permanent (possibly a mana source) — a clone, not ramp — reviewed 2026-12"
+"Astral Dragon" = "copies a permanent (possibly a mana source) — a clone, not ramp — reviewed 2026-12"
+"Awaken the Woods" = "makes land creature tokens — tagged as land ramp (ramp.land.put), not under the mana slugs — reviewed 2026-12"
+"Chief Engineer" = "grants convoke — tapping creatures pays costs; no mana is added — reviewed 2026-12"
+"Clever Conjurer" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"D'Vana Tendi, Optimistic Ensign" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Emerald Collector" = "conjures a Mox (digital-only Alchemy wording) — no mana ability in its own text — reviewed 2026-12"
+"Fallaji Wayfarer" = "grants convoke — tapping creatures pays costs; no mana is added — reviewed 2026-12"
+"Fatestitcher" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Fire Nation Occupation" = "makes tokens with firebending — the token's keyword ramps, the card's own text doesn't — reviewed 2026-12"
+"Forensic Researcher" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Ioreth of the Healing House" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Jet Collector" = "conjures a Mox (digital-only Alchemy wording) — no mana ability in its own text — reviewed 2026-12"
+"Kelpie Guide" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Kiora's Follower" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Nimbleclaw Adept" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"North Pole Patrol" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Pearl Collector" = "conjures a Mox (digital-only Alchemy wording) — no mana ability in its own text — reviewed 2026-12"
+"Rebuild the City" = "copies a permanent (possibly a mana source) — a clone, not ramp — reviewed 2026-12"
+"Rime Tender" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Ruby Collector" = "conjures a Mox (digital-only Alchemy wording) — no mana ability in its own text — reviewed 2026-12"
+"Sapphire Collector" = "conjures a Mox (digital-only Alchemy wording) — no mana ability in its own text — reviewed 2026-12"
+"The Bird Pool" = "a land creature — its mana comes from its land type, not from text — reviewed 2026-12"
+"Tidewater Minion" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Vizier of Tumbling Sands" = "untaps any permanent, not specifically a land — Tagger counts it as a mana dork — reviewed 2026-12"
+"Will of the Temur" = "copies a permanent (possibly a mana source) — a clone, not ramp — reviewed 2026-12"
+"Yavimaya Bloomsage // Channel" = "one-off wording, not a general pattern: lets you pay 1 life any time you could activate a mana ability — reviewed 2026-12"
+
+"Tangled Florahedron // Tangled Vale" = "a creature // land modal card: type conditions read the whole card's line, which names a land, so its creature face's '{T}: Add {G}.' reads as a land's own mana — reviewed 2026-12"
+
+[tagger_known_misses."ramp.mana.extra"]
+"Seventh Stage of Magic Design" = "copies every spell and ability — not a mana doubler by its wording — reviewed 2026-12"
+
+[tagger_known_misses."ramp.ritual"]
+"Reckless Blaze" = "mana from a delayed trigger on creatures that die this turn — one-off wording — reviewed 2026-12"
+"Piracy" = "taps other players' lands for mana — borrowing mana, not making more — reviewed 2026-12"
+"Sozin's Comet" = "grants firebending for one turn — the creatures' keyword makes the mana — reviewed 2026-12"
+"Vessel of Volatility" = "a one-shot mana ability on an enchantment — tagged ramp.mana.other — reviewed 2026-12"
+"_____ Goblin" = "Unfinity sticker card — a creature's enters trigger, not a ritual — reviewed 2026-12"
+
+[tagger_known_misses."ramp.land"]
+"\"Rumors of My Death . . .\"" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Agent of Treachery" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Aid from the Cowl" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Annex" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Annie Flash, the Veteran" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Anticausal Vestige" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Applied Geometry" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Arixmethes, Slumbering Isle" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Bramble Familiar // Fetch Quest" = "puts a creature, enchantment or land from the milled cards — one pick of several types — reviewed 2026-12"
+"Broodcaller Scourge" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Carmen, Cruel Skymarcher" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Confiscate" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Conjured Currency" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Copy Land" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Cosmic Rebirth" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Court of Ardenvale" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Círdan the Shipwright" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Desert Warfare" = "returns sacrificed or discarded Deserts at the next end step — Desert recursion, one-off wording — reviewed 2026-12"
+"Dominus of Fealty" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Dream Leash" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Eddie Brock // Venom, Lethal Protector" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Eerie Ultimatum" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Elspeth Resplendent" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Emergency Powers" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Emergent Woodwurm" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Eternal Dominion" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Everythingamajig" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Expropriate" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Feroz, Ulgrotha's Warden" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Fishing Gear" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Flash Photography" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Flood of Tears" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Frenzied Fugue" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Frontier Explorer" = "plays a basic Plains from outside the game — one-off wording — reviewed 2026-12"
+"Genesis Ultimatum" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Genesis Wave" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Goramou the Coral-Taken" = "puts a discarded land onto the battlefield at the next end step — one-off delayed wording — reviewed 2026-12"
+"Green Sun's Twilight" = "takes a land to hand; only at X 5 or more does a card go onto the battlefield — reviewed 2026-12"
+"Grek the Ogre" = "creates one random token from a list that includes a land — one-off wording — reviewed 2026-12"
+"Growth Charm" = "a modal card that names other cards (Rampant Growth) — the ramp is in the named card's text — reviewed 2026-12"
+"Imprisoned in the Moon" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"In Bolas's Clutches" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Invasion of Alara // Awaken the Maelstrom" = "exiles and casts nonland cards; no land is put onto the battlefield by its wording — reviewed 2026-12"
+"Invasion of Shandalar // Leyline Surge" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Invasion of Tolvada // The Broken Sky" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Invoke Justice" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Jailbreak" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Kamahl's Druidic Vow" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Kamigawa Charm" = "a modal card that names other cards (Kodama's Reach) — the ramp is in the named card's text — reviewed 2026-12"
+"Kiora Bests the Sea God" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Kodama of the East Tree" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Kona, Rescue Beastie" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Lay Claim" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Matter Reshaper" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Mind into Matter" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Minn, Wily Illusionist" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Mitotic Manipulation" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Moritte of the Frost" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Mutable Explorer" = "creates a Mutavault token — a named land token without the word 'land' — reviewed 2026-12"
+"Mysterious Confluence" = "casts a random Confluence (one of them ramps) — the ramp is in the named card's text — reviewed 2026-12"
+"Mythos of Illuna" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Neyam Shai Murad" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Nezumi Freewheeler // Hideous Fleshwheeler" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Nissa, Genesis Mage" = "puts creature and/or land cards onto the battlefield — one pick of several types — reviewed 2026-12"
+"Nissa, Steward of Elements" = "puts a land or a creature card off the top — one pick of several types — reviewed 2026-12"
+"Obzedat's Aid" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Orvar, the All-Form" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Over the Top" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Perennation" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Planar Bridge" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Primal Amulet // Primal Wellspring" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Princess Yue" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Ragnarok, Divine Deliverance" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Redemption Choir" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Redshift, Rocketeer Chief" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Relm's Sketching" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Renegade Rallier" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Retraced Image" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Revival Experiment" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Rise of the Witch-king" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Season of the Burrow" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Selvala's Stampede" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Shepherd of the Clouds" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Shepherd of the Cosmos" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Spatula of the Ages" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Squall, SeeD Mercenary" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Staff of Eden, Vault's Key" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Storm the Festival" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Storm the Vault // Vault of Catlacan" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Sun Titan" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Take Possession" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Tayam, Luminous Enigma" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Tergrid, God of Fright // Tergrid's Lantern" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"The Ur-Dragon" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Treasure Map // Treasure Cove" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Turf War" = "steals lands with contested counters — theft, not ramp — reviewed 2026-12"
+"Volition Reins" = "takes a permanent from another player (a land is one possible target) — theft, not ramp — reviewed 2026-12"
+"Wargate" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Will of the Temur" = "copies a permanent (a land among the choices) — a clone, not ramp — reviewed 2026-12"
+"Winter, Cynical Opportunist" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+"Xenagos, the Reveler" = "puts creature and/or land cards onto the battlefield — one pick of several types — reviewed 2026-12"
+"Yedora, Grave Gardener" = "the card itself becomes or transforms into a land — not putting extra lands out — reviewed 2026-12"
+"Zareth San, the Trickster" = "puts any permanent card onto the battlefield (a land is one possible pick) — cheating permanents in, not ramp — reviewed 2026-12"
+
+[tagger_known_misses."ramp.reduce"]
+"Gavi, Nest Warden" = "makes a cycling cost free — an alternative cost, not a reduction — reviewed 2026-12"
+"New Perspectives" = "makes cycling costs free — an alternative cost, not a reduction — reviewed 2026-12"
+"Ranar the Ever-Watchful" = "makes foretelling free — an alternative cost, not a reduction — reviewed 2026-12"
+"Teval, Arbiter of Virtue" = "grants delve — pays with graveyard cards, not a reduction — reviewed 2026-12"
+"Topdeck the Halls" = "grants miracle — an alternative cost, not a reduction — reviewed 2026-12"

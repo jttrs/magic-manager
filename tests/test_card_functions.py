@@ -33,9 +33,9 @@ def named(cards) -> dict[str, cf.Card]:
     return cf.by_name(cards)
 
 
-def _card(text: str, name: str = "Test Card", keywords=()) -> cf.Card:
+def _card(text: str, name: str = "Test Card", keywords=(), type_line: str = "Creature") -> cf.Card:
     return cf.Card(oracle_id="00000000-0000-0000-0000-000000000000", name=name,
-                   faces=((name, text),), type_line="Creature", keywords=tuple(keywords),
+                   faces=((name, text),), type_line=type_line, keywords=tuple(keywords),
                    color_identity=(), mv=2.0, commander_legal=True, edhrec_rank=None, usd=None)
 
 
@@ -127,14 +127,16 @@ def test_every_match_alternative_has_a_golden(fid, catalog, named):
     instead of hiding behind its siblings. Only top-level branches are split;
     alternations nested in a group are covered by the rule's goldens as a whole."""
     fn = catalog.functions[fid]
-    units = [cf._card_units(cf.normalize(named[n.lower()])) for n in fn.must]
+    units = [cf._card_units(cf.normalize(c), c.type_line)
+             for c in (named[n.lower()] for n in fn.must)]
 
-    def kept(scope: str, unit: str) -> bool:
-        return not any(x.scope == scope and x.pattern.search(unit) for x in fn.exclude)
+    def kept(scope: str, unit: str, us) -> bool:
+        return not any(x.scope == scope and cf._fits(x, us) and x.pattern.search(unit)
+                       for x in fn.exclude)
 
     bare = [f"{r.scope}: {alt[:80]!r}" for r in fn.match for alt in _alternatives(r.source)
-            if not any(re.compile(alt, r.pattern.flags).search(u) and kept(r.scope, u)
-                       for us in units for u in us[r.scope])]
+            if not any(re.compile(alt, r.pattern.flags).search(u) and kept(r.scope, u, us)
+                       for us in units if cf._fits(r, us) for u in us[r.scope])]
     assert not bare, (f"{fid}: no must golden exercises these branches — add a card each "
                       "matches, or delete a branch no real card reaches:\n" + "\n".join(bare))
 
@@ -147,6 +149,7 @@ def _base(**fn) -> dict:
 
 @pytest.mark.parametrize("data, msg", [
     (_base(match=[{"pattern": "(", "scope": "clause"}]), "bad regex"),
+    (_base(match=[{"pattern": "x", "type": "("}]), "bad regex"),
     (_base(match=[{"pattern": "x", "scope": "paragraph"}]), "scope must be"),
     (_base(exclude=[{"pattern": "y"}]), "needs a 'reason'"),
     (_base(id="dies.x"), "family 'dies' is not declared"),
@@ -364,6 +367,60 @@ _OVERLAP_CAT = {
     "function": [{"id": "t.make", "label": "Makes", "scryfall": ["o:create"],
                   "match": [{"scope": "sentence", "pattern": r"\bcreates?\b"}],
                   "examples": {"must": []}}]}
+
+
+_TYPED_CAT = {
+    "family": [{"id": "m", "probe": r"\badd \{", "ignore": [
+        {"scope": "sentence", "pattern": r"\badd \{", "type": r"\bland\b",
+         "reason": "a land's own mana"}]}],
+    "function": [{"id": "m.dork", "label": "Dork", "scryfall": ["o:add"],
+                  "match": [{"scope": "sentence", "pattern": r"\{t\}: add \{",
+                             "type": r"\bcreature\b"}],
+                  "exclude": [{"scope": "sentence", "pattern": r"\{t\}: add \{c\}",
+                               "type": r"\bartifact\b", "reason": "colorless artifact"}],
+                  "examples": {"must": []}}]}
+
+
+def test_a_type_condition_gates_match_exclude_and_ignore():
+    cat = cf.parse_catalog(_TYPED_CAT)
+    elf = _card("{T}: Add {G}.", type_line="Creature — Elf Druid")
+    land = _card("{T}: Add {G}.", type_line="Land")
+    golem = _card("{T}: Add {C}.", type_line="Artifact Creature — Golem")
+    assert set(cf.tag(elf, cat)) == {"m.dork"}
+    assert cf.tag(land, cat) == {}                      # the rule doesn't read a land
+    assert cf.tag(golem, cat) == {}                     # the typed exclude rejects it
+    assert set(cf.tag(_card("{T}: Add {C}.", type_line="Creature — Golem"), cat)) == {"m.dork"}
+    # the condition reads the whole card's line: a creature // land card names both, so a
+    # creature rule reads it and so does the land ignore (explain: matched wins)
+    mdfc = _card("{T}: Add {G}.", type_line="Creature — Elemental // Land")
+    assert set(cf.tag(mdfc, cat)) == {"m.dork"}
+    [o] = cf.overlaps(mdfc, cat)
+    assert o.ignore.reason == "a land's own mana"
+    [hit] = cf.explain(land, cat, "m")
+    assert (hit.status, hit.by) == ("ignored", "a land's own mana")
+    [hit] = cf.explain(elf, cat, "m")
+    assert hit.status == "matched"                      # the land ignore doesn't read a creature
+    assert cf.catalog_fingerprint(cat) != cf.catalog_fingerprint(cf.parse_catalog(
+        {**_TYPED_CAT, "function": [{**_TYPED_CAT["function"][0], "match": [
+            {"scope": "sentence", "pattern": r"\{t\}: add \{"}]}]}))
+
+
+def test_overlaps_honours_type_conditions():
+    # the typed ignore (lands only) doesn't read a creature, so its wording is no overlap there
+    land_dork = {**_TYPED_CAT, "function": [{**_TYPED_CAT["function"][0], "match": [
+        {"scope": "sentence", "pattern": r"\{t\}: add \{"}]}]}
+    cat = cf.parse_catalog(land_dork)
+    assert cf.overlaps(_card("{T}: Add {G}.", type_line="Creature — Elf"), cat) == []
+    [o] = cf.overlaps(_card("{T}: Add {G}.", type_line="Artifact Land"), cat)
+    assert (o.function, o.ignore.reason) == ("m.dork", "a land's own mana")
+    # a match rule whose type doesn't fit, and a typed exclude that does, add nothing
+    untyped_ignore = {**_TYPED_CAT, "family": [{**_TYPED_CAT["family"][0], "ignore": [
+        {"scope": "sentence", "pattern": r"\badd \{", "reason": "any mana"}]}]}
+    cat2 = cf.parse_catalog(untyped_ignore)
+    [o] = cf.overlaps(_card("{T}: Add {G}.", type_line="Creature — Elf"), cat2)
+    assert o.function == "m.dork"
+    assert cf.overlaps(_card("{T}: Add {G}.", type_line="Artifact"), cat2) == []
+    assert cf.overlaps(_card("{T}: Add {C}.", type_line="Artifact Creature — Golem"), cat2) == []
 
 
 def test_overlaps_flags_a_tag_earned_only_on_ignored_wording():

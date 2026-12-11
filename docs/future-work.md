@@ -153,8 +153,12 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  More families, authored the same way (`card-functions-author`): next by EDHREC weight are ramp,
+  More families, authored the same way (`card-functions-author`): next by EDHREC weight are
   counterspells and protection.
+  Rule `type` conditions read the whole card's type line, like the text: per-face text and type
+  would let a creature // land modal card's creature face count as a mana creature (Tangled
+  Florahedron is a reviewed known miss of `ramp.mana` meanwhile). Gating type per face alone is
+  wrong — 63 transform/modal cards then pick up their land face's mana (review of the ramp PR).
   Draw family goldens: the family's ignore shapes (another player's draw, draw hate, "this way"
   back-references, riders, token replacement) and two lookaheads (`who didn't` on the
   target/each-player rules, `connives this way` on draw.loot) have no fixture card that fails

@@ -5,7 +5,7 @@ description: "Card-function catalog: what does a card DO? Tags one card with eve
 
 # Card functions — tag a card
 
-Deterministic, script-driven. `mm functions tag` reads the card's oracle text, runs the catalog's matchers (`config/card_functions.toml`) and lists each function with the matching clause. Offline: the corpus is Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers eight families so far (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw); a card outside them reports no catalogued function.
+Deterministic, script-driven. `mm functions tag` reads the card's oracle text, runs the catalog's matchers (`config/card_functions.toml`) and lists each function with the matching clause. Offline: the corpus is Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers nine families so far (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp); a card outside them reports no catalogued function.
 
 ## When to use
 

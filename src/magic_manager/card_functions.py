@@ -66,10 +66,18 @@ class Rule:
     scope: str
     pattern: re.Pattern
     reason: str = ""
+    # optional: the rule reads a card only when its type line matches this
+    # (a mana ability is ramp on a creature or artifact, not on a land)
+    type: re.Pattern | None = None
 
     @property
     def source(self) -> str:
         return self.pattern.pattern
+
+    @property
+    def key(self) -> str:
+        """Scope, pattern and type condition — what the catalog fingerprint hashes."""
+        return f"{self.scope}:{self.pattern.pattern}" + (f"@{self.type.pattern}" if self.type else "")
 
 
 @dataclass(frozen=True)
@@ -164,7 +172,8 @@ def _rules(raw, where: str, *, need_reason: bool) -> tuple[Rule, ...]:
         reason = str(r.get("reason") or "")
         if need_reason and not reason:
             raise CatalogError(f"{w}: needs a 'reason'")
-        out.append(Rule(scope, _compile(str(r["pattern"]), w), reason))
+        typ = _compile(str(r["type"]), f"{w}.type") if r.get("type") else None
+        out.append(Rule(scope, _compile(str(r["pattern"]), w), reason, typ))
     return tuple(out)
 
 
@@ -448,9 +457,17 @@ class Evidence:
 Units = dict[str, list[str]]     # scope → the units a rule of that scope reads
 
 
-def _card_units(text: Text) -> Units:
+def _card_units(text: Text, type_line: str = "") -> Units:
     return {"clause": [c for _, c in text.clauses], "sentence": list(text.sentences),
-            "keyword": list(text.keywords), "text": [text.full]}
+            "keyword": list(text.keywords), "text": [text.full], "type": [type_line]}
+
+
+def _fits(rule: Rule, units: Units) -> bool:
+    """The ONE type-condition gate: a rule with a ``type`` reads a card only
+    when its type line (``units["type"]``) matches it. That is the whole card's
+    line — a double-faced card's faces joined by ``//`` — because the text a
+    rule reads spans every face too."""
+    return rule.type is None or any(rule.type.search(t) for t in units.get("type", ()))
 
 
 def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
@@ -460,11 +477,13 @@ def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
     ``(rule, unit, exclude)``; no match at all → ``None``."""
     excluded = None
     for rule in fn.match:
+        if not _fits(rule, units):
+            continue
         for unit in units.get(rule.scope, ()):
             if not rule.pattern.search(unit):
                 continue
             x = next((x for x in fn.exclude
-                      if x.scope == rule.scope and x.pattern.search(unit)), None)
+                      if x.scope == rule.scope and _fits(x, units) and x.pattern.search(unit)), None)
             if x is None:
                 return rule, unit, None
             excluded = excluded or (rule, unit, x)
@@ -476,7 +495,7 @@ def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, 
     it implies — declared ancestors and ``implies`` targets (``via`` names the
     function it came from)."""
     text = text or normalize(card)
-    units = _card_units(text)
+    units = _card_units(text, card.type_line)
     out: dict[str, Evidence] = {}
     for fn in catalog.functions.values():
         if fn.match:
@@ -526,6 +545,7 @@ def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[
     its first match."""
     text = text or normalize(card)
     placed = _placed_units(text)
+    typed: Units = {"type": [card.type_line]}
     ignored: dict[str, list[tuple[Rule, int, int]]] = {}
     out = []
     for fid, ev in tag(card, catalog, text=text).items():
@@ -535,13 +555,17 @@ def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[
         if fn.family not in ignored:
             ignored[fn.family] = [(r, off + m.start(), off + m.end())
                                   for r in catalog.families[fn.family].ignore
+                                  if _fits(r, typed)
                                   for unit, off in placed.get(r.scope, ())
                                   for m in r.pattern.finditer(unit)]
         spans = ignored[fn.family]
         first, leak = None, False
         for rule in fn.match:
+            if not _fits(rule, typed):
+                continue
             for unit, off in placed.get(rule.scope, ()):
-                if any(x.scope == rule.scope and x.pattern.search(unit) for x in fn.exclude):
+                if any(x.scope == rule.scope and _fits(x, typed) and x.pattern.search(unit)
+                       for x in fn.exclude):
                     continue
                 for m in rule.pattern.finditer(unit):
                     a, b = off + m.start(), off + m.end()
@@ -601,9 +625,12 @@ def explain(card: Card, catalog: Catalog, family: str, *,
         clauses_of[i].append(c)
     full, spans = text.full, text.spans()
 
+    typed: Units = {"type": [card.type_line]}
+
     def overlaps(rules: Iterable[Rule], a: int, b: int) -> bool:
         return any(m.start() < b and a < m.end()
-                   for r in rules if r.scope == "text" for m in r.pattern.finditer(full))
+                   for r in rules if r.scope == "text" and _fits(r, typed)
+                   for m in r.pattern.finditer(full))
 
     out = []
     for i, s in enumerate(text.sentences):
@@ -611,7 +638,7 @@ def explain(card: Card, catalog: Catalog, family: str, *,
             continue
         a, b = spans[i]
         units: Units = {
-            "sentence": [s], "clause": clauses_of.get(i, []),
+            "sentence": [s], "clause": clauses_of.get(i, []), "type": [card.type_line],
             "keyword": [k for k in text.keywords
                         if re.search(r"\b" + re.escape(k) + r"\b", s, re.I)]}
         matched, excluded = None, None
@@ -625,7 +652,8 @@ def explain(card: Card, catalog: Catalog, family: str, *,
                 excluded = f"{fn.id}: {j[2].reason}"
         units["text"] = [full] if overlaps(fam.ignore, a, b) else []
         ig = None if matched else next(
-            (r for r in fam.ignore if any(r.pattern.search(u) for u in units[r.scope])), None)
+            (r for r in fam.ignore
+             if _fits(r, units) and any(r.pattern.search(u) for u in units[r.scope])), None)
         if matched:
             out.append(ProbeHit(s, "matched", matched))
         elif excluded and family_tagged:
@@ -1310,10 +1338,10 @@ def catalog_fingerprint(catalog: Catalog) -> str:
     parts = []
     for fam in sorted(catalog.families.values(), key=lambda f: f.id):
         parts.append(f"F {fam.id} {fam.probe.pattern} "
-                     + " ".join(f"{r.scope}:{r.pattern.pattern}" for r in fam.ignore))
+                     + " ".join(r.key for r in fam.ignore))
     for fn in sorted(catalog.functions.values(), key=lambda f: f.id):
         parts.append(f"f {fn.id} " + " ".join(
-            f"{r.scope}:{r.pattern.pattern}" for r in (*fn.match, *fn.exclude))
+            r.key for r in (*fn.match, *fn.exclude))
             + " > " + ",".join(fn.implies))
     return f"{zlib.crc32(chr(10).join(parts).encode()):08x}"
 
