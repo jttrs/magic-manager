@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { COLLECTION_URL, expect, test } from './support';
+import { COLLECTION_ALL_URL, COLLECTION_URL, expect, test } from './support';
 
 /** The names of the first `n` cards in the Collection grid, in their shown order. */
 async function firstNames(page: Page, n: number): Promise<string[]> {
@@ -91,4 +91,25 @@ test('a single-faced printing has no Turn over', async ({ page }) => {
   await expect(dialog).toBeVisible();
   await faces; // the faces are in: an absent Turn over now means one face, not "not loaded yet"
   await expect(dialog.getByRole('button', { name: /^Turn over/ })).toHaveCount(0);
+});
+
+test('stepping scrolls the sheet along, so the card you stepped to is on screen when the inspector closes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto(COLLECTION_ALL_URL); // every printing, missing too: more than one screen
+  const sheet = page.locator('[role=region][tabindex="0"]').filter({ has: page.getByRole('article') });
+  expect(await sheet.evaluate((el) => el.scrollTop)).toBe(0);
+  const { first } = await inspectFirst(page);
+  const dialog = page.getByRole('dialog');
+  const total = Number((await dialog.getByText(/^1 of \d+$/).textContent())!.split(' of ')[1]);
+  expect(total).toBeGreaterThan(20);
+  // The last card starts below the fold.
+  for (let i = 1; i < total; i++) await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByText(`${total} of ${total}`)).toBeVisible();
+  const last = (await dialog.getByRole('heading').first().textContent())!;
+  expect(last).not.toBe(first);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `Inspect ${last}` }).first()).toBeInViewport();
+  // …because the sheet itself scrolled to follow the steps.
+  expect(await sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
