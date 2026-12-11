@@ -71,6 +71,11 @@ label = "Triggers when an opponent sacrifices"
 role = "payoff"                  # payoff | enabler | outlet | group
 match = [{ scope = "clause", pattern = '…' }]
 exclude = [{ scope = "clause", pattern = '…', reason = "…" }]
+# any match / exclude / ignore rule may add type = '…': a regex over the
+# card's whole type line (case-insensitive, like every pattern) that must also match, e.g.
+# type = '^(?!.*\bland\b).*\bcreature\b' for a mana creature. It reads the
+# whole card's line (faces joined by //), like the text, so a creature // land
+# modal card counts as having a land
 implies = ["…"]                  # a tag here also means these
 scryfall = ['o:/opponents? sacrifices?/']   # OR'd; the search side
 tagger = ["opponent-sacrifice-matters"]     # Tagger slugs to cross-check
@@ -122,6 +127,10 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | draw | you (enabler) | `one` (a card, incl. cycling, blitz, "target/each player draws a card"), `many` (two or more, X, that many, a card for each), `engine` (a recurring trigger or an ability that doesn't use the card up), `clue` (investigate, Clue tokens), `monarch` (you become the monarch) |
 | | other enablers | `loot` (draw then discard, discard then draw — incl. across two sentences and an additional-cost discard —, connive, learn, recruit, Blood tokens), `wheel` (a hand discarded, shuffled or exiled — or any number of cards from it — then a new one drawn), `others` (another player draws: target/each opponent, a controller or owner, gift a card, an opponent becomes the monarch) |
 | | matters (payoff) | `you` (whenever you draw, your second/third card, cards drawn this turn), `replace` (a replacement on your draws: draw two instead, look first), `opponent` (whenever an opponent draws, cards opponents drew this turn) |
+| ramp | mana (enabler) | `creature` (mana dorks), `rock` (mana artifacts), `other` (enchantments, planeswalkers, battles) — each a mana ability with a cost, incl. the mana half one sentence later; `extra` (doublers: twice as much, an additional mana when tapped), `trigger` (mana from a trigger, saga chapter, firebending), `untap` (untap lands), `treasure` (Treasure, Gold, Powerstone), `spawn` (Eldrazi Spawn/Scion) |
+| | ritual | `ritual` (an instant or sorcery that adds mana, incl. "at the beginning of your next main phase") |
+| | land (enabler) | `put` (a land onto the battlefield: search, reveal, from a graveyard, Lander / land tokens; fetch-two lands count, a one-land fetchland doesn't), `extra` (extra land drops, lands from hand onto the battlefield) |
+| | reduce | `reduce` (other spells or abilities cost {N} less; not self-discounts or taxes) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -167,6 +176,23 @@ so they're `draw.you.clue` and a cycling keyword rule); `loot` + `rummage` on
 draw in the sentence after a trigger, impulse as burst draw, the monarch as
 repeatable), which a one-sentence rule can't see; the parent's check
 covers recall.
+
+Ramp: mana beyond your land drop. A pure land's own mana ability isn't ramp
+(every land taps for mana), nor are mana for another player (group hug,
+`Eladamri's Vineyard`), a land to hand or the top of the library (selection),
+a card cheating in one of several permanent types ("creature or land card"),
+the opponent's Treasure or land as compensation (`An Offer You Can't
+Refuse`), a self-discount ("this spell costs {2} less"), a tax, and the mana
+ability an instant or sorcery grants a land or token (the spell is judged on
+its own effect) — family `ignore`s. The mana permanents split by type with a
+rule `type` condition: the same wording is a mana creature, rock or other
+permanent by its type line, and a ritual is an instant or sorcery whose mana
+comes from no ability or trigger. Tagger's `mana-producer`, `mana-dork` and
+`mana-rock` sit on `ramp.mana` (`mana-dork` / `mana-rock` also on their
+leaves), `mana-increaser` on `ramp.mana.extra`, `ritual` on `ramp.ritual`,
+`land-ramp` + `extra-land` on `ramp.land` (and each on its leaf),
+`cost-reducer` on `ramp.reduce`; Treasure, Spawn and untap live under
+`ramp.mana` so Tagger's `mana-producer` counts them.
 
 ## 4. Method: authoring or extending a function
 
