@@ -109,7 +109,8 @@ test('stepping scrolls the sheet along, so the card you stepped to is on screen 
   expect(last).not.toBe(first);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: `Inspect ${last}` }).first()).toBeInViewport();
+  // The last card shown is the last tile of that name (a name can repeat across printings).
+  await expect(page.getByRole('button', { name: `Inspect ${last}` }).last()).toBeInViewport();
   // …because the sheet itself scrolled to follow the steps.
   expect(await sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
