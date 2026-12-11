@@ -2,7 +2,8 @@
 // `useInspect()(card, { list })` from anywhere under <InspectorProvider> (mounted once,
 // in AppShell). Views never mount <CardInspector> themselves - `components/cardRef.guard.test.ts`
 // fails if one does - so a new card list can't forget to wire it.
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useRouterState } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CardInspector, type InspectorNav } from '../components/CardInspector';
 import type { GuideCard } from '../core/guideCard';
 import { neighbors, uniqueByKey } from '../core/inspectNav';
@@ -14,6 +15,10 @@ export function InspectorProvider({ children }: { children: ReactNode }) {
   // One stop per card: a card listed in several sections (Group by Function) would otherwise loop.
   const inspect = useCallback<Inspect>((card, o) => setState({ card, list: uniqueByKey(o?.list ?? []), onGo: o?.onGo }), []);
   const close = useCallback(() => setState(null), []);
+  // A new page closes it (browser Back included): the list it steps through belongs to the
+  // view that opened it. Search-param changes inside a view keep it open.
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => setState(null), [pathname]);
   const go = useCallback((card: GuideCard) => {
     setState((s) => (s ? { ...s, card } : s));
     state?.onGo?.(card);

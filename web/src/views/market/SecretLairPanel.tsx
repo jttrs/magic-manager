@@ -190,11 +190,12 @@ function DropTiles({ cost, state, basis }: { cost?: ProductCostOut; state?: Cost
   const { cards, named, possible } = splitBonus(cost.lines);
   // The inspector steps through every tile in the order shown: guaranteed, then each bonus group.
   const all = [...cards, ...named, ...possible].map((l) => fromCostLine(l, basis));
+  const byKey = new Map(all.map((c) => [c.key, c]));
   const group = (title: string | null, lines: typeof cards) => lines.length > 0 && (
     <section key={title ?? 'cards'} aria-label={title ?? 'Guaranteed cards'} className="flex flex-col gap-1.5">
       {title && <h4 className="text-xs voice-semi font-medium uppercase tracking-caps text-ink-muted">{title}</h4>}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))]">
-        {lines.map((l) => <CardTile key={`${l.scryfall_id}|${l.finish}`} card={fromCostLine(l, basis)} selected={false} onInspect={(c) => inspect(c, { list: all })} />)}
+        {lines.map((l) => <CardTile key={`${l.scryfall_id}|${l.finish}`} card={byKey.get(`${l.scryfall_id}|${l.finish}`) ?? fromCostLine(l, basis)} selected={false} onInspect={(c) => inspect(c, { list: all })} />)}
       </div>
     </section>
   );

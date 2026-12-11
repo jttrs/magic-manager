@@ -6,7 +6,7 @@ const sources = import.meta.glob(['/src/**/*.tsx', '!/src/**/*.test.tsx'], { que
 const rel = (k: string) => k.replace(/^\/src\//, '');
 
 /** The file handles card data (a printing id or a card type). */
-const CARD_DATA = /\b(?:scryfall_id|PrintingOut|GuideCard|DeckLineOut|CardPriceOut|PieceOut|PrintingRef)\b/;
+const CARD_DATA = /\b(?:scryfall_id|PrintingOut|GuideCard|DeckLineOut|CardPriceOut|PieceOut|PrintingRef|ReviewLine|SurfCardOut)\b/;
 /** The file prints something's name as JSX text. */
 const NAME_TEXT = /\{[\w.]+\.name\}/;
 /** The file opens the inspector: the shared card link, the tile/row/guide that inspect, or the hook. */
@@ -23,6 +23,7 @@ const EXEMPT: Record<string, string> = {
   'components/addcards/SearchPane.tsx': 'pressing a printing adds it',
   'components/addcards/CollectionPane.tsx': 'names import files',
   'views/market/DealInspector.tsx': 'names products; its card lines are CardLines',
+  'views/explore/surf/SurfCardEntry.tsx': 'a full card page itself (faces, text, art tags, links)',
 };
 
 const suspects = Object.entries(sources)

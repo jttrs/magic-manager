@@ -108,6 +108,32 @@ test('the spreadsheet columns: set, number, name (opens the inspector), rarity, 
   await expect(page.getByRole('dialog')).toContainText('Alania, Divergent Storm');
 });
 
+test('a card name inside the review opens the inspector on top; Escape closes only the inspector', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  await page.getByLabel('Azure Beastbinder BLB 41 nonfoil').click();
+  await page.keyboard.type('2');
+  await page.getByRole('button', { name: /^Review 2 copies to add/ }).click();
+  await review(page).getByRole('button', { name: 'Azure Beastbinder' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Azure Beastbinder');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(review(page)).toBeVisible();
+  await expect(review(page).getByRole('button', { name: 'Approve' })).toBeEnabled();
+});
+
+test('leaving the page closes the inspector (browser Back included)', async ({ page }) => {
+  await page.goto(COUNT_URL);
+  await page.getByRole('link', { name: 'Decks' }).click();
+  await expect(page).toHaveURL(/\/decks/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/collection/);
+  await page.getByRole('button', { name: 'Alania, Divergent Storm' }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Alania, Divergent Storm');
+  await page.goForward();
+  await expect(page).toHaveURL(/\/decks/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('checklist draft survives a reload; Discard asks first and clears it', async ({ page }) => {
   await page.goto(COUNT_URL);
   const cell = page.getByLabel('Alania, Divergent Storm BLB 327 nonfoil');

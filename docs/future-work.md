@@ -160,6 +160,14 @@ Small PRs, one per item.
   target/each-player rules, `connives this way` on draw.loot) have no fixture card that fails
   if they are removed; coverage on the full corpus catches a regression, the offline suite doesn't.
 
+- **Card inspector: tests the review deferred** (PR "Every card opens the one card inspector").
+  Unit tests for `core/guideCard.ts` `fromRef` and `fromCostLine` (their `key` format feeds
+  `inspectNav.neighbors`); a test of `InspectorProvider`'s `onGo` (VirtualGuide scroll-to-card on
+  prev/next) and its `index < 0` → no nav branch; e2e click-throughs for the CardRef surfaces not yet
+  covered (deck editor save review, Combos, Explore Earmarked/Rankings, cart check lines). The step
+  list is a snapshot taken when the inspector opens; if a list changing under an open inspector ever
+  matters, read it live instead.
+
 ## 4. Deferred by decision
 
 Agreed not to do now; revisit only when the reason changes.
