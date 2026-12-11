@@ -1905,3 +1905,328 @@ must_not = ["Unsummon"]
 "Vile Consumption" = "its 'sacrifice this creature unless you pay' is the granted upkeep cost each creature gets — one-off"
 "Winter's Demonmech" = "creates copies of random spells — no removal text of its own"
 "Wrath of Sod" = "Un-card: manabond counters on all creatures"
+
+# ===================================================================== draw
+
+[[family]]
+id = "draw"
+label = "Card draw"
+about = "Drawing cards: you drawing one or several, repeatable draw engines, looting and rummaging, wheels, making other players draw, Clues, and payoffs for drawing. Looking at or exiling the top of your library (impulse) isn't drawing."
+probe = '\bdraws?\b|\bdrew\b|\bdrawn\b|\bdrawing\b|\bconnives?\b|\binvestigates?\b|\bclue tokens?\b|\bbecomes? the monarch\b|\bcreates? [^.]*\bblood tokens?\b'
+ignore = [
+  { scope = "sentence", pattern = '\b(?:opponent|player|they|creature|it) would draw\b|\bwould be drawn\b', reason = "a replacement or prevention effect on another player's draws, not a draw (yours: draw.matters.replace)" },
+  { scope = "sentence", pattern = '\bskips? (?:your|their|his or her|that player.s|each) (?:next )?draw steps?\b|\bdraw steps?\b(?![^.]*\bdraws? (?:a|an|one|two|three|\w+) (?:additional )?cards?\b)', reason = "the draw step as timing, or skipping it" },
+  { scope = "sentence", pattern = '\bcan.t draw\b|\bdraw (?:no )?more than (?:one|a) card\b|\bdraws? no more than\b|\bdrawing a card beyond the first\b', reason = "draw hate: limits drawing" },
+  { scope = "sentence", pattern = '\bcards? drawn this way\b|\bdraws? (?:a|one or more|\w+ or more) cards? this way\b|\bdraws? this way\b|\bdidn.t draw cards this way\b|\ba card is drawn this way\b', reason = "a back-reference to cards the card already drew" },
+  { scope = "sentence", pattern = '\bthe game is a draw\b|\bas the game begins\b|^draw \w+ — |\ba player drawing a card causes\b', reason = "not drawing: a drawn game, an opening-hand rule, an ability word named Draw, or a trigger doubler" },
+  { scope = "sentence", pattern = '\bdraw \w+ fewer\b|\bbefore drawing\b|\bdrawn this turn\b|\bdraw cards from\b|\bdraw from\b|\breveals? (?:each|the first) card (?:they|you) draw\b|\bdraws? this card\b|\bdraw yourself\b|\bdraws? a card with the chosen name\b|\bseconds to draw\b|\bdrawing from an empty library\b|\bcards you draw for the rest of the game\b|\bdraw on it\b|\[and its controller each\]', reason = "a rule about how or where you draw, a rider on a draw, or an Un-card joke — no extra card drawn" },
+  { scope = "sentence", pattern = '^whenever\b[^,]*\b(?:connives|investigate)\b|^when it connives\b', reason = "a connive or investigate payoff — the connive or Clue itself is tagged" },
+  { scope = "sentence", pattern = '\btokens would be created\b|\bcreate your choice of\b', reason = "a token replacement or a choice that includes a Clue — the tokens family" },
+  { scope = "sentence", pattern = '\bcan.t become the monarch\b', reason = "keeps you from becoming the monarch — a drawback, not a draw" },
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|each opponent|target opponent|an opponent|defending player) (?:may )?(?:investigates?|creates? [^.]*\b(?:clue|blood) tokens?)\b', reason = "another player gets the Clue or Blood token — compensation for removal, not your draw" },
+]
+
+[[function]]
+id = "draw.you"
+label = "You draw cards"
+role = "group"
+about = "Enablers: you draw cards — one at a time, several at once, or repeatedly."
+tagger = ["pure-draw"]
+pairs_with = ["draw.matters.you"]
+
+[[function]]
+id = "draw.you.one"
+label = "Draws a card"
+role = "enabler"
+about = "You draw one card: cantrips, enter and death triggers, one-card activated abilities, delayed draws."
+match = [
+  { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:a|an additional|one|another|up to one|one more) card\b(?! for each\b)' },
+  { scope = "sentence", pattern = '\b(?:target player|each player|each of you|you and (?:target|that|each) (?:opponent|player)s? each)\b(?![^.]*\bwho didn.t\b)[^.]*?\bdraws? (?:a|an additional|one|another|up to one) card\b(?! for each\b)' },
+  { scope = "keyword", pattern = '^(?:cycling|blitz)$' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bdraws? (?:a|one) card,? (?:then|and) (?:you )?discards?\b|^(?![^.]*\b(?:each opponent|target opponent|an opponent|each player|that player|target player|defending player) discards?\b)[^.]*\bdiscards? (?:a|one) card,? (?:then|and) (?:you )?draws? (?:a|one) card\b', reason = "loot or rummage — draw.loot" },
+]
+scryfall = ['o:/draw (a|an additional|one|another|up to one|one more) card/', 'o:/(target player|each player|each of you|each)[^.]*draws? (a|an additional|one|another|up to one) card/', 'kw:cycling', 'kw:blitz']
+pairs_with = ["draw.matters.you"]
+[function.examples]
+must = ["Opt", "Preordain", "Elvish Visionary", "Kingfisher", "Rhystic Study", "Angelsong", "Riveteers Decoy", "Jecht, Reluctant Guardian // Braska's Final Aeon"]
+must_not = ["Merfolk Looter", "Divination", "Smothering Tithe", "Cephalid Broker", "Psychosis Crawler", "Shamanic Revelation"]
+
+[[function]]
+id = "draw.you.many"
+label = "Draws several cards"
+role = "enabler"
+about = "You draw two or more cards at once, X cards, that many, or a card for each of something."
+match = [
+  { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:up to )?(?:two|three|four|five|six|seven|eight|nine|ten|x|that many|as many cards|\d+|cards(?: and lose life)? equal|half)\b' },
+  { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:a|one) card for each\b' },
+  { scope = "sentence", pattern = '\b(?:target player|each player|each of you|you and (?:target|that|each) (?:opponent|player)s? each)\b(?![^.]*\bwho didn.t\b)[^.]*?\bdraws? (?:up to )?(?:two|three|four|five|six|seven|eight|nine|ten|x|2ˣ|that many|as many cards|\d+|cards equal|half|(?:a|one) card for each)\b' },
+]
+scryfall = ['o:/draw (up to )?(two|three|four|five|six|seven|eight|nine|ten|x|that many|as many cards|[0-9]+|cards equal|cards and lose life equal|half)/', 'o:/draw (a|one) card for each/', 'o:/(target player|each player|each of you|each)[^.]*draws? /']
+pairs_with = ["draw.matters.you"]
+[function.examples]
+must = ["Divination", "Harmonize", "Concentrate", "Blue Sun's Zenith", "Shamanic Revelation", "Necrodominance", "Secret Rendezvous", "Mulldrifter"]
+must_not = ["Opt"]
+
+[[function]]
+id = "draw.you.engine"
+label = "Draws repeatedly"
+role = "enabler"
+about = "Draws again and again: on a recurring trigger (whenever …, at the beginning of each upkeep or end step) or an activated ability that doesn't use the card up. No Tagger cross-check: Tagger's repeatable-draw judges the whole card (a draw in the sentence after a trigger, the monarch), which a one-sentence rule can't see — draw.you's check covers recall."
+match = [
+  { scope = "sentence", pattern = '^(?:[^—.:]{1,40} — )?(?:whenever|at the beginning of (?:your|each)\b)[^.]*(?:[:,—•] |\bthen |\band |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:a|an|one|another|up to \w+|two|three|x|that many|cards)\b' },
+  { scope = "sentence", pattern = '^(?![^:]*\b(?:sacrifice|exile|discard) (?:this|CARDNAME)\b)(?![^:]*\b(?:when|whenever|if)\b)(?:[^:"]{1,120}|[+−]?(?:\d+|x)): (?:[^.]*(?:, |\bthen |\band |\byou (?:may )?))?draw (?:a|an|one|two|three|x|that many|cards)\b' },
+]
+scryfall = ['o:/(whenever|at the beginning of (your|each)).*draw (a|an|one|another|up to|two|three|x|that many|cards)/', 'o:/: .*draw (a|an|one|two|three|x|that many|cards)/']
+pairs_with = ["draw.matters.you"]
+[function.examples]
+must = ["Phyrexian Arena", "Rhystic Study", "Mystic Remora", "Arcanis the Omnipotent", "Beast Whisperer", "Bident of Thassa"]
+must_not = ["Mulldrifter", "Divination", "Mind Stone", "Psychosis Crawler", "Mnemonic Sphere"]
+
+[[function]]
+id = "draw.loot"
+label = "Loots or rummages"
+role = "enabler"
+about = "Draw then discard (loot), discard then draw (rummage), connive, or make Blood tokens (a rummage you pay for later) — card selection rather than card advantage."
+match = [
+  { scope = "sentence", pattern = '\bdraws? [^.]*?\bcards?\b[^.]*?,? (?:then|and) (?:you )?(?:may )?(?:choose [^.]*? and )?discards?\b' },
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:each opponent|target opponent|an opponent|each player|that player|target player|defending player) discards?\b)[^.]*\bdiscards? [^.]*?\bcards?\b[^.]*?(?:,? (?:then|and)|:) (?:you |they )?draws?\b' },
+  { scope = "text", pattern = '\bdraws? [^.\n]*\bcards?\b[^.\n]*\.\s+(?:(?:then |if you do, |for each card drawn this way, )(?:if [^,.]*, )?|if [^,.]*, )(?:you )?(?:may )?(?:choose [^.]*? and )?discards?\b' },
+  { scope = "text", pattern = '\bdiscards? (?:a|an|one|two|x|any number of|up to \w+) (?:\w+ )?cards?\b[^.\n]*\.\s+(?:if you do, |if you discarded [^,.]*, |then )(?:you )?draws?\b' },
+  { scope = "text", pattern = '\bas an additional cost to cast this spell, discard (?:a|an|one|two|x) cards?\b[\s\S]*?\bdraws? (?:a|an|one|two|three|four|x|that many) cards?\b' },
+  { scope = "text", pattern = '\bdraws? (?:a|an|one|two|three|four|x|that many) cards?\b[^\n]*?\bputs? (?:a|one|two|three|x|that many|any number of) cards? from (?:your|their) hand on (?:the )?(?:top|bottom)\b' },
+  { scope = "sentence", pattern = '^(?!whenever\b[^,]*\bconniv)[^.]*\bconnive(?:s)?\b(?! this way)' },
+  { scope = "sentence", pattern = '\bcreates? (?:a|an|one|two|three|x|that many|a number of|\w+) (?:tapped )?blood tokens?\b' },
+  { scope = "keyword", pattern = '^(?:learn|recruit)$' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|each opponent|target opponent|an opponent|defending player) (?:may )?creates? [^.]*\bblood tokens?\b', reason = "another player makes the Blood token — their rummage, not yours" },
+]
+scryfall = ['o:/draws? [^.]*cards?[^.]*(then|and) [^.]*discards?/', 'o:/discards? [^.]*cards?[^.]*(then|and|:) (you |they )?draws?/', 'o:/discards? [^.]*cards?[^.]*\. (if you do, |if you discarded [^,.]*, |then )(you )?draws?/', 'o:/additional cost to cast this spell, discard/', 'o:/draws? [^.]*cards?[^.]*put [^.]*cards? from (your|their) hand on/', 'o:/connive/', 'o:/creates? [^.]*blood tokens?/', 'kw:learn', 'kw:recruit', 'o:/draws? [^.]*\. [^.]*discards?/']
+tagger = ["loot", "rummage"]
+pairs_with = ["draw.matters.you"]
+[function.examples]
+must = ["Merfolk Looter", "Faithless Looting", "Tormenting Voice", "Raffine's Informant", "Frantic Search", "Cathartic Reunion"]
+must_not = ["Divination", "Bloodvial Purveyor", "Psychic Frog", "Memory Worm", "Glorious Purpose"]
+
+[[function]]
+id = "draw.wheel"
+label = "Wheels"
+role = "enabler"
+about = "Discards, shuffles or exiles a hand (or any number of cards from it), then draws a new one (seven, that many, or a set number) — Wheel of Fortune, Windfall, Cavalier of Flame."
+match = [
+  { scope = "sentence", pattern = '\b(?:discards?|shuffles?|exiles?) (?:all (?:the )?cards (?:in|from) )?(?:your|their|his or her|each player.s|that player.s) hands?\b[^.]*\b(?:then|and) (?:each player )?draws?\b' },
+  { scope = "sentence", pattern = '\bshuffles? (?:the cards from )?(?:your|their) hands?\b[^.]*\binto (?:your|their) librar(?:y|ies)\b[^.]*\bthen draws?\b' },
+  { scope = "sentence", pattern = '\bputs? (?:all )?the cards (?:in|from) (?:their|your) hand\b[^.]*\bthen draws?\b' },
+  { scope = "text", pattern = '\bdiscards? (?:all the cards in )?(?:your|their) hand\b[^.\n:]*[.:]\s+(?:if (?:you|they) do, |then )?(?:you |they )?draws?\b' },
+  { scope = "sentence", pattern = '\b(?:discards?|shuffles?|puts?) any number of cards\b[^.]*\bthen draws? that many\b' },
+]
+scryfall = ['o:/(discards?|shuffles?|exiles?) [^.]*hands?[^.]*(then|and) [^.]*draws?/', 'o:/shuffles? [^.]*hands?[^.]*into [^.]*librar[^.]*then draws?/', 'o:/puts? [^.]*the cards (in|from) (their|your) hand[^.]*then draws?/', 'o:/discards? [^.:]*(your|their) hand[^.:]*[.:] (if (you|they) do, |then )?(you |they )?draws?/', 'o:/any number of cards[^.]*then draws? that many/']
+tagger = ["wheel-one-sided", "wheel-symmetrical", "miniwheel"]
+pairs_with = ["draw.matters.you", "draw.matters.opponent"]
+[function.examples]
+must = ["Wheel of Fortune", "Windfall", "Day's Undoing", "Reforge the Soul", "Echo of Eons", "Teferi's Puzzle Box", "Narset, Jeskai Waymaster", "Cavalier of Flame"]
+must_not = ["Divination"]
+
+[[function]]
+id = "draw.others"
+label = "Makes others draw"
+role = "enabler"
+about = "Another player draws: target player, each player or each opponent draws (group hug, forced draw, symmetric draw) — Howling Mine, Prosperity, Words of Wisdom."
+match = [
+  { scope = "sentence", pattern = '(?:^|[,:•/|] |— ?|\bthen |\band )(?![^,.]*\b(?:whenever|when|if|unless|until)\b)[^,.]*?\bdraws (?:up to )?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|x|2ˣ|that many|as many|cards|half)\b' },
+  { scope = "sentence", pattern = '\b(?:player|players|opponent|opponents|controller|they|each|have target (?:player|opponent)) (?:may )?draw (?:up to )?(?:half )?(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|twenty|x|that many|cards)\b' },
+  { scope = "sentence", pattern = '^gift a card$' },
+  { scope = "sentence", pattern = '\b(?:target|an) opponent becomes the monarch\b' },
+]
+scryfall = ['o:/gift a card/', 'o:/(target|an) opponent becomes the monarch/', 'o:/draws (up to )?(a|an|one|two|three|four|five|six|seven|eight|nine|ten|x|2ˣ|that many|as many|cards|half) /', 'o:/(player|players|opponent|opponents|controller|they|each|have target (player|opponent)) (may )?draw /']
+tagger = ["force-draw"]
+pairs_with = ["draw.matters.opponent"]
+[function.examples]
+must = ["Howling Mine", "Prosperity", "Words of Wisdom", "Secret Rendezvous", "Kami of the Crescent Moon", "Vision Skeins", "Starfall Invocation", "Jared Carthalion, True Heir"]
+must_not = ["Divination", "Smothering Tithe"]
+
+[[function]]
+id = "draw.you.clue"
+label = "Makes Clues"
+role = "enabler"
+about = "Investigates or creates Clue tokens — a draw you pay for later."
+match = [
+  { scope = "sentence", pattern = '^(?!whenever\b[^,]*\binvestigate)[^.]*\binvestigates?\b(?! for each\b)(?! (?:once for each|twice|x times|that many times)\b)' },
+  { scope = "sentence", pattern = '\binvestigates? (?:once for each|twice|x times|that many times|for each)\b' },
+  { scope = "sentence", pattern = '\bcreates? (?:a|an|one|two|three|x|that many|\w+) (?:tapped )?clue tokens?\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|each opponent|target opponent|an opponent|defending player) (?:may )?(?:investigates?|creates? [^.]*\bclue tokens?)\b', reason = "another player investigates — their Clue, not your draw" },
+]
+scryfall = ['o:/investigates?/', 'o:/creates? [^.]*clue tokens?/']
+tagger = ["repeatable-clues"]
+pairs_with = ["draw.matters.you"]
+[function.examples]
+must = ["Tireless Tracker", "Thraben Inspector", "Tamiyo's Journal", "Search the Premises", "Hard Evidence"]
+must_not = ["Divination", "Fateful Absence"]
+
+[[function]]
+id = "draw.you.monarch"
+label = "Makes you the monarch"
+role = "enabler"
+about = "You become the monarch: an extra card at each of your end steps while you keep it."
+match = [
+  { scope = "sentence", pattern = '\byou become the monarch\b|(?<!can.t )\bbecomes? the monarch\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:target|an|each) opponent becomes the monarch\b', reason = "an opponent becomes the monarch — draw.others" },
+]
+scryfall = ['o:/becomes? the monarch/']
+pairs_with = ["draw.matters.you"]
+[function.examples]
+must = ["Palace Jailer", "Court of Grace", "Queen Marchesa"]
+must_not = ["Jared Carthalion, True Heir", "Divination"]
+
+[[function]]
+id = "draw.matters"
+label = "Drawing matters"
+role = "group"
+about = "Payoffs: trigger on or count cards drawn."
+tagger = ["draw-matters"]
+
+[[function]]
+id = "draw.matters.you"
+label = "Payoff: you draw"
+role = "payoff"
+about = "Triggers when you draw (a card, your second card each turn) or counts the cards you've drawn this turn."
+match = [
+  { scope = "clause", pattern = '^when(?:ever)? (?:you|a player) draws? (?:a|one or more|two or more|your \w+|their \w+|an additional|the|cards?)\b' },
+  { scope = "sentence", pattern = '\bcards? you.ve drawn\b|\byou.ve drawn (?:two|three|\w+) or more cards\b|\bif you drew\b|\bnumber of cards (?:you.ve )?drawn\b|\bthe first card you draw\b' },
+]
+scryfall = ['o:/when(ever)? (you|a player) draws? /', 'o:/cards? you.ve drawn/', 'o:/you.ve drawn [^ ]+ or more cards/', 'o:/if you drew/', 'o:/number of cards (you.ve )?drawn/', 'o:/the first card you draw/']
+tagger = ["second-draw-matters"]
+pairs_with = ["draw.you", "draw.loot", "draw.wheel"]
+[function.examples]
+must = ["Niv-Mizzet, Parun", "Psychosis Crawler", "Chasm Skulker", "Lat-Nam Adept", "The Locust God", "Fists of Flame", "Gwaihir the Windlord", "Archmage Ascension", "Knowledge Is Power", "Keranos, God of Storms"]
+must_not = ["Divination"]
+
+[[function]]
+id = "draw.matters.replace"
+label = "Changes your draws"
+role = "payoff"
+about = "A replacement on your draws: draw two instead, look at more first, or put something else in their place — Thought Reflection, Alhammarret's Archive, Scion of Halaster."
+match = [
+  { scope = "sentence", pattern = '\b(?:if|time|while) you would draw\b' },
+]
+scryfall = ['o:/(if|time|while) you would draw/']
+pairs_with = ["draw.you"]
+[function.examples]
+must = ["Thought Reflection", "Alhammarret's Archive", "Scion of Halaster", "Phial of Galadriel"]
+must_not = ["Alms Collector"]
+
+[[function]]
+id = "draw.matters.opponent"
+label = "Payoff: opponents draw"
+role = "payoff"
+about = "Triggers when an opponent (or any player) draws — Smothering Tithe, Nekusar, Fate Unraveler."
+match = [
+  { scope = "clause", pattern = '^whenever (?:an opponent|a player|each opponent|target opponent|enchanted player|that player|another player|one or more opponents?) draws?\b' },
+  { scope = "sentence", pattern = '\b(?:an opponent|that player|target opponent|each opponent|a player) (?:drew|has drawn)\b|\byour opponents have drawn\b' },
+]
+scryfall = ['o:/whenever (an opponent|a player|each opponent|target opponent|enchanted player|that player|another player|one or more opponents?) draws?/', 'o:/(an opponent|that player|target opponent|each opponent|a player) (drew|has drawn)/', 'o:/your opponents have drawn/']
+pairs_with = ["draw.others", "draw.wheel"]
+[function.examples]
+must = ["Smothering Tithe", "Nekusar, the Mindrazer", "Fate Unraveler", "Scrawling Crawler", "Even the Score", "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse"]
+must_not = ["Divination"]
+
+# Tagger misses in the draw family, each reviewed
+[tagger_known_misses."draw.you"]
+"Clocknapper" = "one-off wording, not a general pattern: 'When this creature enters, choose beginning phase, first main phase, combat phase, postcom' — reviewed 2026-12"
+"Deadpool, Trading Card" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Ertai Resurrected" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Gandalf, Wandering Wizard" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Garth One-Eye" = "one-off wording, not a general pattern: '{T}: Choose a card name that hasn't been chosen from among Disenchant, Braingeyser, Terror' — reviewed 2026-12"
+"Hold for Ransom" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Jace's Machinations" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Jo Grant" = "grants cycling to other cards; draws nothing itself — reviewed 2026-12"
+"Mysterious Confluence" = "one-off wording, not a general pattern: 'Choose a card at random from among Righteous Confluence, Mystic Confluence, Wretched Confl' — reviewed 2026-12"
+"Niko, Light of Hope" = "makes Shard tokens: their draw is in the token's rules, not the card's text — reviewed 2026-12"
+"Niko, Spark of Victory" = "makes Shard tokens: their draw is in the token's rules, not the card's text — reviewed 2026-12"
+"Ob Nixilis, the Hate-Twisted" = "the drawing player is the destroyed permanent's controller — draw.others, not you — reviewed 2026-12"
+"Oblation" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Overwrite the Multiverse" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Pain's Reward" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Phyrexian Adapter" = "one-off wording, not a general pattern: 'All Incubator tokens you control become Food, Blood, Clue, Treasure, and Powerstone in add' — reviewed 2026-12"
+"Prophetic Bolt" = "puts cards from the top of the library into hand (impulse), not a draw — reviewed 2026-12"
+"Soul Ransom" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Standstill" = "another player draws (a controller, owner or opponent) — draw.others, not you — reviewed 2026-12"
+"Theorist's Proxy" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Violent Echoes" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Vraska's Final Mercy" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Way of the Cryomancer" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Way of the Deathbringer" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Way of the Healer" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Way of the Paradox" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Way of the Warlord" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+"Way of the Wildspeaker" = "Empower Jace: the draw is in the keyword action, not the card's text — reviewed 2026-12"
+
+[tagger_known_misses."draw.loot"]
+"Errand-Rider of Gondor" = "its draw is caught as draw.you.one; Tagger files it here too — reviewed 2026-12"
+"In the Darkness Bind Them" = "one-off wording, not a general pattern: 'I, II, III — Create a 3/3 black Wraith creature token with menace.' — reviewed 2026-12"
+"Mysterious Confluence" = "one-off wording, not a general pattern: 'Choose a card at random from among Righteous Confluence, Mystic Confluence, Wretched Confl' — reviewed 2026-12"
+"Azra Bladeseeker" = "its draw is caught as draw.you.one; Tagger files it here too — reviewed 2026-12"
+"Chandra's Dragonmech" = "one-off wording, not a general pattern: 'You can't include this card in your deck if you're on Team Speed Demons.' — reviewed 2026-12"
+"Flux" = "its draw is caught as draw.you.many, draw.you.one; Tagger files it here too — reviewed 2026-12"
+"Kyren Archive" = "one-off wording, not a general pattern: '{5}, Discard your hand, Sacrifice this artifact: Put all cards exiled with this artifact i' — reviewed 2026-12"
+"Mishra's Command" = "one-off wording, not a general pattern: 'They may discard up to X cards.' — reviewed 2026-12"
+"Nantuko Cultivator" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Oildeep Gearhulk" = "one-off wording, not a general pattern: 'If you do, that player discards that card, then draws a card.' — reviewed 2026-12"
+"Phyrexian Adapter" = "one-off wording, not a general pattern: 'All Incubator tokens you control become Food, Blood, Clue, Treasure, and Powerstone in add' — reviewed 2026-12"
+"Resonance Technician" = "its draw is caught as draw.you.clue; Tagger files it here too — reviewed 2026-12"
+"Skullknocker Ogre" = "one-off wording, not a general pattern: 'Whenever this creature deals damage to an opponent, that player discards a card at random.' — reviewed 2026-12"
+"Steal the Show" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"The Wrath of Khan" = "its draw is caught as draw.you.one; Tagger files it here too — reviewed 2026-12"
+"Ulgrotha Charm" = "one-off wording, not a general pattern: 'Choose one —' — reviewed 2026-12"
+
+"Forget" = "target player discards, then draws as many — draw.others; the rummage rule is for your own discards — reviewed 2026-12"
+
+"Casey Jones, Vigilante" = "the discard is a delayed trigger at a later step, not linked to the draw — draw.you.many — reviewed 2026-12"
+"Ideas Unbound" = "the discard is a delayed trigger at a later step, not linked to the draw — draw.you.many — reviewed 2026-12"
+
+[tagger_known_misses."draw.wheel"]
+"Ancient Excavation" = "its draw is caught as draw.you.many, draw.you.one; Tagger files it here too — reviewed 2026-12"
+"Bomat Courier" = "one-off wording, not a general pattern: '{R}, Discard your hand, Sacrifice this creature: Put all cards exiled with this creature i' — reviewed 2026-12"
+"Channeled Force" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Connecting the Dots" = "one-off wording, not a general pattern: '{1}{R}, Discard your hand, Sacrifice this enchantment: Put all cards exiled with this ench' — reviewed 2026-12"
+"Elder Brain" = "one-off wording, not a general pattern: 'Whenever this creature attacks a player, exile all cards from that player's hand, then the' — reviewed 2026-12"
+"Herigast, Erupting Nullkite" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Jace, the Living Guildpact" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Laquatus's Creativity" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Mishra's Command" = "one-off wording, not a general pattern: 'They may discard up to X cards.' — reviewed 2026-12"
+"Neheb, Dreadhorde Champion" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Path of the Pyromancer" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Rusko, Clockmaker" = "one-off wording, not a general pattern: 'When CARDNAME enters, conjure a card named Midnight Clock onto the battlefield.' — reviewed 2026-12"
+"Subira, Tulzidi Caravanner" = "its draw is caught as draw.you.engine, draw.you.one; Tagger files it here too — reviewed 2026-12"
+"The Wheeling Runner" = "one-off wording, not a general pattern: 'Whenever CARDNAME deals combat damage to a player, you may discard your hand.' — reviewed 2026-12"
+"Thought Gorger" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Trenzalore Clocktower" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Diminishing Returns" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Temporal Cascade" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"The Egotistical Velociraptor" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"The Flame of Keld" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+
+[tagger_known_misses."draw.others"]
+"Gluntch, the Bestower" = "its draw is caught as draw.you.one; Tagger files it here too — reviewed 2026-12"
+"Requiem Monolith" = "its draw is caught as draw.you.engine, draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Starscream, Power Hungry // Starscream, Seeker Leader" = "its draw is caught as draw.matters.you, draw.you.engine; Tagger files it here too — reviewed 2026-12"
+"The Wedding of River Song" = "its draw is caught as draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Trash the Town" = "its draw is caught as draw.you.engine, draw.you.many; Tagger files it here too — reviewed 2026-12"
+"Wedding Ring" = "its draw is caught as draw.you.engine, draw.you.one; Tagger files it here too — reviewed 2026-12"
+"Wheel and Deal" = "its draw is caught as draw.you.many, draw.you.one; Tagger files it here too — reviewed 2026-12"
+
+[tagger_known_misses."draw.you.clue"]
+"The Inspector Inspector" = "its draw is caught as draw.you.one; Tagger files it here too — reviewed 2026-12"
+
+[tagger_known_misses."draw.matters"]
+"Heart of a Duelist" = "its draw is caught as draw.you.one; Tagger files it here too — reviewed 2026-12"
+"The Fifth Alias" = "Un-card rule about revealing a drawn card from your list; no draw payoff in the text — reviewed 2026-12"
+"The Necrobloom" = "one-off wording, not a general pattern: 'Landfall — Whenever a land you control enters, create a 0/1 green Plant creature token.' — reviewed 2026-12"
+"Zone of Flame" = "one-off wording, not a general pattern: 'Enchant zone' — reviewed 2026-12"
+
