@@ -261,6 +261,33 @@ def test_an_unsigned_overlap_is_drift(t, snap):
     assert d.needs_review and not d.unreviewed
 
 
+def test_errata_end_an_overlap_sign_off(t, snap):
+    """The sign-off was for the text as it read then."""
+    b = copy.deepcopy(snap)
+    oid, fns = next(iter(sorted(b["overlaps"].items())))
+    b["cards"][oid][1] = "00000000"
+    d = cf.drift(b, t)
+    assert [(c.oracle_id, o.function) for c, o in d.new_overlaps] == [(oid, f) for f in fns]
+
+
+def test_script_update_names_the_tags_a_catalog_edit_moved(tmp_path, capsys):
+    base = tmp_path / "base.json.gz"
+    s = _script()
+    args = ["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]
+    s.main([*args, "--accept-overlaps"])
+    assert "No readable baseline to compare with" in capsys.readouterr().out
+    snap = cf.read_baseline(base)
+    oid = next(o for o, (_, _, fns) in sorted(snap["cards"].items())
+               if fns and o not in snap["overlaps"])
+    name, _, fns = snap["cards"][oid]
+    snap["cards"][oid][2] = sorted({*fns[1:], "draw.gone"})
+    cf.write_baseline(snap, base)
+    capsys.readouterr()
+    assert s.main(args) == 0
+    out = capsys.readouterr().out
+    assert f"draw.gone: lost 1 — {name}" in out and f"{fns[0]}: gained 1 — {name}" in out
+
+
 def test_script_refuses_to_sign_off_overlaps_unread(tmp_path, capsys):
     base = tmp_path / "base.json.gz"
     s = _script()

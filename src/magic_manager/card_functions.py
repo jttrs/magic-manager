@@ -30,7 +30,7 @@ import re
 import zlib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 
 from . import config, scryfall
 
@@ -505,6 +505,25 @@ def _fits(rule: Rule, units: Units) -> bool:
     return rule.type is None or any(rule.type.search(t) for t in units.get("type", ()))
 
 
+# 'Whenever you sacrifice a Food,' / 'If you would create a token,' — what has
+# to happen, up to the comma before the effect (an ability word may lead)
+_CONDITION = re.compile(r"(?:[^,.]*— )?(?:when|whenever|if)\b[^,]*,", re.I)
+
+
+def _effect_matches(fn: Function, rule: Rule, unit: str) -> Iterator[re.Match]:
+    """``rule``'s matches in one unit that can earn the tag. The card does what
+    an enabler or outlet says, so wording wholly inside a sentence's trigger
+    or 'if' condition doesn't count: 'Whenever you sacrifice a Food, …' is a
+    payoff, not something that makes you sacrifice. A rule that wants the
+    condition itself matches through its comma."""
+    end = 0
+    if rule.scope == "sentence" and fn.role in ("enabler", "outlet"):
+        cond = _CONDITION.match(unit)
+        end = cond.end() - 1 if cond else 0
+    # an empty match (a pattern of lookaheads) judges the whole sentence
+    return (m for m in rule.pattern.finditer(unit) if not m.group(0) or m.end() > end)
+
+
 def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
     """The ONE match/exclude rule, shared by :func:`tag` and :func:`explain`:
     the first ``(rule, unit)`` match that no same-scope exclude rejects →
@@ -515,7 +534,7 @@ def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
         if not _fits(rule, units):
             continue
         for unit in units.get(rule.scope, ()):
-            if not rule.pattern.search(unit):
+            if next(_effect_matches(fn, rule, unit), None) is None:
                 continue
             x = next((x for x in fn.exclude
                       if x.scope == rule.scope and _fits(x, units) and x.pattern.search(unit)), None)
@@ -620,7 +639,7 @@ def _kept_matches(fn: Function, faces, spans_by_face):
                 if any(x.scope == rule.scope and _fits(x, typed) and x.pattern.search(unit)
                        for x in fn.exclude):
                     continue
-                for m in rule.pattern.finditer(unit):
+                for m in _effect_matches(fn, rule, unit):
                     yield (rule, m.group(0), off + m.start(), off + m.end()), spans
 
 
@@ -1577,10 +1596,13 @@ def drift(baseline: dict, t: Tagged, *, source: str = "", examples: int = 2) -> 
         seen = set(baseline["unexplained"].get(fam, ()))
         shapes[fam] = [s for s in mined_shapes
                        if s.status.get("unexplained") and s.shape not in seen]
+    # a sign-off was given to the text as it read then: errata end it
+    signed = {oid: fns for oid, fns in baseline["overlaps"].items()
+              if oid in before and oid in t.by_oid and text_hash(t.by_oid[oid]) == before[oid][1]}
     by_name = lambda c: c.card.name  # noqa: E731
     return Drift(baseline.get("source", ""), source,
                  baseline.get("catalog") != now["catalog"],
                  sorted(new, key=by_name), sorted(errata, key=by_name),
                  sorted(retagged, key=by_name), gone, shapes,
-                 sorted(unsigned_overlaps(now, baseline["overlaps"], t),
+                 sorted(unsigned_overlaps(now, signed, t),
                         key=lambda x: (x[1].function, x[0].name)), now)

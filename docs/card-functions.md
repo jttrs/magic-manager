@@ -30,7 +30,7 @@ started this found every one of these traps:
 | Old and new templates | `enters the battlefield` vs `enters` | folded to `enters` |
 | Keyword-only behaviour | evoke, annihilator, casualty | `keyword` scope, plus the keyword word in a sentence (granted: `has casualty 2`) |
 | Rules nuance | "Whenever you **play** a land" doesn't fire when a card is *put* onto the battlefield | a separate function (`land.play_trigger`), not landfall |
-| One function, two sentences | Ghouls' Night Out: `…cards in graveyards…` then `Put them onto the battlefield` | `text` scope: the whole card, one sentence per line |
+| One function, two sentences | Ghouls' Night Out: `…cards in graveyards…` then `Put them onto the battlefield` | `text` scope: the whole face, one sentence per line |
 | Land types, not "land" | Farseek: `a Plains, Island, Swamp, or Mountain card`; Baru: `Whenever a Forest enters` | name the basic and common land types beside `land` |
 | Lowercase triggers | `has "…" and whenever a creature you control dies, …` | `whenever` / `when` start a clause in any case |
 | Adjective runs | `another nontoken, nonartifact creature you control dies` | a comma before `non-…` stays inside the condition |
@@ -256,6 +256,19 @@ The first seven families shipped with about 80 wrongly tagged cards. Nearly all
 were already in the overlap list, which nobody had to act on; hence the
 sign-off. The wording that caused them:
 
+- **A trigger is not the effect.** "Whenever you sacrifice a Food, …" doesn't
+  make you sacrifice. For `enabler` and `outlet` functions the engine skips a
+  sentence match that sits wholly inside the opening when / whenever / if
+  condition (`_effect_matches`), so no rule needs its own guard. A rule that
+  wants the condition itself matches through its comma
+  (`graveyard.self.ability`). Text-scope and keyword rules are not covered:
+  Scryfall lists *Explore* on cards that only react to exploring, so prefer a
+  sentence rule when the word is always in the text.
+- **"It" may come from the library.** "…graveyard. Search your library for a
+  card, put it onto the battlefield" returns nothing from the graveyard
+  (Knight of the Reliquary, Necropotence).
+- **A per-face type needs a DFC query.** Scryfall's `-t:creature` drops a
+  double-faced card whose other face is a creature: add an `is:dfc` term.
 - **An ignore is not a guard.** `tag()` never reads ignores, so a shape you
   ignore must also be kept out of every match rule that can reach it.
 - **The answer is a sentence or two later.** A blink's "Return that card to the
@@ -356,10 +369,11 @@ lists; `--limit N` caps rows per section in the markdown.
 Workflow: run drift, review each item (`mm functions tag`, `mine --family F
 --status unexplained`), change the catalog (§4), run coverage (with
 `--scryfall`), then `uv run mm functions drift --update-baseline`. That
-command compares first: retagged cards (a catalog edit) are written, but new
+command compares first: retagged cards (a catalog edit) are written and the tags
+lost and gained per function are listed (read them), but new
 cards, errata, gone cards and new wording are refused (exit 1) unless
 `--accept-drift` says you reviewed them, and unsigned overlaps are refused
-unless `--accept-overlaps` says you read each one. A missing, corrupt or
+unless `--accept-overlaps` says you read each one (errata end a sign-off). A missing, corrupt or
 old-format baseline is rewritten, with every overlap to sign off again. The file is rewritten only when its content
 changes. Never update the baseline just to make drift pass. The baseline changes whenever the
 catalog changes (the fingerprint is in it), so a catalog PR refreshes it in the

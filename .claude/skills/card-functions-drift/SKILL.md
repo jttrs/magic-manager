@@ -29,7 +29,7 @@ Never update the baseline to make drift "pass" without reviewing.
 |---|---|
 | `--json` | Print the JSON only (both report files are still written). |
 | `--limit N` | Rows per section in the markdown (default 40, 0 = all). |
-| `--update-baseline` | Write today's snapshot as the baseline. Compares first: refuses (exit 1) unreviewed new cards, errata, gone cards or new wording. |
+| `--update-baseline` | Write today's snapshot as the baseline. Compares first: refuses (exit 1) unreviewed new cards, errata, gone cards, new wording or unsigned overlaps, and lists the tags a catalog edit lost and gained. |
 | `--accept-drift` | With `--update-baseline`: absorb that reviewed drift too. Only after the user approves. |
 | `--accept-overlaps` | With `--update-baseline`: sign off the listed tags that rest only on wording a family ignore describes. Only after reading each card; a leak is fixed in the catalog instead. |
 | `--bulk PATH` / `--baseline PATH` | Use a local corpus / baseline file. |

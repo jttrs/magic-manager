@@ -107,6 +107,22 @@ def render(d: cf.Drift, limit: int) -> str:
     return "\n".join(lines)
 
 
+def retag_summary(rows: list[cf.CardChange], names: int = 5) -> list[str]:
+    """What a catalog edit did, per function: tags lost and gained (a rule edit
+    that drops correct tags must not go into the baseline unseen)."""
+    moved: dict[tuple[str, str], list[str]] = {}
+    for r in rows:
+        before, after = set(r.before), set(r.after)
+        for sign, fns in (("lost", before - after), ("gained", after - before)):
+            for f in fns:
+                moved.setdefault((f, sign), []).append(r.card.name)
+    if not moved:
+        return ["No tag changed on an unchanged card."]
+    return [f"Retagged {len(rows)} cards:"] + [
+        f"  {f}: {sign} {len(cs)} — {'; '.join(cs[:names])}{' …' if len(cs) > names else ''}"
+        for (f, sign), cs in sorted(moved.items())]
+
+
 def data_of(d: cf.Drift) -> dict:
     return {
         "source_before": d.source_before, "source_after": d.source_after,
@@ -176,6 +192,11 @@ def main(argv: list[str] | None = None) -> int:
                   "--accept-overlaps.", file=sys.stderr)
             return 1
         cf.write_baseline(snap, a.baseline)
+        if baseline is None:
+            print("No readable baseline to compare with: new cards, errata and tag changes were "
+                  "not checked.")
+        else:
+            print("\n".join(retag_summary(d.retagged)))
         print(f"Baseline written: {a.baseline} · {len(snap['cards'])} cards · "
               f"{len(unsigned)} overlaps newly signed off · "
               f"source {path.name} · catalog {snap['catalog']}")

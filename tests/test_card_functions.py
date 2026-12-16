@@ -9,6 +9,7 @@ import gzip
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -86,9 +87,25 @@ def test_every_ignore_is_pinned_by_its_example(family, catalog, named):
     """Each ignore names a card only it explains, so a regex edit that stops an
     ignore working fails a test, and an ignore nothing needs can't stay."""
     for i, r in enumerate(catalog.families[family].ignore):
+        assert r.example.lower() in named, f"{r.example}: not in the fixture — run scripts/function_fixture.py"
         assert cf.ignore_needed(named[r.example.lower()], catalog, family, i), (
             f"{family}: {r.example} doesn't need ignore {i} ({r.reason!r}) — "
             "pick a card only this ignore explains, or delete the ignore")
+
+
+@pytest.mark.parametrize("role, text, tagged", [
+    ("enabler", "Whenever you sacrifice a Food, draw a card.", False),
+    ("outlet", "Brand-new Sky — When you sacrifice a Food, draw a card.", False),
+    ("enabler", "If you would sacrifice a Food, draw a card instead.", False),
+    ("enabler", "Whenever a player dies, sacrifice a Food.", True),
+    ("enabler", "Whenever you sacrifice a Food, sacrifice a Food.", True),
+    ("payoff", "Whenever you sacrifice a Food, draw a card.", True),
+])
+def test_an_effect_isnt_read_from_a_trigger_condition(role, text, tagged):
+    """85 'Whenever you sacrifice …' payoffs were tagged as cards that make
+    you sacrifice."""
+    rule = cf.Rule("sentence", re.compile(r"\bsacrifice a Food\b", re.I))
+    assert bool(list(cf._effect_matches(SimpleNamespace(role=role), rule, text))) is tagged
 
 
 def test_every_overlap_on_a_fixture_card_is_signed_off(catalog, cards):
