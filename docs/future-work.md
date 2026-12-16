@@ -155,14 +155,12 @@ Small PRs, one per item.
   decide whether the catalog replaces or feeds the Tagger function roots.
   More families, authored the same way (`card-functions-author`): next by EDHREC weight are
   counterspells and protection.
-  Rule `type` conditions read the whole card's type line, like the text: per-face text and type
-  would let a creature // land modal card's creature face count as a mana creature (Tangled
-  Florahedron is a reviewed known miss of `ramp.mana` meanwhile). Gating type per face alone is
-  wrong — 63 transform/modal cards then pick up their land face's mana (review of the ramp PR).
-  Draw family goldens: the family's ignore shapes (another player's draw, draw hate, "this way"
-  back-references, riders, token replacement) and two lookaheads (`who didn't` on the
-  target/each-player rules, `connives this way` on draw.loot) have no fixture card that fails
-  if they are removed; coverage on the full corpus catches a regression, the offline suite doesn't.
+  Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
+  that moves a signed-off tag onto a different leaking match isn't listed again; an ignore has one
+  example, so a dead `|` alternative inside it still passes; and the trigger-condition rule
+  covers sentence-scope matches only. A full drift or coverage run takes ~4 minutes because `mine`
+  re-tags the corpus once per family — pass it the tags already computed (`unsigned_overlaps` also
+  recomputes what `snapshot` just found).
 
 ## 4. Deferred by decision
 

@@ -11,13 +11,14 @@ reports:
   ``tagger_known_misses`` with a reason), and how many it catches that Tagger
   doesn't;
 * a seeded random sample of hits with the clause that earned each (precision);
-* tags earned only on wording a family ``ignore`` also describes — each is a
-  leak (fix the rule) or an intended overlap; listed for review, not a failure;
+* tags earned only on wording a family ``ignore`` also describes that the drift
+  baseline hasn't signed off — each is a leak (fix the rule) or an intended
+  overlap; listed here, and ``function_drift.py`` fails until it is signed off;
 * with ``--scryfall``: parity — the function's Scryfall query must return
   every card the local matchers tag (``missing from query`` must be zero);
 
 and per family the probe hits no rule explains (UNEXPLAINED shapes — new or
-unhandled wording). The full report is written to
+unhandled wording) and every ignore whose ``example`` no longer needs it. The full report is written to
 ``output/card-functions/reports/coverage-<ts>.md``; a summary goes to stdout.
 
 Usage:
@@ -25,7 +26,7 @@ Usage:
     uv run python scripts/function_coverage.py --family sacrifice --scryfall
 
 Exit codes: 0 clean; 1 something needs attention (failed golden example,
-unexplained Tagger miss, unknown Tagger slug, unexplained probe shape, query
+unexplained Tagger miss, unknown Tagger slug, an ignore its example doesn't need, unexplained probe shape, query
 recall gap, a query term Scryfall ignored); 2 bad invocation or catalog error; 3 a data source couldn't be
 read (Scryfall unreachable, missing or unreadable bulk file) — nothing checked.
 """
@@ -60,7 +61,8 @@ def render(cov: cf.Coverage) -> str:
             f" + {len(f.tagger_unknown)} unknown slug" if f.tagger_unknown else "")
         out.append(f"| `{f.function.id}` | {f.hits} | {golden} | {tag} | "
                    f"{f.tagger_explained if f.function.tagger else '—'} | "
-                   f"{f.tagger_extra if f.function.tagger else '—'} | {len(f.on_ignored)} | {gap} |")
+                   f"{f.tagger_extra if f.function.tagger else '—'} | {len(f.on_ignored)} "
+                   f"(+{f.overlaps_accepted} signed off) | {gap} |")
     out.append("")
     for fam in cov.families:
         st = " · ".join(f"{k} {v}" for k, v in fam.status.items())
@@ -72,6 +74,11 @@ def render(cov: cf.Coverage) -> str:
                 c, t = s.examples[0]
                 out.append(f"| {s.status['unexplained']} | `{_cell(s.shape)}` | **{c}**: {_cell(t)} |")
             out.append("")
+        if fam.bad_ignores:
+            out += ["### Ignores whose example doesn't need them", "",
+                    "The card isn't in the corpus, or another rule explains it: pick another "
+                    "example, or delete the ignore.", ""]
+            out += [f"- {_cell(ex)}: {_cell(r)}" for r, ex in fam.bad_ignores] + [""]
     for f in cov.functions:
         fn = f.function
         out += [f"## `{fn.id}` — {fn.label}", "", fn.about, "", f"Hits: {f.hits}", ""]
@@ -110,6 +117,13 @@ def render(cov: cf.Coverage) -> str:
     return "\n".join(out)
 
 
+def _signed_off() -> dict[str, list[str]]:
+    try:
+        return cf.read_baseline()["overlaps"]
+    except LookupError:
+        return {}           # none, or an older format: every overlap is listed
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--family", action="append", help="limit to a family (repeatable)")
@@ -126,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         slugs = set() if a.no_tagger else {s for f in catalog.functions.values() for s in f.tagger}
         tagger = cf.tagger_index(slugs, a.tags) if slugs else None
         cov = cf.coverage(cards, catalog, families=a.family, tagger=tagger, sample=a.sample,
-                          scryfall_parity=a.scryfall)
+                          scryfall_parity=a.scryfall, accepted=_signed_off())
     except (cf.CatalogError, LookupError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
