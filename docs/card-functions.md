@@ -46,9 +46,14 @@ So every function is authored from the real corpus and measured, not guessed.
 - **clauses** — `(sentence, condition)` for each `Whenever` / `When` / `At`
   trigger (any case), cut at the first comma not inside a serial list (`a
   creature, artifact, or land`), an `, or` chain or a `non-…` adjective run.
-- **text** — the whole card, one sentence per line, for a function stated
+- **text** — the whole face, one sentence per line, for a function stated
   across sentences (`[^\n]*\n` steps one sentence).
-- **keywords** — Scryfall's `keywords`, lowercased.
+- **keywords** — Scryfall's `keywords`, lowercased (card-wide).
+
+Each **face** of a multi-face card is judged on its own: its sentences, its
+whole text and its own type line (`card_faces`). A rule never joins one face's
+sentence to the other's, and a creature // land card is judged as a creature on
+its creature face only.
 
 A rule names its `scope`: `clause`, `sentence`, `keyword` or `text` (in the
 wording check a keyword only explains a sentence that names it — a card's echo
@@ -63,7 +68,8 @@ one still gets the tag.
 [[family]]                       # one per area; owns the probe
 id = "sacrifice"
 probe = 'sacrific'               # broad recall regex
-ignore = [{ scope = "sentence", pattern = '…', reason = "…" }]
+# example = a real card that ONLY this ignore explains (its golden; required)
+ignore = [{ scope = "sentence", pattern = '…', example = "Card", reason = "…" }]
 
 [[function]]
 id = "sacrifice.trigger.opponent"   # <family>.<group>.<leaf>
@@ -72,10 +78,8 @@ role = "payoff"                  # payoff | enabler | outlet | group
 match = [{ scope = "clause", pattern = '…' }]
 exclude = [{ scope = "clause", pattern = '…', reason = "…" }]
 # any match / exclude / ignore rule may add type = '…': a regex over the
-# card's whole type line (case-insensitive, like every pattern) that must also match, e.g.
-# type = '^(?!.*\bland\b).*\bcreature\b' for a mana creature. It reads the
-# whole card's line (faces joined by //), like the text, so a creature // land
-# modal card counts as having a land
+# face's type line (case-insensitive, like every pattern) that must also match, e.g.
+# type = '^(?!.*\bland\b).*\bcreature\b' for a mana creature
 implies = ["…"]                  # a tag here also means these
 scryfall = ['o:/opponents? sacrifices?/']   # OR'd; the search side
 tagger = ["opponent-sacrifice-matters"]     # Tagger slugs to cross-check
@@ -210,7 +214,10 @@ leaves), `mana-increaser` on `ramp.mana.extra`, `ritual` on `ramp.ritual`,
    it matches on its own, in a sentence no exclude of the function rejects
    (`test_every_match_alternative_has_a_golden`), so a
    branch that stops matching can't hide behind its siblings; a branch no
-   real card reaches is dead — delete it.
+   real card reaches is dead — delete it. And every family `ignore` names an
+   `example`: a card with a sentence only that ignore explains
+   (`test_every_ignore_is_pinned_by_its_example`, and coverage on the real
+   corpus), so a dead or fully shadowed ignore can't stay.
    Rebuild the offline fixture: `uv run python scripts/function_fixture.py`.
 4. **Coverage.** `uv run python scripts/function_coverage.py --family F` until
    clean (exit 0; 1 = needs attention, 2 = bad catalog/invocation, 3 = a data
@@ -228,20 +235,42 @@ leaves), `mana-increaser` on `ramp.mana.extra`, `ritual` on `ramp.ritual`,
    listed anywhere that mostly overlap one function, and read the cards they
    hold that the family doesn't catch.
    Then read **Tagged only on wording a family ignore describes** (the
-   report's *On ignored wording* column): tags whose every match overlaps an
-   ignore's match in the same sentence. `tag()` never reads ignores, so this is
+   report's *On ignored wording* column, unsigned + signed off): tags whose
+   every match overlaps an ignore's match in the same sentence. `tag()` never reads ignores, so this is
    where a rule reaching a shape its family calls "not this function" shows up
    (a token doubler as a Treasure maker, a die roll as a death trigger). Each
    is a leak — guard the rule or add an `exclude` with a `must_not` golden — or
-   an intended overlap (a fight spell's "target creature you control"). Most
-   are intended, so the list doesn't fail coverage; review it whenever a rule
-   or an ignore changes.
+   an intended overlap (a fight spell's "target creature you control").
+   **Read every row.** Each stays listed, and `drift` fails, until it is signed
+   off in the baseline (`--update-baseline --accept-overlaps`, §7).
 5. **Parity.** `… --scryfall` runs each function's query (rate-limited,
    cached): *missing from query* must be zero. Query-only cards are expected —
    Scryfall's `o:` text still contains reminder text and can't tell a
    self-only trigger apart.
 6. Read the precision sample in the report (seeded) and fix anything that
    doesn't belong.
+
+### Leaks seen before — check a new family for these
+
+The first seven families shipped with about 80 wrongly tagged cards. Nearly all
+were already in the overlap list, which nobody had to act on; hence the
+sign-off. The wording that caused them:
+
+- **An ignore is not a guard.** `tag()` never reads ignores, so a shape you
+  ignore must also be kept out of every match rule that can reach it.
+- **The answer is a sentence or two later.** A blink's "Return that card to the
+  battlefield" can follow after an unrelated sentence (Identity Thief), and
+  "create ten of those tokens" needs the earlier sentence to say which.
+- **`[^.]*` crosses into the next clause.** "Deals combat damage to a player, …
+  target creature" is not damage to a creature (Skullsnatcher).
+- **`[\w-]+` doesn't match an apostrophe.** "Exile all opponents' graveyards"
+  slipped past a word-count guard; use `[^\s.]+`.
+- **Lists hide the noun.** "Target creature, enchantment, or land card" is a
+  card in a graveyard or hand, though "card" is far from "target".
+- **Whose is it?** Check "you control" / "you own" on every target, and who the
+  "they" in "they create a token" is.
+- **"This way" isn't "this card".** "If a creature enters this way, it enters
+  with a counter" is about the other creature (Recommission).
 
 ## 5. Scryfall query notes
 
@@ -302,7 +331,9 @@ in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
 A committed baseline, `reference/card-functions/baseline.json.gz`, records what
 the catalog saw in one corpus: the catalog's fingerprint, every card it tags
 or a family probe hits (name, a hash of the text the tagger reads, its own
-functions) and, per family, the wording shapes the catalog left unexplained.
+functions), per family the wording shapes the catalog left unexplained, and the
+signed-off overlaps (card → functions tagged only on wording an ignore
+describes, §4 step 4).
 A probe hits a card when it matches one line of its face text. `uv run mm functions drift`
 compares today's `oracle_cards` bulk file with it and lists:
 
@@ -314,6 +345,8 @@ compares today's `oracle_cards` bulk file with it and lists:
 - **New wording** — per family, shapes the baseline never saw. Only
   *unexplained* never-seen shapes count; a new shape the catalog already
   explains or ignores is fine.
+- **Tagged on ignored wording, not signed off** — overlaps nobody has read yet,
+  from a catalog edit or a new card.
 
 Exit codes: 0 no drift; 1 something to review; 2 bad invocation or no/old
 baseline (a corrupt or old-format file names `--update-baseline`); 3 the
@@ -325,8 +358,9 @@ Workflow: run drift, review each item (`mm functions tag`, `mine --family F
 `--scryfall`), then `uv run mm functions drift --update-baseline`. That
 command compares first: retagged cards (a catalog edit) are written, but new
 cards, errata, gone cards and new wording are refused (exit 1) unless
-`--accept-drift` says you reviewed them. A missing, corrupt or old-format
-baseline is simply rewritten. The file is rewritten only when its content
+`--accept-drift` says you reviewed them, and unsigned overlaps are refused
+unless `--accept-overlaps` says you read each one. A missing, corrupt or
+old-format baseline is rewritten, with every overlap to sign off again. The file is rewritten only when its content
 changes. Never update the baseline just to make drift pass. The baseline changes whenever the
 catalog changes (the fingerprint is in it), so a catalog PR refreshes it in the
 same PR. Skills: `card-functions-drift` and `card-functions-author`.

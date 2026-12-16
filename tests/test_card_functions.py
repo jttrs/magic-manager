@@ -81,6 +81,26 @@ def test_every_exclude_is_pinned_by_a_golden(fid, catalog, named):
             "add a card it excludes, or delete the exclude if no real card reaches it")
 
 
+@pytest.mark.parametrize("family", list(cf.load_catalog().families))
+def test_every_ignore_is_pinned_by_its_example(family, catalog, named):
+    """Each ignore names a card only it explains, so a regex edit that stops an
+    ignore working fails a test, and an ignore nothing needs can't stay."""
+    for i, r in enumerate(catalog.families[family].ignore):
+        assert cf.ignore_needed(named[r.example.lower()], catalog, family, i), (
+            f"{family}: {r.example} doesn't need ignore {i} ({r.reason!r}) — "
+            "pick a card only this ignore explains, or delete the ignore")
+
+
+def test_every_overlap_on_a_fixture_card_is_signed_off(catalog, cards):
+    """A tag resting only on wording the family's own ignores describe is a
+    leak until someone reads it (removal shipped with ~80 of them unread)."""
+    signed = cf.read_baseline()["overlaps"]
+    unread = [(c.name, o.function, o.ignore.reason) for c in cards
+              for o in cf.overlaps(c, catalog) if o.function not in signed.get(c.oracle_id, ())]
+    assert not unread, (f"{unread} — fix the rule, or sign it off with `uv run mm functions "
+                        "drift --update-baseline --accept-overlaps`")
+
+
 def _alternatives(pattern: str) -> list[str]:
     """The top-level ``|`` branches of a regex (outside groups and classes),
     each carrying the pattern's leading inline flags."""
@@ -127,8 +147,7 @@ def test_every_match_alternative_has_a_golden(fid, catalog, named):
     instead of hiding behind its siblings. Only top-level branches are split;
     alternations nested in a group are covered by the rule's goldens as a whole."""
     fn = catalog.functions[fid]
-    units = [cf._card_units(cf.normalize(c), c.type_line)
-             for c in (named[n.lower()] for n in fn.must)]
+    units = [cf._face_units(face) for n in fn.must for face in cf.card_faces(named[n.lower()])]
 
     def kept(scope: str, unit: str, us) -> bool:
         return not any(x.scope == scope and cf._fits(x, us) and x.pattern.search(unit)
@@ -152,6 +171,8 @@ def _base(**fn) -> dict:
     (_base(match=[{"pattern": "x", "type": "("}]), "bad regex"),
     (_base(match=[{"pattern": "x", "scope": "paragraph"}]), "scope must be"),
     (_base(exclude=[{"pattern": "y"}]), "needs a 'reason'"),
+    ({**_base(), "family": [{"id": "sacrifice", "probe": "x", "ignore": [
+        {"pattern": "y", "reason": "r"}]}]}, "needs an 'example'"),
     (_base(id="dies.x"), "family 'dies' is not declared"),
     (_base(role="booster"), "role must be"),
     (_base(scryfall=[]), "needs 'scryfall' terms"),
@@ -363,7 +384,7 @@ def test_coverage_lists_misses_explained_only_by_an_ignore(catalog, cards, named
 _OVERLAP_CAT = {
     "family": [{"id": "t", "probe": "token", "ignore": [
         {"scope": "sentence", "pattern": r"\bwould create\b[^.]*\binstead\b",
-         "reason": "a replacement on token creation"}]}],
+         "reason": "a replacement on token creation", "example": "Doubler"}]}],
     "function": [{"id": "t.make", "label": "Makes", "scryfall": ["o:create"],
                   "match": [{"scope": "sentence", "pattern": r"\bcreates?\b"}],
                   "examples": {"must": []}}]}
@@ -372,7 +393,7 @@ _OVERLAP_CAT = {
 _TYPED_CAT = {
     "family": [{"id": "m", "probe": r"\badd \{", "ignore": [
         {"scope": "sentence", "pattern": r"\badd \{", "type": r"\bland\b",
-         "reason": "a land's own mana"}]}],
+         "reason": "a land's own mana", "example": "Forest"}]}],
     "function": [{"id": "m.dork", "label": "Dork", "scryfall": ["o:add"],
                   "match": [{"scope": "sentence", "pattern": r"\{t\}: add \{",
                              "type": r"\bcreature\b"}],
@@ -390,12 +411,15 @@ def test_a_type_condition_gates_match_exclude_and_ignore():
     assert cf.tag(land, cat) == {}                      # the rule doesn't read a land
     assert cf.tag(golem, cat) == {}                     # the typed exclude rejects it
     assert set(cf.tag(_card("{T}: Add {C}.", type_line="Creature — Golem"), cat)) == {"m.dork"}
-    # the condition reads the whole card's line: a creature // land card names both, so a
-    # creature rule reads it and so does the land ignore (explain: matched wins)
-    mdfc = _card("{T}: Add {G}.", type_line="Creature — Elemental // Land")
-    assert set(cf.tag(mdfc, cat)) == {"m.dork"}
-    [o] = cf.overlaps(mdfc, cat)
-    assert o.ignore.reason == "a land's own mana"
+    # each face is read with its own type line: a creature // land card is a dork
+    # by its creature face's mana, never by its land face's
+    def mdfc(front: str, back: str) -> cf.Card:
+        return dataclasses.replace(_card("", type_line="Creature — Elemental // Land"),
+                                   faces=(("Front", front), ("Back", back)))
+    dork = mdfc("{T}: Add {G}.", "{T}: Add {G}.")
+    assert set(cf.tag(dork, cat)) == {"m.dork"} and cf.overlaps(dork, cat) == []
+    assert [h.status for h in cf.explain(dork, cat, "m")] == ["matched", "ignored"]
+    assert cf.tag(mdfc("Flying.", "{T}: Add {G}."), cat) == {}
     [hit] = cf.explain(land, cat, "m")
     assert (hit.status, hit.by) == ("ignored", "a land's own mana")
     [hit] = cf.explain(elf, cat, "m")
@@ -403,6 +427,20 @@ def test_a_type_condition_gates_match_exclude_and_ignore():
     assert cf.catalog_fingerprint(cat) != cf.catalog_fingerprint(cf.parse_catalog(
         {**_TYPED_CAT, "function": [{**_TYPED_CAT["function"][0], "match": [
             {"scope": "sentence", "pattern": r"\{t\}: add \{"}]}]}))
+
+
+def test_a_whole_card_rule_never_joins_two_faces():
+    cat = cf.parse_catalog({**_OVERLAP_CAT, "function": [{
+        "id": "t.make", "label": "Makes", "scryfall": ["o:create"],
+        "match": [{"scope": "text", "pattern": r"\bdies\b[\s\S]*\bcreate a token\b"}]}]})
+    one = _card("When it dies, draw a card.\nThen create a token.")
+    assert set(cf.tag(one, cat)) == {"t.make"}
+    two = dataclasses.replace(one, type_line="Creature // Sorcery", faces=(
+        ("Front", "When it dies, draw a card."), ("Back", "Then create a token.")))
+    assert cf.tag(two, cat) == {}
+    # without one type line per face, every face reads the whole line
+    [a, b] = cf.card_faces(dataclasses.replace(two, type_line="Creature"))
+    assert (a.type_line, b.type_line) == ("Creature", "Creature")
 
 
 def test_overlaps_honours_type_conditions():
@@ -415,7 +453,7 @@ def test_overlaps_honours_type_conditions():
     assert (o.function, o.ignore.reason) == ("m.dork", "a land's own mana")
     # a match rule whose type doesn't fit, and a typed exclude that does, add nothing
     untyped_ignore = {**_TYPED_CAT, "family": [{**_TYPED_CAT["family"][0], "ignore": [
-        {"scope": "sentence", "pattern": r"\badd \{", "reason": "any mana"}]}]}
+        {"scope": "sentence", "pattern": r"\badd \{", "reason": "any mana", "example": "Forest"}]}]}
     cat2 = cf.parse_catalog(untyped_ignore)
     [o] = cf.overlaps(_card("{T}: Add {G}.", type_line="Creature — Elf"), cat2)
     assert o.function == "m.dork"
@@ -436,7 +474,7 @@ def test_overlaps_flags_a_tag_earned_only_on_ignored_wording():
     # an ignore that hits the sentence but not the matched text doesn't count
     cat2 = cf.parse_catalog({**_OVERLAP_CAT, "family": [{
         "id": "t", "probe": "token", "ignore": [
-            {"scope": "sentence", "pattern": r"\bTreasure\b", "reason": "r"}]}]})
+            {"scope": "sentence", "pattern": r"\bTreasure\b", "reason": "r", "example": "X"}]}]})
     assert cf.overlaps(_card("Create a Treasure token."), cat2) == []
 
 
@@ -445,7 +483,7 @@ def test_overlaps_reads_each_ignore_on_its_own_scope():
     cat = cf.parse_catalog({**_OVERLAP_CAT, "family": [{
         "id": "t", "probe": "token", "ignore": [
             {"scope": "text", "pattern": r"\bcreates?\b[^\n]*\n[^\n]*\bsacrifice them\b",
-             "reason": "temporary tokens"}]}]})
+             "reason": "temporary tokens", "example": "X"}]}]})
     temp = _card("Create two tokens.\nAt end of turn, sacrifice them.")
     [o] = cf.overlaps(temp, cat)
     assert o.ignore.reason == "temporary tokens"
@@ -462,6 +500,22 @@ def test_coverage_lists_tags_on_ignored_wording_without_failing(cards):
     report = _script("function_coverage").render(cov)
     assert "Tagged only on wording a family ignore describes** (1)" in report
     assert "| Doubler | create | a replacement on token creation |" in report
+    # once signed off in the drift baseline it is only counted
+    [f] = cf.coverage([doubler], cat, sample=0,
+                      accepted={doubler.oracle_id: ["t.make"]}).functions
+    assert f.on_ignored == [] and f.overlaps_accepted == 1
+
+
+def test_coverage_fails_on_an_ignore_its_example_does_not_need():
+    cat = cf.parse_catalog(_TYPED_CAT)
+    land = _card("{T}: Add {G}.", name="Forest", type_line="Land")
+    assert cf.coverage([land], cat, sample=0).clean
+    elf = _card("{T}: Add {G}.", name="Forest", type_line="Creature — Elf")
+    for cards in ([elf], []):                       # explained by a rule, or not in the corpus
+        cov = cf.coverage(cards, cat, sample=0)
+        assert not cov.clean
+        assert cov.families[0].bad_ignores == [("a land's own mana", "Forest")]
+    assert "- Forest: a land's own mana" in _script("function_coverage").render(cov)
 
 
 def test_coverage_is_clean_on_the_fixture(catalog, cards):
@@ -740,7 +794,7 @@ def test_a_miss_only_ignored_wording_explains_is_not_a_gap(cards, named):
     ghouls = named["ghouls' night out"]
     cat = cf.parse_catalog({
         "family": [{"id": "dies", "probe": "\\bsacrifices\\b",
-                    "ignore": [{"pattern": "sacrifices a creature", "reason": "test"}]}],
+                    "ignore": [{"pattern": "sacrifices a creature", "reason": "test", "example": "X"}]}],
         "function": [{"id": "dies.x", "label": "X", "scryfall": ["o:x"], "tagger": ["t"],
                       "match": [{"pattern": "qqq"}]}]})
     cov = cf.coverage(cards, cat, tagger={"t": frozenset({beetle.oracle_id, ghouls.oracle_id})},

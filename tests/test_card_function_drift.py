@@ -143,7 +143,7 @@ def test_catalog_fingerprint_changes_with_an_ignore_scope():
     def cat(scope: str):
         return cf.parse_catalog({"family": [{"id": "sacrifice", "probe": "sacrific",
                                              "ignore": [{"scope": scope, "pattern": "zzz",
-                                                         "reason": "r"}]}],
+                                                         "reason": "r", "example": "X"}]}],
                                  "function": [{"id": "sacrifice.x", "label": "X",
                                                "scryfall": ["o:x"], "match": [
                                                    {"scope": "sentence", "pattern": "a"}]}]})
@@ -207,7 +207,7 @@ def _reports(tmp_path, monkeypatch):
 def test_script_update_then_compare(tmp_path, capsys):
     base = tmp_path / "base.json.gz"
     s = _script()
-    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]) == 0
+    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline", "--accept-overlaps"]) == 0
     assert base.exists() and "Baseline written:" in capsys.readouterr().out
     assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base)]) == 0
     assert "No drift" in capsys.readouterr().out
@@ -216,7 +216,7 @@ def test_script_update_then_compare(tmp_path, capsys):
 def test_script_tampered_baseline_exits_1(tmp_path, capsys):
     base = tmp_path / "base.json.gz"
     s = _script()
-    s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"])
+    s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline", "--accept-overlaps"])
     snap = cf.read_baseline(base)
     oid = sorted(snap["cards"])[0]
     snap["cards"][oid][1] = "00000000"
@@ -230,13 +230,13 @@ def test_script_tampered_baseline_exits_1(tmp_path, capsys):
 def test_script_refuses_to_absorb_drift_without_accept(tmp_path, capsys):
     base = tmp_path / "base.json.gz"
     s = _script()
-    s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"])
+    s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline", "--accept-overlaps"])
     snap = cf.read_baseline(base)
     oid = sorted(snap["cards"])[0]
     snap["cards"][oid][1] = "00000000"
     cf.write_baseline(snap, base)
     capsys.readouterr()
-    args = ["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]
+    args = ["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline", "--accept-overlaps"]
     assert s.main(args) == 1
     assert "--accept-drift" in capsys.readouterr().err
     assert cf.read_baseline(base)["cards"][oid][1] == "00000000"   # untouched
@@ -244,11 +244,41 @@ def test_script_refuses_to_absorb_drift_without_accept(tmp_path, capsys):
     assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base)]) == 0
 
 
-def test_script_accept_drift_needs_update(tmp_path):
+@pytest.mark.parametrize("flag", ["--accept-drift", "--accept-overlaps"])
+def test_script_accept_flags_need_update(flag, tmp_path):
     s = _script()
     import function_common as fc
-    assert fc.run(lambda: s.main(["--bulk", str(FIXTURE), "--accept-drift",
+    assert fc.run(lambda: s.main(["--bulk", str(FIXTURE), flag,
                                   "--baseline", str(tmp_path / "b.json.gz")])) == 2
+
+
+def test_an_unsigned_overlap_is_drift(t, snap):
+    b = copy.deepcopy(snap)
+    oid, fns = next(iter(sorted(b["overlaps"].items())))
+    del b["overlaps"][oid]
+    d = cf.drift(b, t)
+    assert [(c.oracle_id, o.function) for c, o in d.new_overlaps] == [(oid, f) for f in fns]
+    assert d.needs_review and not d.unreviewed
+
+
+def test_script_refuses_to_sign_off_overlaps_unread(tmp_path, capsys):
+    base = tmp_path / "base.json.gz"
+    s = _script()
+    args = ["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]
+    assert s.main(args) == 1 and not base.exists()           # a first baseline too
+    assert "--accept-overlaps" in capsys.readouterr().err
+    assert s.main([*args, "--accept-overlaps"]) == 0
+    snap = cf.read_baseline(base)
+    oid = sorted(snap["overlaps"])[0]
+    del snap["overlaps"][oid]
+    cf.write_baseline(snap, base)
+    capsys.readouterr()
+    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--limit", "0"]) == 1
+    assert "Tagged on ignored wording, not signed off" in capsys.readouterr().out
+    assert s.main(args) == 1
+    assert oid not in cf.read_baseline(base)["overlaps"]     # untouched
+    assert s.main([*args, "--accept-overlaps"]) == 0
+    assert s.main(args) == 0                                 # nothing new to sign
 
 
 def test_script_corrupt_baseline_exits_2_and_update_rewrites(tmp_path):
@@ -257,7 +287,7 @@ def test_script_corrupt_baseline_exits_2_and_update_rewrites(tmp_path):
     s = _script()
     import function_common as fc
     assert fc.run(lambda: s.main(["--bulk", str(FIXTURE), "--baseline", str(base)])) == 2
-    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline"]) == 0
+    assert s.main(["--bulk", str(FIXTURE), "--baseline", str(base), "--update-baseline", "--accept-overlaps"]) == 0
     assert cf.read_baseline(base)["version"] == cf.BASELINE_VERSION
 
 

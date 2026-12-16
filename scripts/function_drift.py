@@ -4,8 +4,9 @@ Thin driver over :func:`magic_manager.card_functions.drift`: reads the
 ``oracle_cards`` corpus, tags it with the catalog and lists what changed since
 the baseline (``reference/card-functions/baseline.json.gz``) — new cards (a new
 set), errata (text changed), retagged cards (same text, different functions),
-cards gone from the corpus, and unexplained wording shapes the baseline never
-saw. After a reviewed run, ``--update-baseline`` rewrites the baseline.
+cards gone from the corpus, unexplained wording shapes the baseline never saw,
+and unsigned overlaps (a card tagged only on wording a family ``ignore``
+describes: a leak until someone reads it). After a reviewed run, ``--update-baseline`` rewrites the baseline.
 
 Usage:
     uv run python scripts/function_drift.py
@@ -90,6 +91,15 @@ def render(d: cf.Drift, limit: int) -> str:
             ex = f"{s.examples[0][0]}: {s.examples[0][1]}" if s.examples else "—"
             lines.append(f"| {fc.cell(s.shape, 100)} | {s.count} | {fc.cell(ex, 160)} |")
         lines += [""] + _more(len(shown), len(shapes))
+    if d.new_overlaps:
+        lines += [f"### Tagged on ignored wording, not signed off ({len(d.new_overlaps)})", "",
+                  "Each is a leak (fix the rule) or an intended overlap (sign it off with "
+                  "--update-baseline --accept-overlaps).", "",
+                  "| Card | Function | Matched | Ignore |", "|---|---|---|---|"]
+        shown = d.new_overlaps if limit == 0 else d.new_overlaps[:limit]
+        lines += [f"| {fc.card_link(c)} | `{o.function}` | {fc.cell(o.piece, 160)} | "
+                  f"{fc.cell(o.ignore.reason, 100)} |" for c, o in shown]
+        lines += [""] + _more(len(shown), len(d.new_overlaps))
     if d.needs_review:
         lines.append('Next: review each item (mm functions tag "<card>"; mine --family F --status '
                      "unexplained), fix the catalog, run coverage, then update the baseline with "
@@ -110,6 +120,8 @@ def data_of(d: cf.Drift) -> dict:
                               "examples": [{"card": c, "sentence": t} for c, t in s.examples]}
                              for s in shapes]
                        for fam, shapes in d.new_shapes.items()},
+        "new_overlaps": [{"name": c.name, "oracle_id": c.oracle_id, "function": o.function,
+                          "matched": o.piece, "ignore": o.ignore.reason} for c, o in d.new_overlaps],
     }
 
 
@@ -123,12 +135,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--accept-drift", action="store_true",
                     help="with --update-baseline: also absorb new cards, errata, gone cards and "
                          "new wording (refused otherwise — review them first)")
+    ap.add_argument("--accept-overlaps", action="store_true",
+                    help="with --update-baseline: sign off every listed tag that rests only on "
+                         "wording a family ignore describes (refused otherwise — read each first)")
     ap.add_argument("--examples", type=fc.count, default=2, help="examples kept per new shape")
     ap.add_argument("--limit", type=fc.count, default=40, help="rows per section (0 = all)")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of markdown")
     a = ap.parse_args(argv)
-    if a.accept_drift and not a.update_baseline:
-        raise ValueError("--accept-drift only goes with --update-baseline")
+    for flag in ("accept_drift", "accept_overlaps"):
+        if getattr(a, flag) and not a.update_baseline:
+            raise ValueError(f"--{flag.replace('_', '-')} only goes with --update-baseline")
     baseline = None
     try:
         baseline = cf.read_baseline(a.baseline)     # fail before reading the corpus
@@ -141,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.update_baseline:
         if baseline is None:
             snap = cf.snapshot(t, source=path.name)
+            unsigned = cf.unsigned_overlaps(snap, {}, t)
         else:
             d = cf.drift(baseline, t, source=path.name, examples=a.examples)
             if d.unreviewed and not a.accept_drift:
@@ -149,9 +166,18 @@ def main(argv: list[str] | None = None) -> int:
                       f"{sum(map(len, d.new_shapes.values()))} new wording shapes. Review "
                       "`mm functions drift`, then pass --accept-drift.", file=sys.stderr)
                 return 1
-            snap = d.snapshot
+            snap, unsigned = d.snapshot, d.new_overlaps
+        if unsigned and not a.accept_overlaps:
+            print(f"error: refusing to sign off {len(unsigned)} unread overlaps (a tag resting "
+                  "only on wording a family ignore describes): "
+                  + "; ".join(f"{c.name} ({o.function})" for c, o in unsigned[:10])
+                  + (" …" if len(unsigned) > 10 else "")
+                  + ". Read each in `mm functions coverage`, fix the leaks, then pass "
+                  "--accept-overlaps.", file=sys.stderr)
+            return 1
         cf.write_baseline(snap, a.baseline)
         print(f"Baseline written: {a.baseline} · {len(snap['cards'])} cards · "
+              f"{len(unsigned)} overlaps newly signed off · "
               f"source {path.name} · catalog {snap['catalog']}")
         return 0
     d = cf.drift(baseline, t, source=path.name, examples=a.examples)

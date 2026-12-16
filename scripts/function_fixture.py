@@ -2,7 +2,7 @@
 
 Writes ``tests/fixtures/card_functions/corpus_sample.jsonl``: the real
 ``oracle_cards`` rows (trimmed to the fields the engine reads) of every golden
-example in ``config/card_functions.toml`` plus the normalization-trap cards in
+example in ``config/card_functions.toml`` (and every ignore's ``example``) plus the normalization-trap cards in
 ``TRAPS``. Run it after adding golden examples; the tests then stay offline.
 
 Usage:
@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     want = {n.lower() for f in catalog.functions.values() for n in (*f.must, *f.must_not)}
+    want |= {r.example.lower() for fam in catalog.families.values() for r in fam.ignore}
     want |= {n.lower() for n in TRAPS}
     try:
         rows = _collect(a.bulk or scryfall.bulk_file("oracle_cards"), want)

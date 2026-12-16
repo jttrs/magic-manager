@@ -28,7 +28,7 @@ import json
 import random
 import re
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -66,9 +66,12 @@ class Rule:
     scope: str
     pattern: re.Pattern
     reason: str = ""
-    # optional: the rule reads a card only when its type line matches this
+    # optional: the rule reads a card face only when its type line matches this
     # (a mana ability is ramp on a creature or artifact, not on a land)
     type: re.Pattern | None = None
+    # ignores only: a real card with wording that ONLY this ignore explains —
+    # its golden (drop the ignore and the card has an unexplained sentence)
+    example: str = ""
 
     @property
     def source(self) -> str:
@@ -160,7 +163,7 @@ def _compile(pattern: str, where: str) -> re.Pattern:
         raise CatalogError(f"{where}: bad regex {pattern!r}: {e}") from e
 
 
-def _rules(raw, where: str, *, need_reason: bool) -> tuple[Rule, ...]:
+def _rules(raw, where: str, *, need_reason: bool, need_example: bool = False) -> tuple[Rule, ...]:
     out = []
     for i, r in enumerate(raw or []):
         w = f"{where}[{i}]"
@@ -172,8 +175,11 @@ def _rules(raw, where: str, *, need_reason: bool) -> tuple[Rule, ...]:
         reason = str(r.get("reason") or "")
         if need_reason and not reason:
             raise CatalogError(f"{w}: needs a 'reason'")
+        example = str(r.get("example") or "")
+        if need_example and not example:
+            raise CatalogError(f"{w}: needs an 'example' — a card only this ignore explains")
         typ = _compile(str(r["type"]), f"{w}.type") if r.get("type") else None
-        out.append(Rule(scope, _compile(str(r["pattern"]), w), reason, typ))
+        out.append(Rule(scope, _compile(str(r["pattern"]), w), reason, typ, example))
     return tuple(out)
 
 
@@ -192,7 +198,7 @@ def parse_catalog(data: dict) -> Catalog:
         families[fid] = Family(
             fid, fam.get("label") or fid, fam.get("about") or "",
             _compile(fam["probe"], f"{w}.probe"),
-            _rules(fam.get("ignore"), f"{w}.ignore", need_reason=True))
+            _rules(fam.get("ignore"), f"{w}.ignore", need_reason=True, need_example=True))
     functions: dict[str, Function] = {}
     for i, fn in enumerate(data.get("function") or []):
         fid = fn.get("id")
@@ -342,6 +348,7 @@ class Text:
     sentences: tuple[str, ...]
     clauses: tuple[tuple[int, str], ...]
     keywords: tuple[str, ...]
+    face_of: tuple[int, ...] = ()      # each sentence's card-face index (() = one face)
 
     @property
     def full(self) -> str:
@@ -415,7 +422,8 @@ def normalize(card: Card) -> Text:
     names = _names(card)
     name_re = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")\b") if names else None
     sentences: list[str] = []
-    for _, raw in card.faces:
+    face_of: list[int] = []
+    for fi, (_, raw) in enumerate(card.faces):
         text = raw
         prev = None
         while prev != text:
@@ -436,11 +444,39 @@ def normalize(card: Card) -> Text:
                 for s in re.split(r"(?<=[.!?])\s+", part.strip()):
                     if s.strip():
                         sentences.append(s.strip())
+                        face_of.append(fi)
     clauses = []
     for i, s in enumerate(sentences):
         for m in _TRIGGER.finditer(s):
             clauses.append((i, s[m.start():_clause_end(s, m.start())].strip()))
-    return Text(tuple(sentences), tuple(clauses), tuple(k.lower() for k in card.keywords))
+    return Text(tuple(sentences), tuple(clauses), tuple(k.lower() for k in card.keywords),
+                tuple(face_of))
+
+
+@dataclass(frozen=True)
+class Face:
+    text: Text
+    type_line: str
+
+
+def card_faces(card: Card, text: Text | None = None) -> tuple[Face, ...]:
+    """The card as its faces, each with its OWN text and type line — what every
+    matcher reads. A double-faced card is two cards to the rules: its land back
+    doesn't make its creature front a land, and one face's sentence never
+    completes another's. Keywords are the whole card's (Scryfall lists them so)."""
+    text = text or normalize(card)
+    types = (card.type_line or "").split(" // ")
+    if len(types) != len(card.faces):
+        types = [card.type_line or ""] * len(card.faces)
+    if len(card.faces) <= 1 or not text.face_of:
+        return (Face(text, card.type_line or ""),)
+    out = []
+    for fi, typ in enumerate(types):
+        at = {i: n for n, i in enumerate(i for i, f in enumerate(text.face_of) if f == fi)}
+        out.append(Face(Text(tuple(text.sentences[i] for i in at),
+                             tuple((at[i], c) for i, c in text.clauses if i in at),
+                             text.keywords), typ.strip()))
+    return tuple(out)
 
 
 # ---------------------------------------------------------------- tagging
@@ -457,16 +493,15 @@ class Evidence:
 Units = dict[str, list[str]]     # scope → the units a rule of that scope reads
 
 
-def _card_units(text: Text, type_line: str = "") -> Units:
+def _face_units(face: Face) -> Units:
+    text = face.text
     return {"clause": [c for _, c in text.clauses], "sentence": list(text.sentences),
-            "keyword": list(text.keywords), "text": [text.full], "type": [type_line]}
+            "keyword": list(text.keywords), "text": [text.full], "type": [face.type_line]}
 
 
 def _fits(rule: Rule, units: Units) -> bool:
-    """The ONE type-condition gate: a rule with a ``type`` reads a card only
-    when its type line (``units["type"]``) matches it. That is the whole card's
-    line — a double-faced card's faces joined by ``//`` — because the text a
-    rule reads spans every face too."""
+    """The ONE type-condition gate: a rule with a ``type`` reads a face only
+    when that face's type line (``units["type"]``) matches it."""
     return rule.type is None or any(rule.type.search(t) for t in units.get("type", ()))
 
 
@@ -495,13 +530,15 @@ def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, 
     it implies — declared ancestors and ``implies`` targets (``via`` names the
     function it came from)."""
     text = text or normalize(card)
-    units = _card_units(text, card.type_line)
+    faces = [_face_units(f) for f in card_faces(card, text)]
     out: dict[str, Evidence] = {}
     for fn in catalog.functions.values():
         if fn.match:
-            j = _judge(fn, units)
-            if j and j[2] is None:
-                out[fn.id] = Evidence(fn.id, j[0].scope, j[1], j[0].source)
+            for units in faces:
+                j = _judge(fn, units)
+                if j and j[2] is None:
+                    out[fn.id] = Evidence(fn.id, j[0].scope, j[1], j[0].source)
+                    break
     for fid in list(out):
         for anc in catalog.implied(fid):
             out.setdefault(anc, Evidence(anc, out[fid].scope, out[fid].unit, "", via=fid))
@@ -516,7 +553,8 @@ class Overlap:
     rule can tag a card its own family calls "not this function" — a leak
     (Doubling Season as a Treasure maker, a die roll as a death trigger). Most
     overlaps are intended (a fight spell's "target creature you control"), so
-    coverage lists them for review rather than failing on them."""
+    each is signed off once, per card and function, in the drift baseline
+    (``new_overlaps``): an unread one fails ``drift``."""
     function: str
     piece: str         # the matched text
     ignore: Rule       # the ignore whose match overlaps it
@@ -544,22 +582,37 @@ def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[
     ignores only for keyword rules. One :class:`Overlap` per such tag, naming
     its first match."""
     text = text or normalize(card)
-    placed = _placed_units(text)
-    typed: Units = {"type": [card.type_line]}
-    ignored: dict[str, list[tuple[Rule, int, int]]] = {}
+    faces = [(_placed_units(f.text), {"type": [f.type_line]}) for f in card_faces(card, text)]
+    ignored: dict[str, list[list[tuple[Rule, int, int]]]] = {}     # family → per face
     out = []
     for fid, ev in tag(card, catalog, text=text).items():
         if ev.via:
             continue
         fn = catalog.functions[fid]
         if fn.family not in ignored:
-            ignored[fn.family] = [(r, off + m.start(), off + m.end())
-                                  for r in catalog.families[fn.family].ignore
-                                  if _fits(r, typed)
-                                  for unit, off in placed.get(r.scope, ())
-                                  for m in r.pattern.finditer(unit)]
-        spans = ignored[fn.family]
-        first, leak = None, False
+            ignored[fn.family] = [
+                [(r, off + m.start(), off + m.end())
+                 for r in catalog.families[fn.family].ignore if _fits(r, typed)
+                 for unit, off in placed.get(r.scope, ())
+                 for m in r.pattern.finditer(unit)] for placed, typed in faces]
+        first = None
+        for (rule, piece, a, b), spans in _kept_matches(fn, faces, ignored[fn.family]):
+            ig = next((r for r, i, j in spans
+                       if (r.scope == "keyword") == (rule.scope == "keyword")
+                       and i < b and a < j), None)
+            if ig is None:
+                break                   # a match outside the ignored wording: not an overlap
+            first = first or (piece, ig)
+        else:
+            if first:
+                out.append(Overlap(fid, first[0], first[1]))
+    return out
+
+
+def _kept_matches(fn: Function, faces, spans_by_face):
+    """Every match of ``fn``'s rules that no same-scope exclude rejects, as
+    ``((rule, matched text, start, end), that face's ignore spans)``."""
+    for (placed, typed), spans in zip(faces, spans_by_face):
         for rule in fn.match:
             if not _fits(rule, typed):
                 continue
@@ -568,21 +621,7 @@ def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[
                        for x in fn.exclude):
                     continue
                 for m in rule.pattern.finditer(unit):
-                    a, b = off + m.start(), off + m.end()
-                    ig = next((r for r, i, j in spans
-                               if (r.scope == "keyword") == (rule.scope == "keyword")
-                               and i < b and a < j), None)
-                    if ig is None:
-                        leak = True
-                        break
-                    first = first or (m.group(0), ig)
-                if leak:
-                    break
-            if leak:
-                break
-        if not leak and first:
-            out.append(Overlap(fid, first[0], first[1]))
-    return out
+                    yield (rule, m.group(0), off + m.start(), off + m.end()), spans
 
 
 def tag_all(cards: Iterable[Card], catalog: Catalog) -> dict[str, dict[str, Evidence]]:
@@ -620,12 +659,19 @@ def explain(card: Card, catalog: Catalog, family: str, *,
     fns = [f for f in catalog.in_family(family) if f.match]
     tags = tag(card, catalog, text=text)
     family_tagged = any(f.id in tags for f in catalog.in_family(family))
+    return [h for face in card_faces(card, text)
+            for h in _explain_face(face, fam, fns, family_tagged)]
+
+
+def _explain_face(face: Face, fam: Family, fns: list[Function],
+                  family_tagged: bool) -> list[ProbeHit]:
+    text = face.text
     clauses_of: dict[int, list[str]] = collections.defaultdict(list)
     for i, c in text.clauses:
         clauses_of[i].append(c)
     full, spans = text.full, text.spans()
 
-    typed: Units = {"type": [card.type_line]}
+    typed: Units = {"type": [face.type_line]}
 
     def overlaps(rules: Iterable[Rule], a: int, b: int) -> bool:
         return any(m.start() < b and a < m.end()
@@ -638,7 +684,7 @@ def explain(card: Card, catalog: Catalog, family: str, *,
             continue
         a, b = spans[i]
         units: Units = {
-            "sentence": [s], "clause": clauses_of.get(i, []), "type": [card.type_line],
+            "sentence": [s], "clause": clauses_of.get(i, []), "type": [face.type_line],
             "keyword": [k for k in text.keywords
                         if re.search(r"\b" + re.escape(k) + r"\b", s, re.I)]}
         matched, excluded = None, None
@@ -908,6 +954,21 @@ def tagger_index(slugs: Iterable[str], path: Path | None = None) -> dict[str, fr
 
 # ---------------------------------------------------------------- coverage
 
+def ignore_needed(card: Card, catalog: Catalog, family: str, index: int) -> bool:
+    """Whether a sentence on ``card`` is explained by the family's ignore
+    number ``index`` and by nothing else: dropping the ignore leaves more of
+    the card unexplained. Every ignore's ``example`` must pass — an ignore
+    nothing depends on is either dead or hidden by a wider one."""
+    fam = catalog.families[family]
+    without = replace(catalog, families={**catalog.families, family: replace(
+        fam, ignore=fam.ignore[:index] + fam.ignore[index + 1:])})
+    text = normalize(card)
+
+    def open_hits(cat: Catalog) -> int:
+        return sum(h.status == "unexplained" for h in explain(card, cat, family, text=text))
+    return open_hits(without) > open_hits(catalog)
+
+
 @dataclass
 class FunctionCoverage:
     function: Function
@@ -926,9 +987,10 @@ class FunctionCoverage:
     # never sees doesn't stay hidden (they don't fail coverage)
     tagger_ignored: list[str] = field(default_factory=list)
     # tags earned only on wording a family ignore also describes — a leak or an
-    # intended overlap, listed for review (they don't fail coverage):
-    # (card, matched text, the ignore's reason)
+    # intended overlap — that the drift baseline hasn't signed off (drift, not
+    # coverage, fails on them): (card, matched text, the ignore's reason)
     on_ignored: list[tuple[str, str, str]] = field(default_factory=list)
+    overlaps_accepted: int = 0       # the signed-off ones
 
 
 @dataclass
@@ -937,6 +999,9 @@ class FamilyCoverage:
     probe_hits: int
     status: collections.Counter
     unexplained: list[Shape]
+    # (ignore's reason, its example): the example isn't in the corpus, or
+    # something else explains it too
+    bad_ignores: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -951,7 +1016,8 @@ class Coverage:
                         or f.tagger_missed or f.tagger_unknown
                         or (f.parity and (f.parity.missing_from_query
                                           or f.parity.ignored_terms)))
-                   for f in self.functions) and all(not f.unexplained for f in self.families)
+                   for f in self.functions) and all(
+                       not (f.unexplained or f.bad_ignores) for f in self.families)
 
 
 def _ignored_only(card: Card, catalog: Catalog, family: str) -> bool:
@@ -966,8 +1032,12 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
              tagger: dict[str, frozenset[str]] | None = None, sample: int = 8,
              seed: int = 7, search: Callable[..., Iterable[dict]] | None = None,
              count: Callable[[str], int] | None = None,
-             scryfall_parity: bool = False) -> Coverage:
+             scryfall_parity: bool = False,
+             accepted: dict[str, list[str]] | None = None) -> Coverage:
     """The full check behind ``scripts/function_coverage.py``.
+
+    ``accepted`` is the drift baseline's signed-off ``overlaps`` (oracle id →
+    functions); only the others are listed.
 
     ``tagger`` is the ``tagger_index`` of the catalog's slugs; ``None`` skips
     the Tagger cross-check. When given, a slug a function lists that the index
@@ -981,10 +1051,15 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
     names = by_name(cards)
     tagged = tag_all(cards, catalog)
     on_ignored: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
+    signed: collections.Counter = collections.Counter()
+    accepted = accepted or {}
     for c in cards:
         if c.oracle_id in tagged:
             for o in overlaps(c, catalog):
-                on_ignored[o.function].append((c.name, o.piece, o.ignore.reason))
+                if o.function in accepted.get(c.oracle_id, ()):
+                    signed[o.function] += 1
+                else:
+                    on_ignored[o.function].append((c.name, o.piece, o.ignore.reason))
     rng = random.Random(seed)
     checked_tagger = tagger is not None
     tagger = tagger or {}
@@ -1035,7 +1110,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
             [(by_oid[o].name, tagged[o][fn.id].unit) for o in picks],
             parity(fn, tagged, by_oid, search=search, count=count) if scryfall_parity and fn.match else None,
             [s for s in fn.tagger if s not in tagger] if checked_tagger else [], ignored,
-            sorted(on_ignored.get(fn.id, []))))
+            sorted(on_ignored.get(fn.id, [])), signed[fn.id]))
     famcov = []
     for f in fams:
         status: collections.Counter = collections.Counter()
@@ -1043,7 +1118,11 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
         for sh in shapes:
             status.update(sh.status)
         famcov.append(FamilyCoverage(catalog.families[f], sum(status.values()), status,
-                                     [s for s in shapes if s.status.get("unexplained")]))
+                                     [s for s in shapes if s.status.get("unexplained")],
+                                     [(r.reason, r.example)
+                                      for i, r in enumerate(catalog.families[f].ignore)
+                                      if r.example.lower() not in names or not ignore_needed(
+                                          names[r.example.lower()], catalog, f, i)]))
     return Coverage(len(cards), fcov, famcov)
 
 
@@ -1318,11 +1397,11 @@ def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
 #
 # A committed baseline (``reference/card-functions/baseline.json.gz``) records
 # what the catalog saw in one corpus: every card it tags or a family probe
-# hits (name, a hash of its text, its own functions) and every wording shape
-# per family. ``drift`` compares today's corpus with it, so a new set or an
+# hits (name, a hash of its text, its own functions), every unexplained wording
+# shape per family, and every rule/ignore overlap someone read and signed off. ``drift`` compares today's corpus with it, so a new set or an
 # errata shows up as a short review list instead of silently changing results.
 
-BASELINE_VERSION = 2
+BASELINE_VERSION = 3
 BASELINE_PATH = Path(__file__).resolve().parents[2] / "reference" / "card-functions" / "baseline.json.gz"
 
 
@@ -1362,9 +1441,11 @@ def snapshot(t: Tagged, *, source: str = "",
     """The baseline record of one tagged corpus (JSON-ready). ``mined`` reuses
     a ``mine`` pass over every family (the slow part)."""
     mined = mined if mined is not None else _mined(t, 0)
-    cards = {}
+    cards, signed = {}, {}
     for c in t.cards:
         tags = t.tags.get(c.oracle_id, {})
+        if tags and (over := sorted({o.function for o in overlaps(c, t.catalog)})):
+            signed[c.oracle_id] = over
         if tags or _probe_hit(c, t.catalog):
             cards[c.oracle_id] = [c.name, text_hash(c),
                                   sorted(f for f, e in tags.items() if not e.via)]
@@ -1373,6 +1454,9 @@ def snapshot(t: Tagged, *, source: str = "",
         "source": source,
         "catalog": catalog_fingerprint(t.catalog),
         "cards": cards,
+        # tags earned only on wording a family ignore describes, each read by
+        # someone (--accept-overlaps): oracle id → functions
+        "overlaps": signed,
         # only the wording nothing explains: a shape that becomes unexplained
         # later (new card, catalog edit) is then new wording
         "unexplained": {fam: sorted(s.shape for s in shapes if s.status.get("unexplained"))
@@ -1415,8 +1499,8 @@ def read_baseline(path: Path = BASELINE_PATH) -> dict:
     if snap.get("version") != BASELINE_VERSION:
         raise LookupError(f"baseline {path} is version {snap.get('version')}, "
                           f"this code reads {BASELINE_VERSION} — rewrite it with --update-baseline")
-    if not isinstance(snap.get("cards"), dict) or not isinstance(snap.get("unexplained"), dict):
-        raise LookupError(f"baseline {path} has no cards/unexplained sections — rewrite it "
+    if not all(isinstance(snap.get(k), dict) for k in ("cards", "unexplained", "overlaps")):
+        raise LookupError(f"baseline {path} has no cards/unexplained/overlaps sections — rewrite it "
                           "with --update-baseline")
     return snap
 
@@ -1438,6 +1522,8 @@ class Drift:
     retagged: list[CardChange]         # same text, different functions (catalog or code change)
     gone: list[str]                    # baseline cards no longer in the corpus (names)
     new_shapes: dict[str, list[Shape]]  # family → unexplained shapes the baseline didn't have
+    # tags earned only on ignored wording that the baseline hasn't signed off
+    new_overlaps: list[tuple[Card, Overlap]]
     snapshot: dict = field(default_factory=dict, repr=False)   # today's, ready to write
 
     @property
@@ -1450,8 +1536,15 @@ class Drift:
 
     @property
     def needs_review(self) -> bool:
-        return bool(self.new_cards or self.errata or self.retagged or self.gone
+        return bool(self.new_cards or self.errata or self.retagged or self.gone or self.new_overlaps
                     or any(self.new_shapes.values()))
+
+
+def unsigned_overlaps(snap: dict, accepted: dict[str, list[str]], t: Tagged) -> list[tuple[Card, Overlap]]:
+    """The snapshot's overlaps that ``accepted`` (a baseline's ``overlaps``) lacks."""
+    return [(t.by_oid[oid], o) for oid, fns in snap["overlaps"].items()
+            if set(fns) - set(accepted.get(oid, ()))
+            for o in overlaps(t.by_oid[oid], t.catalog) if o.function not in accepted.get(oid, ())]
 
 
 def drift(baseline: dict, t: Tagged, *, source: str = "", examples: int = 2) -> Drift:
@@ -1488,4 +1581,6 @@ def drift(baseline: dict, t: Tagged, *, source: str = "", examples: int = 2) -> 
     return Drift(baseline.get("source", ""), source,
                  baseline.get("catalog") != now["catalog"],
                  sorted(new, key=by_name), sorted(errata, key=by_name),
-                 sorted(retagged, key=by_name), gone, shapes, now)
+                 sorted(retagged, key=by_name), gone, shapes,
+                 sorted(unsigned_overlaps(now, baseline["overlaps"], t),
+                        key=lambda x: (x[1].function, x[0].name)), now)
