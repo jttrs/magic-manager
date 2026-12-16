@@ -259,7 +259,10 @@ sign-off. The wording that caused them:
 - **A trigger is not the effect.** "Whenever you sacrifice a Food, …" doesn't
   make you sacrifice. For `enabler` and `outlet` functions the engine skips a
   sentence match that sits wholly inside the opening when / whenever / if
-  condition (`_effect_matches`), so no rule needs its own guard. A rule that
+  condition, an "if" after the trigger included (`_effect_matches`). A match
+  that starts in the trigger and ends in the effect still counts, so don't let
+  `[^.]*` run from a verb to a zone: "Whenever you *cast a spell*, return this
+  card *from your graveyard*" casts nothing from the graveyard. A rule that
   wants the condition itself matches through its comma
   (`graveyard.self.ability`). Text-scope and keyword rules are not covered:
   Scryfall lists *Explore* on cards that only react to exploring, so prefer a

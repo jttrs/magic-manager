@@ -97,6 +97,8 @@ def test_every_ignore_is_pinned_by_its_example(family, catalog, named):
     ("enabler", "Whenever you sacrifice a Food, draw a card.", False),
     ("outlet", "Brand-new Sky — When you sacrifice a Food, draw a card.", False),
     ("enabler", "If you would sacrifice a Food, draw a card instead.", False),
+    ("enabler", "When this enters, if you sacrifice a Food, draw a card.", False),
+    ("enabler", "At the beginning of your upkeep, sacrifice a Food.", True),
     ("enabler", "Whenever a player dies, sacrifice a Food.", True),
     ("enabler", "Whenever you sacrifice a Food, sacrifice a Food.", True),
     ("payoff", "Whenever you sacrifice a Food, draw a card.", True),

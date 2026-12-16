@@ -506,8 +506,9 @@ def _fits(rule: Rule, units: Units) -> bool:
 
 
 # 'Whenever you sacrifice a Food,' / 'If you would create a token,' — what has
-# to happen, up to the comma before the effect (an ability word may lead)
-_CONDITION = re.compile(r"(?:[^,.]*— )?(?:when|whenever|if)\b[^,]*,", re.I)
+# to happen, up to the comma before the effect (an ability word may lead),
+# with the 'if' that may follow the trigger ('When this enters, if you cast it,')
+_CONDITION = re.compile(r"(?:[^,.]*— )?(?:when|whenever|if|at the beginning)\b[^,]*,(?: if\b[^,]*,)?", re.I)
 
 
 def _effect_matches(fn: Function, rule: Rule, unit: str) -> Iterator[re.Match]:

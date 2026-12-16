@@ -716,14 +716,14 @@ role = "enabler"
 about = "The card can be cast (or played) from your graveyard: flashback, escape, jump-start, retrace, aftermath, disturb, harmonize, mayhem, or 'you may cast this card from your graveyard'."
 match = [
   { scope = "keyword", pattern = "^(?:flashback|escape|jump-start|retrace|aftermath|disturb|harmonize|mayhem|beam me up)$" },
-  { scope = "sentence", pattern = "\\b(?:cast|play) (?:this [a-z]+|CARDNAME|it)\\b[^.]*\\bfrom (?:your|a) graveyard\\b" },
+  { scope = "sentence", pattern = "\\b(?:cast|play) (?:this [a-z]+|CARDNAME|it)\\b(?:(?!,[^.]*\\b(?:return|exile|put)s?\\b)[^.])*\\bfrom (?:your|a) graveyard\\b" },
 ]
 scryfall = ['kw:"beam me up"', 'kw:flashback', 'kw:escape', 'kw:jump-start', 'kw:retrace', 'kw:aftermath', 'kw:disturb', 'kw:harmonize', 'kw:mayhem', 'o:/(cast|play) (this [a-z]+|~|it)[^.]*from (your|a) graveyard/']
 tagger = ["castable-from-graveyard", "reanimate-self", "regrowth-self", "reanimate", "reanimate-from-any", "reanimate-creature", "mass-reanimation"]
 pairs_with = ["graveyard.leave.yours", "graveyard.leave.cast_from"]
 [function.examples]
 must = ["Energize", "Faithless Looting", "Uro, Titan of Nature's Wrath", "Risen Executioner", "Scourge of Nel Toth", "Sproutback Trudge", "Cabal Therapy"]
-must_not = ["Reanimate"]
+must_not = ["Reanimate", "Artisan of Kozilek", "Archfiend's Vessel", "Stitched Drake"]
 
 [[function]]
 id = "graveyard.self.ability"
@@ -733,13 +733,13 @@ about = "An ability activated from the graveyard (usually exiling the card): emb
 match = [
   { scope = "keyword", pattern = "^(?:embalm|eternalize|encore|scavenge|renew)$" },
   { scope = "sentence", pattern = "\\bexile (?:this card|CARDNAME)\\b[^.]*\\bfrom your graveyard\\b|\\b(?:shuffle|put) (?:this card|it|CARDNAME) into your library from your graveyard\\b|\\bcombine this card from your graveyard\\b" },
-  { scope = "sentence", pattern = "\\b(?:if|as long as|only if|while) (?:this card|CARDNAME|this [a-z]+) is in your graveyard\\b,?" },
+  { scope = "sentence", pattern = "\\b(?:if|as long as|only if|while) (?:this card|CARDNAME|this [a-z]+) is in your graveyard\\b[^,.]*,?" },
 ]
 scryfall = ['o:/(if|as long as|only if|while) (this card|~|this [a-z]+) is in your graveyard/', 'o:/(shuffle|put) (this card|it|~) into your library from your graveyard/', 'o:/combine this card from your graveyard/', 'kw:embalm', 'kw:eternalize', 'kw:encore', 'kw:scavenge', 'kw:renew', 'o:/exile (this card|~)[^.]*from your graveyard/']
 tagger = ["activate-from-graveyard", "reanimate-self", "regrowth-self"]
 pairs_with = ["graveyard.leave.yours"]
 [function.examples]
-must = ["Glory", "Retriever Phoenix", "Thunderblade Charge", "Skyfisher Spider", "Kozilek's Return", "Kogla and Yidaro", "Sagu Pummeler", "Angel of Sanctions", "Deadbridge Goliath", "Zombified", "Furious Forebear"]
+must = ["Glory", "Retriever Phoenix", "Thunderblade Charge", "Skyfisher Spider", "Kozilek's Return", "Kogla and Yidaro", "Sagu Pummeler", "Angel of Sanctions", "Deadbridge Goliath", "Zombified", "Furious Forebear", "Firemane Angel"]
 must_not = ["Reanimate"]
 
 # ---- cast other cards from the graveyard; exile from graveyards
@@ -753,7 +753,7 @@ match = [
   { scope = "sentence", pattern = "\\byou may (?:cast|play) (?!(?:this card|CARDNAME|this spell|it)\\b)[^.]*\\bfrom (?:your|a|an opponent.s|their|any) graveyards?\\b" },
   { scope = "sentence", pattern = "\\b(?:gains?|has|have)\\b[^.]*\\b(?:flashback|escape|jump-start|retrace)\\b" },
   { scope = "sentence", pattern = "\\byou may cast target [^.]*\\bcard from (?:your|a) graveyard\\b" },
-  { scope = "sentence", pattern = "\\bcast (?!(?:this card|CARDNAME|this spell|it)\\b)(?:up to [a-z]+ |any number of |target |a |an )[^.]*\\bfrom (?:your|a|an opponent.s|their|any|that player.s|defending player.s|target player.s) graveyards?\\b" },
+  { scope = "sentence", pattern = "\\bcast (?!(?:this card|CARDNAME|this spell|it)\\b)(?:up to [a-z]+ |any number of |target |a |an )(?:(?!,[^.]*\\b(?:return|exile|put)s?\\b)[^.])*\\bfrom (?:your|a|an opponent.s|their|any|that player.s|defending player.s|target player.s) graveyards?\\b" },
   { scope = "sentence", pattern = "\\bcast target [^.]*\\bcard in (?:your|a) graveyard\\b|\\bcards? in your graveyard\\b[^.]*?\\b(?:gains?|has|have)\\b|\\bfrom the top of your graveyard\\b|\\bcard in your graveyard gains\\b" },
   { scope = "sentence", pattern = "\\bfrom among (?:the )?cards in (?:your|a) graveyard\\b" },
   { scope = "text", pattern = "(?<![^\\n])(?![^\\n]*\\bwould be put into\\b[^\\n]*\\bgraveyards?\\b[^\\n]*\\bexile (?:it|that card) instead\\b)(?:(?![^\\n]*\\bthere (?:are|is)\\b[^,\\n]*\\bgraveyards?\\b)|(?=[^\\n]*\\bthere (?:are|is)\\b[^,\\n]*\\bgraveyards?\\b[^\\n]*\\bgraveyards?\\b))[^\\n]*?\\bcards? in (?:your|a) graveyard\\b[^\\n]*\\n[^\\n]*\\byou may (?:cast|play) (?:that card|it|them)\\b|\\bmills?\\b[^\\n]*\\n[^\\n]*\\bcast [^\\n]*\\bfrom among (?:them|the milled cards)\\b" },
@@ -765,7 +765,7 @@ pairs_with = ["graveyard.leave.cast_from", "graveyard.leave.yours"]
 exclude = [{ scope = "sentence", pattern = '\b(?:as long as|if|while)\b[^.]*?\bthere (?:are|is) [^.,]*\bin your graveyard\b(?: and [^.,]*)?, (?!cards? in your graveyard\b)', reason = "a threshold or delirium count that powers up the card itself (Excavating Anurid) — not casting from a graveyard" }]
 [function.examples]
 must = ["Sue, Everlasting Dinosaur", "Solemn Doomguide", "Ghost Ark", "Emry, Lurker of the Loch", "Eye of Duskmantle", "Jace's Mindseeker", "Case of the Uneaten Feast", "Kethis, the Hidden Hand", "Havengul Lich", "Bösium Strip", "Tinybones, the Pickpocket", "Memory Vampire", "Chandra Ablaze", "Karador, Ghost Chieftain", "Snapcaster Mage", "Icetill Explorer", "Mavinda, Students' Advocate", "Lier, Disciple of the Drowned", "Tersa Lightshatter"]
-must_not = ["Faithless Looting", "Excavating Anurid", "Dragon's Rage Channeler", "Hand That Feeds", "Sidewinder Naga", "Impossible Inferno", "Burning Vengeance", "Ominous Roost"]
+must_not = ["Faithless Looting", "Excavating Anurid", "Dragon's Rage Channeler", "Hand That Feeds", "Sidewinder Naga", "Impossible Inferno", "Burning Vengeance", "Ominous Roost", "Enigma Eidolon", "Teshar, Ancestor's Apostle"]
 
 [[function]]
 id = "graveyard.exile"
@@ -1465,12 +1465,12 @@ id = "counters.matters"
 label = "Cares about +1/+1 counters"
 about = "Static payoffs and conditions on creatures with +1/+1 counters, or scaling with how many there are."
 match = [{ scope = "sentence", pattern = '\b(?:with|without|has|have|had|has no|have no) (?:(?:exactly|at least) [a-z]+ |(?:a|an|one or more|[a-z]+ or more|no) )?\+1/\+1 counters? on (?:it|them|him|her)\b|(?<!\ba )(?<!\bthat )\b(?:for each|number of|amount of) \+1/\+1 counters?\b|\byou.ve put (?:one or more|[a-z]+ or more|a) \+1/\+1 counters?\b|\beach \+1/\+1 counter on\b' }]
-exclude = [{ scope = "sentence", pattern = '\b(?:enters?|escapes|battlefield)\b[^.]*\bwith\b', reason = "a creature entering with counters — placement, tagged counters.place" }]
+exclude = [{ scope = "sentence", pattern = '\b(?:enters?|escapes|battlefield)\b(?:(?!, if you control\b)[^.])*\bwith\b', reason = "a creature entering with counters — placement, tagged counters.place" }]
 scryfall = ['o:/(with|without|has|have|had)[a-z ]* \+1\/\+1 counters? on (it|them|him|her)/', 'o:/(for each|number of|amount of) \+1\/\+1 counter/', 'o:/put (one or more|[a-z]+ or more|a) \+1\/\+1 counters?/', 'o:/each \+1\/\+1 counter on/']
 tagger = ["p1-p1-counters-matter", "repeatable-proliferate"]
 pairs_with = ["counters.place", "counters.proliferate"]
 [function.examples]
-must = ["Abzan Falconer", "Herald of Secret Streams", "Wave Goodbye", "Kid Loki", "Forgotten Ancient", "Hangarback Walker"]
+must = ["Abzan Falconer", "Herald of Secret Streams", "Wave Goodbye", "Kid Loki", "Forgotten Ancient", "Hangarback Walker", "Foundry Hornet"]
 must_not = ["Cathars' Crusade", "Reverent Hunter", "Tempt with Glory", "Murktide Regent"]
 
 [[function]]
@@ -1979,13 +1979,13 @@ role = "enabler"
 about = "You draw two or more cards at once, X cards, that many, or a card for each of something."
 match = [
   { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:up to )?(?:two|three|four|five|six|seven|eight|nine|ten|x|that many|as many cards|\d+|cards(?: and lose life)? equal|half)\b' },
-  { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:a|one) card for each\b' },
-  { scope = "sentence", pattern = '\b(?:target player|each player|each of you|you and (?:target|that|each) (?:opponent|player)s? each)\b[^.]*?\bdraws? (?:up to )?(?:two|three|four|five|six|seven|eight|nine|ten|x|2ˣ|that many|as many cards|\d+|cards equal|half|(?:a|one) card for each)\b' },
+  { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:a|one) card for (?:each|every)\b' },
+  { scope = "sentence", pattern = '\b(?:target player|each player|each of you|you and (?:target|that|each) (?:opponent|player)s? each)\b[^.]*?\bdraws? (?:up to )?(?:two|three|four|five|six|seven|eight|nine|ten|x|2ˣ|that many|as many cards|\d+|cards equal|half|(?:a|one) card for (?:each|every))\b' },
 ]
-scryfall = ['o:/draw (up to )?(two|three|four|five|six|seven|eight|nine|ten|x|that many|as many cards|[0-9]+|cards equal|cards and lose life equal|half)/', 'o:/draw (a|one) card for each/', 'o:/(target player|each player|each of you|each)[^.]*draws? /']
+scryfall = ['o:/draw (up to )?(two|three|four|five|six|seven|eight|nine|ten|x|that many|as many cards|[0-9]+|cards equal|cards and lose life equal|half)/', 'o:/draw (a|one) card for (each|every)/', 'o:/(target player|each player|each of you|each)[^.]*draws? /']
 pairs_with = ["draw.matters.you"]
 [function.examples]
-must = ["Divination", "Harmonize", "Concentrate", "Blue Sun's Zenith", "Shamanic Revelation", "Necrodominance", "Secret Rendezvous", "Mulldrifter"]
+must = ["Divination", "Harmonize", "Concentrate", "Blue Sun's Zenith", "Shamanic Revelation", "Necrodominance", "Secret Rendezvous", "Mulldrifter", "Sarek, Federation Ambassador"]
 must_not = ["Opt"]
 
 [[function]]
