@@ -2652,7 +2652,7 @@ must_not = ["Ghalta, Primal Hunger", "Ghostfire Blade", "Geistlight Snare"]
 id = "counter"
 label = "Counterspells"
 about = "Countering spells and abilities on the stack: any spell, a tax ('unless its controller pays'), only some spells, counters that fire as spells are cast, abilities, spells sent back without being countered, and payoffs for countering. 'Can't be countered' is protection, not countering."
-probe = '\bcounter (?!counters?\b|it (?:enters|had|has)\b)(?:target|that|those|it|them|all|each|up to|any number of|the spell|the next|another|this spell|CARDNAME|two target|one target)\b|\bcountered\b|\bcounters? (?:a |the )?(?:spells?|abilities)\b|\b(?:return|put) target (?:[a-z]+ )?spell\b|\bexile target spell\b'
+probe = '\bcounter (?!counters?\b|it (?:enters|had|has)\b)(?:target|that|those|it|them|all|each|up to|any number of|the spell|the next|another|this spell|CARDNAME|two target|one target)\b|\bcountered\b|\bcounters? (?:a |the )?(?:spells?|abilities)\b|\b(?:return|put) target (?:[a-z]+ )?spell\b|\bexile (?:(?:up to one |any number of )?target|all other) (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spells?\b'
 ignore = [
   { scope = "sentence", pattern = '\bcan.t be countered\b', example = "Supreme Verdict", reason = "uncounterable: protection, not countering" },
   { scope = "sentence", pattern = '\bcountered this way\b', example = "Deny the Divine", reason = "a back-reference to the spell the card already countered" },
@@ -2678,15 +2678,15 @@ label = "Counters any spell"
 role = "enabler"
 about = "Counters a target spell of any kind outright, no tax: Counterspell, Cancel, Mystic Snake, 'counter all other spells'."
 match = [
-  { scope = "sentence", pattern = '\bcounter (?:up to (?:one|two|\w+) |any number of |two |three )?(?:target|all other|all) spells?\b(?! (?:with|that|you control|if|cast)\b| or abilit(?:y|ies) (?:that|an opponent controls that)\b)(?![^.]*\bunless\b)' },
-  { scope = "text", pattern = '\btarget (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spell(?:.s controller)?\b[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*(?<!\binstead )\bcounter (?:that|the) spell\b(?![^\n]*\b(?:instead|unless)\b)' },
+  { scope = "sentence", pattern = '\bcounter (?:up to (?:one|two|\w+) |any number of |two |three )?(?:target|all other|all) spells?\b(?! \[?(?:with|that|you control|if|cast)\b| or abilit(?:y|ies) (?:that|an opponent controls that)\b)(?![^.]*\bunless\b)' },
+  { scope = "text", pattern = '\btarget spell(?:.s controller)?\b(?! or abilit(?:y|ies) that\b| \[?(?:with|that)\b)[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*(?<!\binstead )\bcounter (?:that|the) spell\b(?![^\n]*\b(?:instead|unless)\b)' },
 ]
-scryfall = ['o:/counter (up to [a-z]+ |any number of |two |three )?(target|all other|all) spells?/', '(o:/target ([a-z-]+ (or [a-z-]+ )?){0,2}spell/ o:/counter (that|the) spell/)']
+scryfall = ['o:/counter (up to [a-z]+ |any number of |two |three )?(target|all other|all) spells?/', '(o:/target spell/ o:/counter (that|the) spell/)']
 tagger = ["counterspell"]
 pairs_with = ["counter.matters"]
 [function.examples]
 must = ["Counterspell", "Cancel", "Mystic Snake", "Swift Silence", "Fuel for the Cause", "Denied!", "Mages' Contest"]
-must_not = ["Mana Leak", "Negate", "Essence Scatter", "Stifle", "Siren Stormtamer"]
+must_not = ["Mana Leak", "Negate", "Essence Scatter", "Stifle", "Siren Stormtamer", "Split Decision", "Flavor Judge", "Wash Away"]
 
 [[function]]
 id = "counter.spell.tax"
@@ -2698,6 +2698,7 @@ match = [
 ]
 exclude = [
   { scope = "sentence", pattern = '^whenever you cast\b', reason = "counters your own spell unless you pay — a drawback (Blood Funnel)" },
+  { scope = "sentence", pattern = '\bcounter (?:target|that|the|it) (?:(?!spell)[a-z]+ )*?abilit(?:y|ies)\b(?![^.]*\bspell)', reason = "counters only an ability — counter.ability (Strict Proctor)" },
   { scope = "sentence", pattern = '\bbecomes? the target of\b', reason = "ward-like protection: counters only what targets it — the protection family" },
 ]
 scryfall = ['o:/counter [^.]*unless/']
@@ -2705,7 +2706,7 @@ tagger = ["counterspell-soft"]
 pairs_with = ["counter.matters"]
 [function.examples]
 must = ["Mana Leak", "Spell Pierce", "Reject", "Chancellor of the Annex", "Hope-Ender Coatl"]
-must_not = ["Counterspell", "Frost Titan", "Reality Smasher", "Blood Funnel"]
+must_not = ["Counterspell", "Frost Titan", "Reality Smasher", "Blood Funnel", "Strict Proctor", "Ayesha Tanaka"]
 
 [[function]]
 id = "counter.spell.narrow"
@@ -2714,17 +2715,18 @@ role = "enabler"
 about = "Counters only some spells: a card type or colour, a mana value, or a spell that targets something (Negate, Essence Scatter, Spell Snare, Turn Aside)."
 match = [
   { scope = "sentence", pattern = '\bcounter (?:up to one |up to two |two )?target (?!spells?\b)[^.]*?\bspells?\b' },
-  { scope = "sentence", pattern = '\bcounter (?:up to one |two )?target spells?(?: or abilit(?:y|ies)(?: an opponent controls)?)? (?:with|that|you control|if|cast)\b|\bcounter all spells (?:with|that)\b' },
+  { scope = "sentence", pattern = '\bcounter (?:up to one |two )?target spells?(?: or abilit(?:y|ies)(?: an opponent controls)?)? \[?(?:with|that|you control|if|cast)\b|\bcounter all spells (?:with|that)\b' },
+  { scope = "text", pattern = '\btarget (?:(?:(?!spell\b)[a-z-]+ (?:or [a-z-]+ )?){1,2}spell\b|spell(?: or ability)? \[?(?:that|with)\b)[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*(?<!\binstead )\bcounter (?:that|the) spell\b(?![^\n]*\b(?:instead|unless)\b)' },
 ]
 exclude = [
   { scope = "sentence", pattern = '\btarget [^.]*\bspell you control\b', reason = "counters your own spell — a drawback (Goblin Artisans)" },
 ]
 # Scryfall doesn't index the face text of the five-way split Who // What // When // Where // Why (Unfinity): name it
-scryfall = ['o:/counter (up to one |up to two |two )?target [^.]*spells?/', 'o:/counter all spells (with|that)/', 'o:/counter (up to one |two )?target spells?( or abilit(y|ies)( an opponent controls)?)? (with|that|you control|if|cast)/', '!"Who // What // When // Where // Why"']
+scryfall = ['o:/counter (up to one |up to two |two )?target [^.]*spells?/', 'o:/counter all spells (with|that)/', '(o:/target [^.]*spell/ o:/counter (that|the) spell/)', 'o:/counter (up to one |two )?target spells?( or abilit(y|ies)( an opponent controls)?)? \[?(with|that|you control|if|cast)/', '!"Who // What // When // Where // Why"']
 tagger = ["counterspell-noncreature", "counterspell-creature", "counterspell-instant", "counterspell-sorcery", "counterspell-artifact", "counterspell-enchantment", "counterspell-planeswalker"]
 pairs_with = ["counter.matters"]
 [function.examples]
-must = ["Negate", "Essence Scatter", "Spell Snare", "Turn Aside", "Reject", "Louisoix's Sacrifice", "Laquatus's Disdain", "Grimoire Thief", "Siren Stormtamer"]
+must = ["Negate", "Essence Scatter", "Spell Snare", "Turn Aside", "Reject", "Louisoix's Sacrifice", "Laquatus's Disdain", "Grimoire Thief", "Siren Stormtamer", "Split Decision", "Flavor Judge", "Wash Away"]
 must_not = ["Counterspell", "Mana Leak", "Goblin Artisans"]
 
 [[function]]
@@ -2769,15 +2771,15 @@ label = "Removes a spell without countering"
 role = "enabler"
 about = "Takes a spell off the stack without countering it: returns it to hand, puts it on the library, or exiles it (Remand-likes that bypass 'can't be countered')."
 match = [
-  { scope = "sentence", pattern = '\b(?:return|put) (?:up to one )?target (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spell\b[^.]*\b(?:hand|library)\b|\bexile target spell\b|\btarget (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spell\b[^.]*\breturn it to its owner.s hand\b|\bthe owner of target spell\b[^.]*\bputs it\b' },
+  { scope = "sentence", pattern = '\b(?:return|put) (?:up to one )?target (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spell\b[^.]*\b(?:hand|library)\b|\bexile (?:(?:up to one |any number of )?target|all other) (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spells?\b|\btarget (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spell\b[^.]*\breturn it to its owner.s hand\b|\bthe owner of target spell\b[^.]*\bputs it\b' },
   { scope = "text", pattern = '\btarget (?:[a-z-]+ (?:or [a-z-]+ )?){0,2}spell\b[^\n]*\nits owner puts it\b' },
 ]
-scryfall = ['o:/(return|put) (up to one )?target ([a-z-]+ (or [a-z-]+ )?){0,2}spell[^.]*(hand|library)/', 'o:/exile target spell/', 'o:/target ([a-z-]+ (or [a-z-]+ )?){0,2}spell[^.]*return it to its owner.s hand/', 'o:/the owner of target spell[^.]*puts it/', '(o:/target ([a-z-]+ (or [a-z-]+ )?){0,2}spell/ o:/its owner puts it/)']
+scryfall = ['o:/(return|put) (up to one )?target ([a-z-]+ (or [a-z-]+ )?){0,2}spell[^.]*(hand|library)/', 'o:/exile ((up to one |any number of )?target|all other) ([a-z-]+ (or [a-z-]+ )?){0,2}spells?/', 'o:/target ([a-z-]+ (or [a-z-]+ )?){0,2}spell[^.]*return it to its owner.s hand/', 'o:/the owner of target spell[^.]*puts it/', '(o:/target ([a-z-]+ (or [a-z-]+ )?){0,2}spell/ o:/its owner puts it/)']
 tagger = ["counterspell-bounce", "counterspell-tuck"]
 pairs_with = ["counter.matters"]
 [function.examples]
-must = ["Unsubstantiate", "Venser, Shaper Savant", "Narset's Reversal", "Obscura Interceptor", "Aether Gust", "Endless Detour", "Subtlety", "Ashiok's Erasure"]
-must_not = ["Counterspell", "Hammerhead Tyrant", "Krile Baldesion"]
+must = ["Unsubstantiate", "Venser, Shaper Savant", "Narset's Reversal", "Obscura Interceptor", "Aether Gust", "Endless Detour", "Subtlety", "Ashiok's Erasure", "Mindbreak Trap", "Shell of the Last Kappa", "Summary Dismissal"]
+must_not = ["Counterspell", "Hammerhead Tyrant", "Krile Baldesion", "Lilah, Undefeated Slickshot", "Taigam, Master Opportunist"]
 
 [[function]]
 id = "counter.matters"
@@ -2801,6 +2803,8 @@ must_not = ["Counterspell"]
 "Knowledge Pool" = "exiles each spell cast from hand and offers another — no counter"
 "Possibility Storm" = "exiles each spell cast from hand and offers another — no counter"
 "Grandmother Goby" = "counters your own noncreature spells — a drawback"
+"Strict Proctor" = "taxes triggered abilities only, never a spell — counter.ability"
+"Ayesha Tanaka" = "taxes activated abilities only, never a spell — counter.ability"
 
 [tagger_known_misses."counter.spell.narrow"]
 "Dovescape" = "a lock on every noncreature spell — counter.spell.lock"
@@ -2809,7 +2813,6 @@ must_not = ["Counterspell"]
 "Presence of the Master" = "a lock on every enchantment spell — counter.spell.lock"
 "Invoke Prejudice" = "a lock on creature spells that share no colour — counter.spell.lock"
 "Ertai, the Corrupted" = "counters any target spell — counter.spell.any"
-"Split Decision" = "the vote may counter an instant or sorcery — counter.spell.any"
 "Brazen Bluff" = "the player may exile their own spell — no counter"
 "Interrogation Robot" = "casts a copy of a named card — no counter"
 "Grandmother Goby" = "counters your own noncreature spells — a drawback"

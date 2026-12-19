@@ -135,7 +135,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | ritual | `ritual` (an instant or sorcery that adds mana, incl. "at the beginning of your next main phase") |
 | | land (enabler) | `put` (a land onto the battlefield: search, reveal, from a graveyard, Lander / land tokens; fetch-two lands count, a one-land fetchland doesn't), `extra` (extra land drops, lands from hand onto the battlefield) |
 | | reduce | `reduce` (other spells or abilities cost {N} less; not self-discounts or taxes) |
-| counter | spell (enabler) | `any` (any target spell, no tax — incl. "counter all other spells" and a counter that resolves after a vote, a flip or a reveal), `tax` ("unless its controller pays" mana, life or a card), `narrow` (a type, colour, mana value, or a spell that targets something), `lock` (a permanent that counters spells as they're cast: Chalice, Nullstone Gargoyle, Ice Cave), `bounce` (a spell returned, tucked or exiled without being countered) |
+| counter | spell (enabler) | `any` (any target spell, no tax — incl. "counter all other spells" and a counter of any target spell that resolves after a vote, a flip or a reveal), `tax` ("unless its controller pays" mana, life or a card), `narrow` (a type, colour, mana value, or a spell that targets something, however it resolves), `lock` (a permanent that counters spells as they're cast: Chalice, Nullstone Gargoyle, Ice Cave), `bounce` (a spell returned, tucked or exiled — "exile any number of target spells" — without being countered) |
 | | ability (enabler) | `ability` (activated or triggered abilities, incl. "each spell and ability … counter it") |
 | | matters (payoff) | `matters` (a spell or ability you control counters, or would counter, a spell) |
 
