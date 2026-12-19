@@ -226,7 +226,9 @@ a token made with the keyword, phasing out an opponent's permanent, damage a
 card's own source would deal (a drawback), and "the same is true for hexproof,
 …" keyword lists. An ability granted in quotes (`Creatures you control have
 "Ward {2}"`) is the next line of the text, so the `give` rules read across the
-line and the `self` rules refuse a line that follows `"ABILITY".` Tagger's
+line and the `self` rules for keyword lines, regeneration, ward-like
+triggers and damage prevention refuse a line that follows `"ABILITY".`
+Tagger's
 `gives-*` tags sit on `give`, `ward` on `self.untargetable`,
 `gives-player-*` on `you`, `damage-prevention` on `prevent`, `fog` on its leaf
 and `gives-uncounterable` on `uncounterable.spells`. Its `gains-*`,
