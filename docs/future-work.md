@@ -160,9 +160,7 @@ Small PRs, one per item.
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
   that moves a signed-off tag onto a different leaking match isn't listed again; an ignore has one
   example, so a dead `|` alternative inside it still passes; and the trigger-condition rule
-  covers sentence-scope matches only. A full drift or coverage run takes ~4 minutes because `mine`
-  re-tags the corpus once per family — pass it the tags already computed (`unsigned_overlaps` also
-  recomputes what `snapshot` just found).
+  covers sentence-scope matches only.
 
 ## 4. Deferred by decision
 

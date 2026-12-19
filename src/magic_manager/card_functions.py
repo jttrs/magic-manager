@@ -24,6 +24,7 @@ multi-face cards). Everything here is offline once the bulk file is cached.
 from __future__ import annotations
 
 import collections
+import functools
 import json
 import random
 import re
@@ -413,6 +414,7 @@ def _clause_end(s: str, start: int) -> int:
         return j
 
 
+@functools.lru_cache(maxsize=50_000)      # every family reads the whole corpus again
 def normalize(card: Card) -> Text:
     """The ONE text rule every matcher reads (see docs/card-functions.md §2):
     reminder text dropped, the card's own name (full, face, short) →
@@ -595,17 +597,18 @@ def _placed_units(text: Text) -> dict[str, list[tuple[str, int]]]:
             "keyword": [(k, past * (i + 1)) for i, k in enumerate(text.keywords)]}
 
 
-def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None) -> list[Overlap]:
+def overlaps(card: Card, catalog: Catalog, *, text: Text | None = None,
+             tags: dict[str, Evidence] | None = None) -> list[Overlap]:
     """The card's direct tags whose EVERY match (no same-scope exclude
     rejecting its unit) overlaps a family ignore's match — each ignore read on
     units of its own scope, positions compared in the card's text; keyword
     ignores only for keyword rules. One :class:`Overlap` per such tag, naming
-    its first match."""
+    its first match. ``tags`` = the card's ``tag()`` result, when at hand."""
     text = text or normalize(card)
     faces = [(_placed_units(f.text), {"type": [f.type_line]}) for f in card_faces(card, text)]
     ignored: dict[str, list[list[tuple[Rule, int, int]]]] = {}     # family → per face
     out = []
-    for fid, ev in tag(card, catalog, text=text).items():
+    for fid, ev in (tag(card, catalog, text=text) if tags is None else tags).items():
         if ev.via:
             continue
         fn = catalog.functions[fid]
@@ -676,15 +679,23 @@ def explain(card: Card, catalog: Catalog, family: str, *,
     exclude says what the sentence is NOT, not what it is."""
     fam = catalog.families[family]
     text = text or normalize(card)
+    if not any(fam.probe.search(s) for s in text.sentences):
+        return []
     fns = [f for f in catalog.in_family(family) if f.match]
-    tags = tag(card, catalog, text=text)
-    family_tagged = any(f.id in tags for f in catalog.in_family(family))
+
+    @functools.cache
+    def family_tagged() -> bool:
+        # every function: another family's may imply one of this family's. Only
+        # an exclude-only sentence asks, so most cards never pay for it
+        tags = tag(card, catalog, text=text)
+        return any(f.id in tags for f in catalog.in_family(family))
+
     return [h for face in card_faces(card, text)
             for h in _explain_face(face, fam, fns, family_tagged)]
 
 
 def _explain_face(face: Face, fam: Family, fns: list[Function],
-                  family_tagged: bool) -> list[ProbeHit]:
+                  family_tagged: Callable[[], bool]) -> list[ProbeHit]:
     text = face.text
     clauses_of: dict[int, list[str]] = collections.defaultdict(list)
     for i, c in text.clauses:
@@ -722,7 +733,7 @@ def _explain_face(face: Face, fam: Family, fns: list[Function],
              if _fits(r, units) and any(r.pattern.search(u) for u in units[r.scope])), None)
         if matched:
             out.append(ProbeHit(s, "matched", matched))
-        elif excluded and family_tagged:
+        elif excluded and family_tagged():
             out.append(ProbeHit(s, "excluded", excluded))
         elif ig:
             out.append(ProbeHit(s, "ignored", ig.reason))
@@ -1075,7 +1086,7 @@ def coverage(cards: list[Card], catalog: Catalog, *, families: Iterable[str] | N
     accepted = accepted or {}
     for c in cards:
         if c.oracle_id in tagged:
-            for o in overlaps(c, catalog):
+            for o in overlaps(c, catalog, tags=tagged[c.oracle_id]):
                 if o.function in accepted.get(c.oracle_id, ()):
                     signed[o.function] += 1
                 else:
@@ -1464,7 +1475,7 @@ def snapshot(t: Tagged, *, source: str = "",
     cards, signed = {}, {}
     for c in t.cards:
         tags = t.tags.get(c.oracle_id, {})
-        if tags and (over := sorted({o.function for o in overlaps(c, t.catalog)})):
+        if tags and (over := sorted({o.function for o in overlaps(c, t.catalog, tags=tags)})):
             signed[c.oracle_id] = over
         if tags or _probe_hit(c, t.catalog):
             cards[c.oracle_id] = [c.name, text_hash(c),
@@ -1564,7 +1575,7 @@ def unsigned_overlaps(snap: dict, accepted: dict[str, list[str]], t: Tagged) -> 
     """The snapshot's overlaps that ``accepted`` (a baseline's ``overlaps``) lacks."""
     return [(t.by_oid[oid], o) for oid, fns in snap["overlaps"].items()
             if set(fns) - set(accepted.get(oid, ()))
-            for o in overlaps(t.by_oid[oid], t.catalog) if o.function not in accepted.get(oid, ())]
+            for o in overlaps(t.by_oid[oid], t.catalog, tags=t.tags[oid]) if o.function not in accepted.get(oid, ())]
 
 
 def drift(baseline: dict, t: Tagged, *, source: str = "", examples: int = 2) -> Drift:
