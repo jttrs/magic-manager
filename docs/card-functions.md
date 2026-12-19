@@ -138,6 +138,11 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | counter | spell (enabler) | `any` (any target spell, no tax — incl. "counter all other spells" and a counter of any target spell that resolves after a vote, a flip or a reveal), `tax` ("unless its controller pays" mana, life or a card), `narrow` (a type, colour, mana value, or a spell that targets something, however it resolves), `lock` (a permanent that counters spells as they're cast: Chalice, Nullstone Gargoyle, Ice Cave), `bounce` (a spell returned, tucked or exiled — "exile any number of target spells" — without being countered) |
 | | ability (enabler) | `ability` (activated or triggered abilities, incl. "each spell and ability … counter it") |
 | | matters (payoff) | `matters` (a spell or ability you control counters, or would counter, a spell) |
+| protect | give (enabler) | `untargetable` (hexproof, shroud, ward, protection from; counters or taxes what targets them; Royal Role), `indestructible` (+ regenerate, shield counters, umbra armor, "would be destroyed … instead"), `phase` — for your other permanents, a target, or what it enchants or equips |
+| | self (enabler) | `untargetable`, `indestructible`, `phase` — the same three for the card itself |
+| | you (enabler) | `you` (you have hexproof or protection, can't lose the game or life, your life total can't change) |
+| | prevent (enabler) | `fog` (all combat damage, or all damage to your side, for a turn), `shield` (damage to you, a target or your permanents), `self`, `source` (one creature or source: Maze of Ith), `redirect` (dealt to something else instead) |
+| | uncounterable (enabler) | `self` (can't be countered, split second), `spells` (your other spells) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -215,6 +220,21 @@ Remand-style counters there, which we keep under `any`); `synergy-counterspell`
 on `matters`. A lock on one kind of spell (Nullstone Gargoyle) is `lock`, not
 `narrow`.
 
+Protection: split by who is kept safe (`give`, `self`, `you`) and how. Blinking
+a creature to save it isn't covered. Family `ignore`s: taking protection away,
+a token made with the keyword, phasing out an opponent's permanent, damage a
+card's own source would deal (a drawback), and "the same is true for hexproof,
+…" keyword lists. An ability granted in quotes (`Creatures you control have
+"Ward {2}"`) is the next line of the text, so the `give` rules read across the
+line and the `self` rules for keyword lines, regeneration, ward-like
+triggers and damage prevention refuse a line that follows `"ABILITY".`
+Tagger's
+`gives-*` tags sit on `give`, `ward` on `self.untargetable`,
+`gives-player-*` on `you`, `damage-prevention` on `prevent`, `fog` on its leaf
+and `gives-uncounterable` on `uncounterable.spells`. Its `gains-*`,
+`regenerates-self` and `damage-prevention-self` also hold cards that protect
+others, and `protects-*` holds blink, so they aren't used.
+
 ## 4. Method: authoring or extending a function
 
 1. **Mine.** `uv run python scripts/function_mine.py --probe '<broad regex>'`
@@ -287,6 +307,11 @@ sign-off. The wording that caused them:
 - **"It" may come from the library.** "…graveyard. Search your library for a
   card, put it onto the battlefield" returns nothing from the graveyard
   (Knight of the Reliquary, Necropotence).
+- **A quoted ability belongs to whoever is granted it.** `Other creatures you
+  control have "ABILITY".` is followed by the ability as a line of its own,
+  which reads like the card's keyword (Winter, Cursed Rider).
+- **Nested repeats hang.** `(?:\S+ ?){1,4}, ` inside `(…)*` backtracks for
+  minutes on one long sentence: separate the words with a literal space.
 - **A per-face type needs a DFC query.** Scryfall's `-t:creature` drops a
   double-faced card whose other face is a creature: add an `is:dfc` term.
 - **An ignore is not a guard.** `tag()` never reads ignores, so a shape you

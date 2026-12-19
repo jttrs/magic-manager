@@ -2828,3 +2828,397 @@ must_not = ["Counterspell"]
 "Spell Crumple" = "counters the spell, then puts it on the library — counter.spell.any"
 "Ulgrotha Charm" = "a mode named after Memory Lapse — card names, no rules text"
 "Possibility Storm" = "exiles each spell cast from hand and offers another — no counter"
+
+# ===================================================================== protect
+
+[[family]]
+id = "protect"
+label = "Protection"
+about = "Keeping things safe: your other permanents, the card itself, or you — can't be targeted (hexproof, shroud, ward, protection from), can't be destroyed (indestructible, regenerate, shield counters, umbra armor), phased out; damage prevented or redirected; spells that can't be countered. Blinking a creature to save it is not covered here."
+probe = '\bhexproof\b|\bshroud\b|\bindestructible\b|\bward\b|\bprotection from\b|\bcan.t be (?:countered|the targets?)\b|\bphases? out\b|\bregenerates?\b|\bprevent\b|\bshield counters?\b|\b(?:totem|umbra) armor\b|\bwould be destroyed\b|\bbecomes? the target of\b[^.]*\bcounter (?:that|it)\b|\bcan.t lose the game\b|\bdon.t lose the game\b|\bwould lose the game\b|\bdamage minus\b|\byour life total can.t change\b|\bsplit second\b|\broyal role token\b|\bthat target\b[^.]*\bcosts? [^.]*\bmore\b|\bdamage\b[^.]*\bis dealt to [^.]*\binstead\b'
+ignore = [
+  { scope = "sentence", pattern = '\bdidn.t have\b|\bcan.t have or gain\b|\bloses? (?:hexproof|shroud|ward|indestructible|protection)\b|\bward abilities of\b', example = "Soul Sear", reason = "takes protection away, or gets around it" },
+  { scope = "text", pattern = '\btokens?\b[^\n]*(?: with [^\n]*|\.\n(?:they have|it has) )\"ABILITY\"\.?[^\n]*\n(?:[^\n]*\n)?[^\n]*(?:\bregenerate this [a-z]+|\bprevent\b[^\n]*\bto this token\b)', example = "Drudge Spell", reason = "an ability of the tokens it makes" },
+  { scope = "sentence", pattern = '\bexcess damage\b', example = "Flame Spill", reason = "burn that carries over, not a redirect" },
+  { scope = "sentence", pattern = '^cards in graveyards can.t be the targets?\b', example = "Ground Seal", reason = "stops graveyard targeting — nothing on the battlefield is protected" },
+  { scope = "sentence", pattern = '\bcreates?\b(?:(?!\bgains?\b)[^.])*\b(?:hexproof|shroud|ward|indestructible|protection from)\b|^• \d/\d [^.]*\b(?:hexproof|shroud|ward|indestructible|protection from)\b', example = "Deeproot Pilgrimage", reason = "a token made with the keyword — the tokens family" },
+  { scope = "sentence", pattern = '\bphases? out\b[^.]*\bunless you pay\b|\bcan.t phase out\b|^when(?:ever)?\b[^,]*\bphases? out\b|\b(?:opponent controls|you don.t control|they control|player controls)\b[^.]*\bphases? out\b', example = "Sapphire Charm", reason = "phases out an opponent's permanent, an upkeep cost, or a trigger on phasing" },
+  { scope = "sentence", pattern = '^the same is true for\b|^repeat this process\b|^do the same for\b|^choose from among them\b|\bfrom among flying\b|\bsearch [^.]*\bcreature card with\b|\bchoose (?:flying|hexproof) or indestructible\b', example = "Odric, Lunarch Marshal", reason = "a list of keywords; what grants them is another sentence" },
+  { scope = "sentence", pattern = '\bprevent\b[^.]*\b(?:(?:this [a-z]+|it|CARDNAME) would deal|(?<!to and )dealt by (?:this [a-z]+|it))\b|^if (?:this [a-z]+|CARDNAME) would deal\b[^.]*\bprevent that damage\b|\bnext time this [a-z]+ would deal damage to you\b[^.]*\bprevent that damage\b|\b(?:source|spell) you control would deal damage to an opponent\b[^.]*\bprevent\b', example = "Goblin Furrier", reason = "its own damage is prevented — a drawback or a trade" },
+  { scope = "sentence", pattern = '\bremove an? (?:indestructible|shield|hexproof) counter\b', example = "Myojin of Towering Might", reason = "spends the counter it has" },
+  { scope = "sentence", pattern = '\bregenerates this way\b', example = "Matopi Golem", reason = "a rider on regenerating" },
+  { scope = "sentence", pattern = '\bprevent the next \d+ damage(?: this way)? instead\b|^prevent X of that damage\b', example = "Pollen Remedy", reason = "a bigger version of the shield the card already gives, or a tax" },
+  { scope = "sentence", pattern = '^\{TK\}|→', example = "Notorious Sliver War", reason = "Un-card stickers and build-your-own text" },
+  { scope = "sentence", pattern = '\bopponents? can.t lose the game\b', example = "Abyssal Persecutor", reason = "protects your opponents — a drawback" },
+  { scope = "sentence", pattern = '\bdeals that damage to you instead\b|\bto enchanted creature is dealt to its controller\b', example = "Treacherous Link", reason = "sends damage to you or its controller — a drawback or an attack" },
+  { scope = "sentence", pattern = '\bthat player.s next turn, they\b', example = "Teferi's Reproach", reason = "protects an opponent" },
+  { scope = "sentence", pattern = '\bcounters? on [^.]*\b(?:an opponent controls|you don.t control)\b|\bthat creature for as long as it has a shield counter\b', example = "Kros, Defense Contractor", reason = "a shield counter on an opponent's creature" },
+]
+
+[[function]]
+id = "protect.give"
+label = "Protects your other permanents"
+role = "group"
+about = "Enablers: make other permanents (or a target, or what it enchants or equips) hard to target, hard to destroy, or phase them out."
+pairs_with = ["removal.wipe"]
+
+[[function]]
+id = "protect.give.untargetable"
+label = "Makes others hard to target"
+role = "enabler"
+about = "Gives other permanents hexproof, shroud, ward or protection from something, counters what targets them, or taxes it (Lightning Greaves, Mother of Runes, Kira)."
+match = [
+  { scope = "sentence", pattern = '(?<!\bthis )\b(?:target (?!player|opponent)|targets|other|another|enchanted|equipped|fortified|each (?!equal|player|opponent)|all|any number of|up to \w+|creatures|permanents|artifacts|enchantments|lands|planeswalkers|vehicles|tokens|commanders|that (?!player)[a-z]+|those [a-z]+|they|[a-z-]+ you control|chosen [a-z]+)(?:(?!(?<!other than )\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b(?!.s))[^.,])*?\b(?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!\bthis (?:creature|permanent|artifact|land|vehicle)\b|\bCARDNAME\b|, create)[^.])*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+  { scope = "sentence", pattern = '^(?:[^.—]*— )?(?:until [^,]*, )?(?:(?:when|whenever)\b|(?:as long as|if) (?=(?:it|that|the|target|equipped|enchanted)\b))(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.])*\b(?:creatures?|permanents?|artifacts?|enchantments?|lands?|planeswalkers?|tokens?|vehicles?|equipped|enchanted|cards?|commanders?|spell)\b(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.])*?, (?:it|they) (?:enters\b[^.]*? and )?(?:(?:gets?|gains?|has|have|becomes?(?! the target))|each (?:gets?|gains?|has|have|becomes?(?! the target)))\b[^.]*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+  { scope = "sentence", pattern = '\b(?:enchanted|equipped|target|other|creatures|permanents|lands|artifacts|enchantments|[a-z]+ you control)\b[^.,]*\bcan.t be the targets? of\b' },
+  { scope = "sentence", pattern = '^whenever (?:(?!\bthis [a-z]+ becomes)[^,])*\b(?:you control|enchanted [a-z]+|equipped [a-z]+) becomes? the target of\b[^.]*\bcounter (?:that|it)\b' },
+  { scope = "sentence", pattern = '\b(?:hexproof|ward|shroud) counters?\b[^.:]*\bon (?!this\b|CARDNAME|it\b|him\b|her\b|you\b)|\bRoyal Role token\b' },
+  { scope = "sentence", pattern = '\bopponents?\b[^.]*\bthat targets? (?:you|(?:(?!\bthis (?:creature|permanent)|\bCARDNAME\b)[^.])*\byou control)\b[^.]*\bcosts? [^.]*\bmore\b' },
+  { scope = "sentence", pattern = '\b(?:target|cards?)\b[^.]*\b(?:hexproof|ward|shroud) counters?\b[^.]*\bon it\b' },
+  { scope = "sentence", pattern = '\btarget (?!player|opponent)(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.:])*? gains? (?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+  { scope = "text", pattern = '(?<![^\n])(?![^\n]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)(?![^\n]*\b(?:target|enchanted creature|equipped creature)\b))[^\n]*\b(?:creatures?|permanents?|artifacts?|enchantments?|lands?|planeswalkers?|tokens?|vehicles?|equipped|enchanted|cards?|commanders?|spell)\b[^\n]*\n(?:until [^,\n]*, |if [^,\n]*, (?:instead )?)?(?:it|they|that [a-z]+|those [a-z]+)(?: also| enters [^\n.]*? and)? (?:gets?|gains?|has|have|becomes?(?! the target))\b[^\n.]*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+  { scope = "text", pattern = '(?<!\bthis )\b(?:target (?!player|opponent)|targets|other|another|enchanted|equipped|fortified|each (?!equal|player|opponent)|all|any number of|up to \w+|creatures|permanents|artifacts|enchantments|lands|planeswalkers|vehicles|tokens|commanders|that (?!player)[a-z]+|those [a-z]+|they|[a-z-]+ you control|chosen [a-z]+)(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^\n])*\b(?:have|has|gains?|with)\b(?:[^\n]*\"ABILITY\"[^\n]*\"ABILITY\"[^\n]*\n[^\n]*\n|[^\n]*\"ABILITY\"[^\n]*\n)(?:(?:\S{1,4} ?\| ?|• \S+ — |[IVX, ]+ — |[A-Z][\w. ]+ — )?(?:(?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+(?: (?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+){0,3}[,;] (?:and )?)*(?:and )?(?:hexproof|shroud|ward(?! abilit)|protection from)\b|[^\n]*\bbecomes the target of\b[^\n]*\bcounter (?:that|it)\b|[^\n]*\bthat targets? this\b[^\n]*\bcosts? [^\n]*\bmore\b)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bdidn.t have\b|\bcan.t have or gain\b|\bloses? (?:hexproof|shroud|ward|indestructible|protection)\b|\bfrom among flying\b', reason = "takes protection away, or only lists keywords" },
+  { scope = "sentence", pattern = '\bthat player.s next turn, they\b', reason = "protects an opponent (Teferi's Reproach)" },
+]
+scryfall = ['o:/(gains?|has|have|gets?|becomes?).*(hexproof|shroud|ward|protection from)/', 'o:/can.t be the targets? of/', 'o:/becomes? the target of.*counter (that|it)/', 'o:/(hexproof|ward|shroud) counter/', 'o:/royal role token/', 'o:/that targets?.*costs? .*more/', 'o:/"(ward|hexproof|shroud|protection from)/']
+tagger = ["gives-hexproof", "gives-shroud", "gives-ward", "gives-protection"]
+[function.examples]
+must = ["Lightning Greaves", "Swiftfoot Boots", "Mother of Runes", "Kira, Great Glass-Spinner", "Canopy Cover", "Heroic Intervention", "Unsettled Mariner", "Winter, Cursed Rider", "Champion's Helm", "Besotted Knight // Betroth the Beast", "Kopala, Warden of Waves", "Perennation", "Chani, Blade of Sietch Tabr", "Jubilant Skybonder", "K-9, Mark I", "Slippery Bogbonder"]
+must_not = ["Sylvan Caryatid", "Frost Titan", "Detection Tower", "Blood Artist", "Deeproot Pilgrimage", "Teferi's Reproach", "Silhana Ledgewalker", "Crystalline Giant"]
+
+[[function]]
+id = "protect.give.indestructible"
+label = "Keeps others from being destroyed"
+role = "enabler"
+about = "Gives other permanents indestructible, regenerates them, puts a shield counter on them, or saves what it enchants (umbra armor)."
+match = [
+  { scope = "sentence", pattern = '(?<!\bthis )\b(?:target (?!player|opponent)|targets|other|another|enchanted|equipped|fortified|each (?!equal|player|opponent)|all|any number of|up to \w+|creatures|permanents|artifacts|enchantments|lands|planeswalkers|vehicles|tokens|commanders|that (?!player)[a-z]+|those [a-z]+|they|[a-z-]+ you control|chosen [a-z]+)(?:(?!(?<!other than )\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b(?!.s))[^.,])*?\b(?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!\bthis (?:creature|permanent|artifact|land|vehicle)\b|\bCARDNAME\b|, create)[^.])*?\bindestructible\b' },
+  { scope = "sentence", pattern = '^(?:[^.—]*— )?(?:until [^,]*, )?(?:(?:when|whenever)\b|(?:as long as|if) (?=(?:it|that|the|target|equipped|enchanted)\b))(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.])*\b(?:creatures?|permanents?|artifacts?|enchantments?|lands?|planeswalkers?|tokens?|vehicles?|equipped|enchanted|cards?|commanders?|spell)\b(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.])*?, (?:it|they) (?:enters\b[^.]*? and )?(?:(?:gets?|gains?|has|have|becomes?(?! the target))|each (?:gets?|gains?|has|have|becomes?(?! the target)))\b[^.]*?\bindestructible\b' },
+  { scope = "sentence", pattern = '\bregenerates? (?:target|each|enchanted|equipped|another|all|that|up to|the chosen)\b' },
+  { scope = "sentence", pattern = '\b(?:shield|indestructible) counters?\b[^.:]*\bon(?:to)? (?!this\b|CARDNAME|it\b|him\b|her\b|them\b|you\b)|\bha(?:s|ve) (?:[^.]* )?(?:totem|umbra) armor\b|\bhave indestructible\b|\btarget [a-z]+ would be destroyed\b' },
+  { scope = "sentence", pattern = '^(?:\S{1,4} ?\| ?|• \S+ — |[IVX, ]+ — |[A-Z][\w. ]+ — )?(?:(?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+(?: (?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+){0,3}[,;] (?:and )?)*(?:and )?(?:totem|umbra) armor\b' },
+  { scope = "sentence", pattern = '\bif (?!this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME)[^,.]*\bwould be destroyed\b[^.]*,[^.]*' },
+  { scope = "sentence", pattern = '\b(?:target|cards?)\b[^.]*\b(?:shield|indestructible) counters?\b[^.]*\bon it\b' },
+  { scope = "text", pattern = '(?<![^\n])(?![^\n]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)(?![^\n]*\b(?:target|enchanted creature|equipped creature)\b))[^\n]*\b(?:creatures?|permanents?|artifacts?|enchantments?|lands?|planeswalkers?|tokens?|vehicles?|equipped|enchanted|cards?|commanders?|spell)\b[^\n]*\n(?:until [^,\n]*, |if [^,\n]*, (?:instead )?)?(?:it|they|that [a-z]+|those [a-z]+)(?: also| enters [^\n.]*? and)? (?:gets?|gains?|has|have|becomes?(?! the target))\b[^\n.]*?\bindestructible\b' },
+  { scope = "text", pattern = '(?<![^\n])(?=[^\n]*\b(?:target|choose)\b)[^\n]*\n(?:[^\n]*\n)?[^\n]*\bregenerate (?:it|that|them)\b' },
+  { scope = "text", pattern = '(?<!\bthis )\b(?:target (?!player|opponent)|targets|other|another|enchanted|equipped|fortified|each (?!equal|player|opponent)|all|any number of|up to \w+|creatures|permanents|artifacts|enchantments|lands|planeswalkers|vehicles|tokens|commanders|that (?!player)[a-z]+|those [a-z]+|they|[a-z-]+ you control|chosen [a-z]+)(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^\n])*\b(?:have|has|gains?|with)\b(?:[^\n]*\"ABILITY\"[^\n]*\"ABILITY\"[^\n]*\n[^\n]*\n|[^\n]*\"ABILITY\"[^\n]*\n)(?:(?:\S{1,4} ?\| ?|• \S+ — |[IVX, ]+ — |[A-Z][\w. ]+ — )?(?:(?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+(?: (?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+){0,3}[,;] (?:and )?)*(?:and )?indestructible\b|[^\n]*\bregenerate this\b)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bcounters? on [^.]*\b(?:an opponent controls|you don.t control)\b', reason = "a counter on an opponent's permanent" },
+]
+scryfall = ['o:/(gains?|has|have|gets?|becomes?).*indestructible/', 'o:/regenerates? (target|each|enchanted|equipped|another|all|that|up to|the chosen|it|them|this)/', 'o:/(shield|indestructible) counter/', 'kw:"umbra armor"', 'o:/(totem|umbra) armor/', 'o:/would be destroyed/']
+tagger = ["gives-indestructible", "regenerates-other"]
+[function.examples]
+must = ["Heroic Intervention", "Boros Charm", "Avacyn, Angel of Hope", "Boon of Erebos", "Felidar Umbra", "Loxodon Hierarch", "Trollhide", "Winota, Joiner of Forces", "Built to Last", "Stonehoof Chieftain", "Tyrite Sanctum", "Umbra Mystic", "Pyramids", "Dr. McCoy, Surly Surgeon", "Season of the Burrow"]
+must_not = ["Patchwork Gnomes", "Hazoret the Fervent", "Soul Sear", "Birthing Hulk", "Myojin of Grim Betrayal", "Kros, Defense Contractor"]
+
+[[function]]
+id = "protect.give.phase"
+label = "Phases others out"
+role = "enabler"
+about = "Phases out a target or your permanents until your next turn (Teferi's Protection, Clever Concealment)."
+match = [
+  { scope = "sentence", pattern = '\b(?:target|targets|each|all|another|other|any number of|creatures|permanents|enchanted [a-z]+|equipped [a-z]+|those [a-z]+|that [a-z]+|you control)\b(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.])*\bphases? out\b' },
+  { scope = "text", pattern = '\btarget (?![^\n]*\bopponents? controls?\b)[^\n]*\n[^\n]*\b(?:it|they|that [a-z]+|those [a-z]+) phases? out\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:an opponent controls|opponents control|defending player controls|you don.t control|opponent controls|they control)\b[^.]*\bphases? out\b|\bcan.t phase out\b|\bthat player controls, then\b', reason = "phases out an opponent's permanent, or stops phasing" },
+]
+scryfall = ['o:/phases? out/']
+[function.examples]
+must = ["Teferi's Protection", "Clever Concealment", "Slip Out the Back"]
+must_not = ["Blink Dog", "Vaporous Djinn", "Sapphire Charm", "Spatial Binding"]
+
+[[function]]
+id = "protect.self"
+label = "Protects itself"
+role = "group"
+about = "The card itself is hard to target or destroy, or can phase out."
+
+[[function]]
+id = "protect.self.untargetable"
+label = "Hard to target"
+role = "enabler"
+about = "Has, gains or conditionally has hexproof, shroud, ward or protection from something, or counters or taxes what targets it (Sylvan Caryatid, Frost Titan)."
+match = [
+  { scope = "text", pattern = '(?<![^\n])(?<!"ABILITY"\.\n)(?<!"ABILITY"\n)(?:\S{1,4} ?\| ?|• \S+ — |[IVX, ]+ — |[A-Z][\w. ]+ — )?(?:(?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+(?: (?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+){0,3}[,;] (?:and )?)*(?:and )?(?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+  { scope = "sentence", pattern = '(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron)\b(?: and (?!other|each|target|that|those|enchanted|equipped)[^.,]*?)?(?: (?:perpetually|also|still))* (?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b|^(?:[^.—]*— )?(?:when|whenever|at|if|as long as|during|until)\b[^.]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.]*?, (?:it|he|she|they) (?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b|\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron) (?:deals|gets|becomes|loses|fights|untaps)\b[^.:]*? and gains? (?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b|\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron)(?: is|, it becomes|\b[^.:]*, it becomes) (?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b|^otherwise, it has (?:hexproof|shroud|ward(?! abilit)|protection from)\b|\bexcept (?:it|he|she) has\b(?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+  { scope = "sentence", pattern = '\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron) can.t be the targets? of\b' },
+  { scope = "text", pattern = '(?<![^\n])(?<!"ABILITY"\.\n)(?<!"ABILITY"\n)whenever (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME) becomes the target of\b[^\n]*\bcounter (?:that|it)\b' },
+  { scope = "sentence", pattern = '^(?:(?!\btarget\b|\bcards?\b)[^.])*\b(?:hexproof|ward|shroud) counters? on (?:this\b|CARDNAME|it\b|him\b|her\b)' },
+  { scope = "sentence", pattern = '\bopponents?\b[^.]*\bthat targets? (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME)[^.]*\bcosts? [^.]*\bmore\b' },
+  { scope = "text", pattern = '(?<![^\n])(?![^\n]*\b(?:target|enchanted creature|equipped creature)\b)[^\n]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^\n]*\n(?:otherwise, |(?:until [^,\n]*, |if [^,\n]*, (?:instead )?)?)(?:it|he|she) (?:gets?|gains?|has|have|becomes?(?! the target))\b[^\n.]*?\b(?:hexproof|shroud|ward(?! abilit)|protection from)\b' },
+]
+scryfall = ['o:hexproof', 'o:shroud', 'o:/ward/', 'o:/protection from/', 'o:/can.t be the targets? of/', 'o:/becomes the target of.*counter (that|it)/', 'o:/that targets?.*costs? .*more/', 'kw:hexproof', 'kw:shroud', 'kw:ward', 'kw:protection']
+tagger = ["ward"]
+[function.examples]
+must = ["Sylvan Caryatid", "Frost Titan", "Cactusfolk Sureshot", "Dragonlord Ojutai", "Auriok Champion", "Shimmering Glasskite", "Hall of Storm Giants", "Boreal Elemental", "Evolved Spinoderm", "Ratonhnhaké꞉ton", "Chromium, the Mutable", "Oko, the Ringleader", "Thrun, Breaker of Silence", "Leatherhead, Swamp Stalker", "Fleecemane Lion"]
+must_not = ["Lightning Greaves", "Heroic Intervention", "Mishra, Tamer of Mak Fawa", "K-9, Mark I", "Mistfire Weaver", "Hisoka's Guard", "Captain America, Super-Soldier", "Nowhere to Run"]
+
+[[function]]
+id = "protect.self.indestructible"
+label = "Hard to destroy"
+role = "enabler"
+about = "Has or gains indestructible, regenerates itself, or enters with a shield counter."
+match = [
+  { scope = "text", pattern = '(?<![^\n])(?<!"ABILITY"\.\n)(?<!"ABILITY"\n)(?:\S{1,4} ?\| ?|• \S+ — |[IVX, ]+ — |[A-Z][\w. ]+ — )?(?:(?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+(?: (?!(?:gains?|has|have|gets?|becomes?|creates?)\b|→)[^\s,]+){0,3}[,;] (?:and )?)*(?:and )?indestructible\b' },
+  { scope = "sentence", pattern = '(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron)\b(?: and (?!other|each|target|that|those|enchanted|equipped)[^.,]*?)?(?: (?:perpetually|also|still))* (?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\bindestructible\b|^(?:[^.—]*— )?(?:when|whenever|at|if|as long as|during|until)\b[^.]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.]*?, (?:it|he|she|they) (?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\bindestructible\b|\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron) (?:deals|gets|becomes|loses|fights|untaps)\b[^.:]*? and gains? (?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\bindestructible\b|\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron)(?: is|, it becomes|\b[^.:]*, it becomes) (?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\bindestructible\b|: (?:it|he|she) (?:gets?|gains?|has|have|becomes?(?! the target))\b(?:(?!, (?:you|target|other|each|creatures|permanents|another|noncreature|both)\b|\byou control (?:have|gain)\b)[^.])*?\bindestructible\b' },
+  { scope = "text", pattern = '(?<![^\n])(?<!"ABILITY"\.\n)(?<!"ABILITY"\n)[^\n]*\bregenerates? (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron)\b' },
+  { scope = "sentence", pattern = '(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.]*[,:] (?:you may )?regenerate it\b' },
+  { scope = "sentence", pattern = '\bif (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME)[^,.]*\bwould be destroyed\b[^.]*,[^.]*' },
+  { scope = "sentence", pattern = '^(?:[^:]*: )?(?:(?!\btarget\b|\bcards?\b|\bthat creature\b)[^.])*\b(?:shield|indestructible) counters?\b[^.,]*\bon (?:this\b|CARDNAME|it\b|him\b|her\b)' },
+  { scope = "text", pattern = '(?<![^\n])(?![^\n]*\b(?:target|enchanted creature|equipped creature)\b)[^\n]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^\n]*\n(?:otherwise, |(?:until [^,\n]*, |if [^,\n]*, (?:instead )?)?)(?:it|he|she) (?:gets?|gains?|has|have|becomes?(?! the target))\b[^\n.]*?\bindestructible\b' },
+  { scope = "text", pattern = '(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME) (?:gets [^\n\"]* and )?(?:has|gains?|[^\n\"]*\benters)\b[^\n]*\"ABILITY\"[^\n]*\n(?:[^\n]*\n)?[^\n]*\bregenerate this\b' },
+]
+exclude = [
+  { scope = "text", pattern = '\btokens?\.\n(?:they have|it has) \"ABILITY\"\.\n(?:[^\n]*\n)?[^\n]*\bregenerate this\b', reason = "an ability of the tokens it makes (Birthing Hulk)" },
+]
+scryfall = ['o:indestructible', 'o:/regenerates?/', 'o:/would be destroyed/', 'o:/(shield|indestructible) counter/', 'kw:indestructible']
+[function.examples]
+must = ["Patchwork Gnomes", "Hazoret the Fervent", "Swooping Protector", "Prosperity Tycoon", "Duskworker", "Wicked Wolf", "Experiment One", "Villainous Ogre", "Gideon, Ally of Zendikar", "Weathered Sentinels", "Gideon, Champion of Justice", "Cloud, Planet's Champion", "Darwin, Adaptive Mutant", "Mossbridge Troll"]
+must_not = ["Heroic Intervention", "Soul Sear", "Trollhide", "Birthing Hulk", "Saved by the Shell", "Lena, Selfless Champion", "Harmonious Emergence", "Shield Broker"]
+
+[[function]]
+id = "protect.self.phase"
+label = "Phases itself out"
+role = "enabler"
+about = "Phases itself out of danger (Blink Dog)."
+match = [
+  { scope = "sentence", pattern = '\b(?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|Zurgo|Svyelun|Haktos|Gideon|Kaito|Rhys|Eron)\b(?: and [^.,]*)? phases? out\b|, he phases out\b|^when(?:ever)? (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME)\b[^.]*, (?:you may have )?it phases? out\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bunless you pay\b', reason = "an upkeep cost — a drawback (Vaporous Djinn)" },
+]
+scryfall = ['o:/phases? out/']
+[function.examples]
+must = ["Blink Dog", "Kaito Shizuki", "King of the Oathbreakers"]
+must_not = ["Vaporous Djinn", "Teferi's Protection"]
+
+[[function]]
+id = "protect.you"
+label = "Protects you"
+role = "enabler"
+about = "You have hexproof, shroud or protection, can't be targeted, can't lose the game or life (Leyline of Sanctity, Platinum Angel)."
+match = [
+  { scope = "sentence", pattern = '\b(?:you|target player|players|that player)(?: (?:and|or) [^.\"]*?|, [^.\"]*?)? (?:gains?|have|has)\b(?! ?\")[^.,\"]*?\b(?:hexproof|shroud|protection from)\b' },
+  { scope = "sentence", pattern = '^whenever you (?:or [^,]*? )?becomes? the target of\b[^.]*\bcounter (?:that|it)\b' },
+  { scope = "sentence", pattern = '(?<!as )\b(?:you|players) can.t lose (?:the game|life)\b|\b(?:you|players) (?:have [^.]*? and )?don.t lose the game\b|\byou would lose the game\b[^.]*\binstead\b|\bopponents?\b[^.]*\bthat targets? you\b[^.]*\bcosts? [^.]*\bmore\b|\byour life total can.t change\b|\bdamage that would reduce your life total\b' },
+]
+scryfall = ['o:/(you|players?).*(gains?|have|has).*(hexproof|shroud|protection from)/', 'o:/can.t lose (the game|life)/', 'o:/your life total can.t change/', 'o:/would reduce your life total/', 'o:/whenever you .*the target of.*counter (that|it)/', 'o:/don.t lose the game/', 'o:/would lose the game/', 'o:/that targets? you.*costs? .*more/']
+tagger = ["gives-player-hexproof", "gives-player-shroud", "gives-player-protection"]
+[function.examples]
+must = ["Leyline of Sanctity", "Ivory Mask", "Platinum Angel", "Teferi's Protection", "Angel's Grace", "Shalai, Voice of Plenty", "Phyrexian Unlife", "Exquisite Archangel", "Unsettled Mariner", "Monastery Siege", "Amulet of Safekeeping"]
+must_not = ["Sylvan Caryatid"]
+
+[[function]]
+id = "protect.prevent"
+label = "Prevents damage"
+role = "group"
+about = "Damage prevention and redirection: fogs, shields for you or your creatures, for itself, from one source."
+tagger = ["damage-prevention"]
+
+[[function]]
+id = "protect.prevent.fog"
+label = "Fog"
+role = "enabler"
+about = "Prevents all combat damage, or all damage to you or your side, for a turn (Fog, Moment's Peace, Safe Passage)."
+match = [
+  { scope = "sentence", pattern = '\bprevent all (?:combat |noncombat )?damage\b(?:(?!\b(?:(?<!other than )target (?!opponent)|enchanted\b|equipped\b|that (?:creature|source|permanent|player)|this (?!turn|combat)[a-z]+|CARDNAME|him|her|it|a (?:[a-z]+ )?(?:source|creature) of your choice|another|the chosen|the creature)\b)[^.])*\bthis (?:turn|combat)\b(?![^.]*\b(?:(?<!other than )target (?!opponent)|by that|by enchanted (?!creatures)|to this (?!turn)|to CARDNAME|by it\b|a (?:[a-z]+ )?source of)\b)' },
+]
+scryfall = ['o:/prevent all.*damage.*this (turn|combat)/']
+tagger = ["fog"]
+[function.examples]
+must = ["Fog", "Moment's Peace", "Safe Passage", "Haze Frog", "Radiant Kavu", "Inspire Awe"]
+must_not = ["Delirium", "Maze of Ith", "Samite Healer", "Dawn Elemental"]
+
+[[function]]
+id = "protect.prevent.shield"
+label = "Shields you or others from damage"
+role = "enabler"
+about = "Prevents damage to you, a target or your permanents, or gives them a shield counter (Samite Healer, Circle of Protection, Dolmen Gate)."
+match = [
+  { scope = "sentence", pattern = '\bprevent\b[^.]*\bdamage\b[^.]*\bdealt\b[^.]*?(?<!\bup )\bto (?!cast\b|this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|him\b|her\b|it\b|and dealt by\b)' },
+  { scope = "sentence", pattern = '\bprevent\b[^.]*\bdamage\b[^.]*\bwould deal\b[^.]*\bto (?:you|target|any|creatures|permanents|players|each)\b' },
+  { scope = "sentence", pattern = '\bto and dealt by [^.]*\byou control\b|\bdeals that much damage minus\b' },
+  { scope = "text", pattern = '(?<!\bthis )\b(?:target (?!player|opponent)|targets|other|another|enchanted|equipped|fortified|each (?!equal|player|opponent)|all|any number of|up to \w+|creatures|permanents|artifacts|enchantments|lands|planeswalkers|vehicles|tokens|commanders|that (?!player)[a-z]+|those [a-z]+|they|[a-z-]+ you control|chosen [a-z]+)(?:(?!\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^\n])*\b(?:have|has|gains?|with)\b(?:[^\n]*\"ABILITY\"[^\n]*\"ABILITY\"[^\n]*\n[^\n]*\n|[^\n]*\"ABILITY\"[^\n]*\n)[^\n]*\bprevent\b[^\n]*\bto this\b' },
+  { scope = "sentence", pattern = '^(?:(?!(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME) would deal)[^.])*\b(?:would deal|damage would be dealt|would be dealt)\b[^.]*\bto (?:you|any|target|(?:(?!\bthis (?!turn)|\bCARDNAME\b)[^.,])*(?:you control|creature|player|permanent))\b[^.]*\bprevent\b' },
+  { scope = "sentence", pattern = '\bcards?\b[^.]*\bshield counter on it\b|\bshield counters?\b[^.]*\bon(?:to)? (?!this\b|CARDNAME|it\b|him\b|her\b|them\b|you\b)' },
+  { scope = "sentence", pattern = '^(?:(?!source you control)[^.])*\bwould deal\b[^.]*, (?:it|that source) deals (?:half|\d+) (?:that )?damage\b[^.]*\binstead\b' },
+  { scope = "sentence", pattern = '\bcause a source to deal damage to that creature\b[^.]*\bprevent\b' },
+  { scope = "sentence", pattern = '\b(?:equipped|enchanted|target|that) [a-z]+ would be dealt damage\b[^.]*\bprevent\b' },
+  { scope = "text", pattern = '\btarget [^\n]*\n(?:[^\n]*\n)?[^\n]*\bprevent\b[^\n]*\bdealt to (?:and dealt by )?(?:it|that [a-z]+)\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bcounters? on [^.]*\b(?:an opponent controls|you don.t control)\b', reason = "a counter on an opponent's permanent" },
+]
+scryfall = ['o:/prevent.*damage/', 'o:/damage.*prevent/', 'o:/shield counter/', 'o:/damage minus/', 'o:/would deal.*deals (half|[0-9]+) (that )?damage.*instead/']
+[function.examples]
+must = ["Samite Healer", "Dolmen Gate", "Inner Sanctum", "Prismatic Circle", "Fleeting Flight", "Boon of Safety", "Statecraft", "Blinding Powder", "Lashknife Barrier", "Elspeth Resplendent", "Surge of Salvation", "Divine Presence", "Silhouette", "Panther Habit"]
+must_not = ["Batwing Brume", "Weeping Angel", "Phantom Nantuko", "Fog", "Fog Bank", "Shield Broker"]
+
+[[function]]
+id = "protect.prevent.self"
+label = "Prevents damage to itself"
+role = "enabler"
+about = "Prevents damage that would be dealt to the card itself, or enters with a shield counter (Phantom Nantuko, Fog Bank)."
+match = [
+  { scope = "text", pattern = '(?<![^\n])(?<!"ABILITY"\.\n)(?<!"ABILITY"\n)[^\n]*\bprevent\b[^\n]*\b(?:dealt|deal)\b[^\n]*\b(?:to|to and dealt by) (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME|him\b|her\b)' },
+  { scope = "sentence", pattern = '(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^.]*\bprevent\b[^.]*\bdealt to (?:and dealt by )?it\b' },
+  { scope = "text", pattern = '(?<![^\n])(?![^\n]*\btarget\b)[^\n]*(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME\b)[^\n]*\n[^\n]*\bprevent\b[^\n]*\bdealt to it\b' },
+  { scope = "sentence", pattern = '\bdamage would be dealt to (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME)[^.]*\bprevent\b|\bwould deal [^,.]*damage to (?:this (?!turn|way|spell|ability|game|combat|mana)[a-z]+|CARDNAME)[^.]*\bprevent\b|(?:\bthis (?!turn|way|spell|ability|game|combat|mana)[a-z]+|\bCARDNAME) would be dealt damage\b[^.]*\bprevent\b' },
+  { scope = "sentence", pattern = '^(?:[^:]*: )?(?:(?!\btarget\b|\bcards?\b|\bthat creature\b)[^.])*\bshield counters?\b[^.,]*\bon (?:this\b|CARDNAME|it\b|him\b|her\b)' },
+]
+scryfall = ['o:/prevent.*damage/', 'o:/damage.*prevent/', 'o:/shield counter/']
+[function.examples]
+must = ["Phantom Nantuko", "Guard Gomazoa", "Dawn Elemental", "Fog Bank", "Swooping Protector", "Favored Hoplite", "Goblin Snowman", "Oketra's Avenger", "Ironscale Hydra", "Unbreathing Horde"]
+must_not = ["Samite Healer", "Elspeth Resplendent", "Blinding Powder", "Torrent of Lava"]
+
+[[function]]
+id = "protect.prevent.source"
+label = "Stops one source's damage"
+role = "enabler"
+about = "Prevents the damage a chosen creature or source would deal (Maze of Ith, Defang)."
+match = [
+  { scope = "sentence", pattern = '\bprevent\b[^.]*\bdamage\b[^.]*\bdealt\b(?! to this\b)[^.]*\bby (?:enchanted (?!creatures)|target|that|those|the chosen|the creature|a source|any|up to|it and|blocking)\b|\bprevent\b[^.]*\bdealt to and dealt by (?!this\b|CARDNAME|it\b|creatures you control)' },
+  { scope = "sentence", pattern = '\bprevent\b[^.]*\bdamage (?:that )?(?:target|that (?:creature|source|permanent|player|spell)|enchanted|equipped|a (?:[a-z]+ )?(?:source|creature) of your choice|any source|up to|(?:X |another |one or two )target|the chosen)\b[^.]*\bwould deal\b|\bthe next time (?:a [^.,]*source of your choice|it) would deal damage this turn, prevent\b|\bthe next time (?:target|that) creature would deal\b[^.]*\bprevent that damage\b' },
+]
+scryfall = ['o:/prevent.*damage/']
+[function.examples]
+must = ["Maze of Ith", "Defang", "Prahv, Spires of Order", "Burrenton Forge-Tender", "Penance", "Ria Ivor, Bane of Bladehold"]
+must_not = ["Fog", "Samite Healer", "Goblin Furrier", "Ignoble Soldier", "Enchanted Being", "Statecraft"]
+
+[[function]]
+id = "protect.prevent.redirect"
+label = "Redirects damage"
+role = "enabler"
+about = "Damage that would hit you or your creatures is dealt to something else instead (Pariah, Harm's Way)."
+match = [
+  { scope = "sentence", pattern = '\bdamage\b[^.]*\bis dealt to [^.]*\binstead\b|\bwould (?:deal|be dealt)\b[^.]*, (?:it|that (?:source|creature|spell)) deals that (?:much )?damage to [^.]*\binstead\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bexcess damage\b', reason = "a trample-style burn rider" },
+  { scope = "sentence", pattern = '\bdeals that damage to you instead\b|\bto enchanted creature is dealt to its controller\b', reason = "a drawback or an attack, not protection" },
+]
+scryfall = ['o:/damage.*is dealt to.*instead/', 'o:/deals that (much )?damage to.*instead/']
+[function.examples]
+must = ["Pariah", "Harm's Way", "Harsh Judgment"]
+must_not = ["Fog", "Flame Spill", "Goblin Psychopath"]
+
+[[function]]
+id = "protect.uncounterable"
+label = "Can't be countered"
+role = "group"
+about = "Spells that can't be countered: this one, or others you cast."
+
+[[function]]
+id = "protect.uncounterable.self"
+label = "This spell can't be countered"
+role = "enabler"
+about = "The card itself can't be countered, or has split second (Supreme Verdict, Krosan Grip)."
+match = [
+  { scope = "sentence", pattern = '\b(?:this spell|CARDNAME) can.t be countered\b|^(?:flying, )?split second\b|\bthis spell was kicked, it has split second\b' },
+]
+scryfall = ['o:/can.t be countered/', 'o:"split second"', 'kw:"split second"']
+[function.examples]
+must = ["Supreme Verdict", "Carnage Tyrant", "Banefire", "Krosan Grip", "Molten Disaster"]
+must_not = ["Cavern of Souls"]
+
+[[function]]
+id = "protect.uncounterable.spells"
+label = "Your spells can't be countered"
+role = "enabler"
+about = "Other spells can't be countered (Cavern of Souls, Allosaurus Shepherd)."
+match = [
+  { scope = "sentence", pattern = '\b(?:spells?|abilities)\b(?:(?!this spell\b)[^.])*\bcan.t be countered\b|\bspells?\b[^.]*\b(?:has|have) split second\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bthis spell can.t be countered\b', reason = "only itself — protect.uncounterable.self" },
+  { scope = "sentence", pattern = '\bif this spell was kicked\b', reason = "only itself (Molten Disaster)" },
+]
+scryfall = ['o:/can.t be countered/', 'o:/(has|have) split second/']
+tagger = ["gives-uncounterable"]
+[function.examples]
+must = ["Cavern of Souls", "Allosaurus Shepherd", "Chimil, the Inner Sun", "The Misty Stepper"]
+must_not = ["Supreme Verdict", "Molten Disaster"]
+
+# ---- protect: Tagger misses reviewed 2026-12
+[tagger_known_misses."protect.give.untargetable"]
+"Giant's Amulet" = "the equipped creature's quoted ability is read as the card's own — protect.self.untargetable"
+"Notorious Sliver War" = "Un-card sticker sheet"
+"Weird Angel Flame" = "Un-card sticker sheet"
+"Wild Ogre Bupkis" = "Un-card sticker sheet"
+"Squid Fire Knight" = "Un-card sticker sheet"
+"Misunderstood Trapeze Elf" = "Un-card sticker sheet"
+"Squishy Sphinx Ninja" = "Un-card sticker sheet"
+"Saiba Cryptomancer" = "backup shares its hexproof with a target; the text is the card's own keyword"
+"Bleeding Effect" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Kathril, Aspect Warper" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Oddric, Lunar Marquis" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Eater of Virtue" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Odric, Lunarch Marshal" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Concerted Effort" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Gruul Spellbreaker" = "'you and this creature' — protect.you and protect.self.untargetable"
+"Wild Shape" = "one mode turns a creature into a Turtle with hexproof — a shape list"
+"Linvala, Shield of Sea Gate" = "'choose hexproof or indestructible', granted as 'that ability' a sentence later"
+
+[tagger_known_misses."protect.give.indestructible"]
+"Life Matrix" = "the target's quoted ability is read as the card's own — protect.self.indestructible"
+"Agent of the Shadow Thieves" = "the commander's quoted ability is read as the card's own — protect.self.indestructible"
+"Skeletonize" = "the token it makes regenerates"
+"Drudge Spell" = "the tokens it makes regenerate"
+"Unsanctioned Ancient Juggler" = "Un-card sticker sheet"
+"Regenerate" = "the card's own name is the verb: 'Regenerate target creature'"
+"Bleeding Effect" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Kathril, Aspect Warper" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Eater of Virtue" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Odric, Lunarch Marshal" = "copies a keyword another creature or card has ('the same is true for …') — no single wording grants it"
+"Linvala, Shield of Sea Gate" = "'choose hexproof or indestructible', granted as 'that ability' a sentence later"
+
+[tagger_known_misses."protect.self.untargetable"]
+"Squishy Sphinx Ninja" = "Un-card sticker sheet"
+
+[tagger_known_misses."protect.you"]
+"Teferi's Reproach" = "protects an opponent"
+
+[tagger_known_misses."protect.prevent"]
+"Ignoble Soldier" = "prevents only the damage it would deal — a drawback or a trade"
+"Mercenaries" = "prevents only the damage it would deal — a drawback or a trade"
+"Loafing Giant" = "prevents only the damage it would deal — a drawback or a trade"
+"Goblin Furrier" = "prevents only the damage it would deal — a drawback or a trade"
+"Zealot il-Vec" = "prevents only the damage it would deal — a drawback or a trade"
+"Togglodyte" = "prevents only the damage it would deal — a drawback or a trade"
+"Mtenda Lion" = "prevents only the damage it would deal — a drawback or a trade"
+"Hostility" = "prevents only the damage it would deal — a drawback or a trade"
+"Woolly Razorback" = "prevents only the damage it would deal — a drawback or a trade"
+"Barbed Wire" = "prevents only the damage it would deal — a drawback or a trade"
+"Urza's Science Fair Project" = "prevents only the damage it would deal — a drawback or a trade"
+"Indentured Oaf" = "prevents only the damage it would deal — a drawback or a trade"
+"Soul Echo" = "protects the player — protect.you"
+"Runed Halo" = "protects the player — protect.you"
+"Elderscale Wurm" = "protects the player — protect.you"
+"Noble Heritage" = "protects the player — protect.you"
+"Courageous Resolve" = "protects the player — protect.you"
+"Angel's Grace" = "protects the player — protect.you"
+"Serra's Emissary" = "protects the player — protect.you"
+"Fortune Thief" = "protects the player — protect.you"
+"Serra the Benevolent" = "protects the player — protect.you"
+"Worship" = "protects the player — protect.you"
+"Gor Muldrak, Amphinologist" = "protects the player — protect.you"
+"Guardian Archon" = "protects the player — protect.you"
+"Absolute Virtue" = "protects the player — protect.you"
+"Faith's Shield" = "protects the player — protect.you"
+"Angel of Grace" = "protects the player — protect.you"
+"Phytohydra" = "damage becomes counters or a payment instead — nothing is prevented"
+"Force Bubble" = "damage becomes counters or a payment instead — nothing is prevented"
+"Nefarious Lich" = "damage becomes counters or a payment instead — nothing is prevented"
+"Delaying Shield" = "damage becomes counters or a payment instead — nothing is prevented"
+"Archon of Coronation" = "damage doesn't cost you life — nothing is prevented"
+"Errant Minion" = "a tax on the enchanted creature's controller"
+"Power Leak" = "a tax on the enchanted enchantment's controller"
+"Chaos Wrap" = "Un-card"
+
+[tagger_known_misses."protect.prevent.fog"]
+"Everybody Lives!" = "nobody can lose life — protect.you"

@@ -153,14 +153,14 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  More families, authored the same way (`card-functions-author`): next by EDHREC weight is
-  protection (incl. "can't be countered" and ward-like counters).
+  More families, authored the same way (`card-functions-author`): not covered yet are
+  tutors, blink, discard, mill, lifegain, evasion, haste and anthems.
+  Some legends keep a short name in their text (`Zurgo has indestructible`) that `normalize`
+  doesn't turn into CARDNAME; the protect rules name seven of them — teach `normalize` instead.
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
   that moves a signed-off tag onto a different leaking match isn't listed again; an ignore has one
   example, so a dead `|` alternative inside it still passes; and the trigger-condition rule
-  covers sentence-scope matches only. A full drift or coverage run takes ~4 minutes because `mine`
-  re-tags the corpus once per family — pass it the tags already computed (`unsigned_overlaps` also
-  recomputes what `snapshot` just found).
+  covers sentence-scope matches only.
 
 ## 4. Deferred by decision
 
