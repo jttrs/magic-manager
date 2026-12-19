@@ -135,6 +135,9 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | ritual | `ritual` (an instant or sorcery that adds mana, incl. "at the beginning of your next main phase") |
 | | land (enabler) | `put` (a land onto the battlefield: search, reveal, from a graveyard, Lander / land tokens; fetch-two lands count, a one-land fetchland doesn't), `extra` (extra land drops, lands from hand onto the battlefield) |
 | | reduce | `reduce` (other spells or abilities cost {N} less; not self-discounts or taxes) |
+| counter | spell (enabler) | `any` (any target spell, no tax — incl. "counter all other spells" and a counter of any target spell that resolves after a vote, a flip or a reveal), `tax` ("unless its controller pays" mana, life or a card), `narrow` (a type, colour, mana value, or a spell that targets something, however it resolves), `lock` (a permanent that counters spells as they're cast: Chalice, Nullstone Gargoyle, Ice Cave), `bounce` (a spell returned, tucked or exiled — "exile any number of target spells" — without being countered) |
+| | ability (enabler) | `ability` (activated or triggered abilities, incl. "each spell and ability … counter it") |
+| | matters (payoff) | `matters` (a spell or ability you control counters, or would counter, a spell) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -197,6 +200,20 @@ leaves), `mana-increaser` on `ramp.mana.extra`, `ritual` on `ramp.ritual`,
 `land-ramp` + `extra-land` on `ramp.land` (and each on its leaf),
 `cost-reducer` on `ramp.reduce`; Treasure, Spawn and untap live under
 `ramp.mana` so Tagger's `mana-producer` counts them.
+
+Counterspells: putting a spell or ability off the stack. "Can't be
+countered" is protection, not countering, and so are ward-like triggers
+("whenever this becomes the target of a spell, counter it unless…"); a card
+that counters itself or your own spells (Temporal Extortion, Grandmother
+Goby, Blood Funnel), a payoff for your own spells being countered, and
+"…counter that spell instead" upgrades are family `ignore`s. Tagger's
+`counterspell`, `counterspell-soft`, `counterspell-automatic` sit on
+`counter.spell` and their leaves `any`, `tax`, `lock`; its type and colour
+tags (`counterspell-creature` …) on `narrow`; `counterspell-ability` on
+`ability`; `counterspell-bounce` and `-tuck` on `bounce` (Tagger also puts
+Remand-style counters there, which we keep under `any`); `synergy-counterspell`
+on `matters`. A lock on one kind of spell (Nullstone Gargoyle) is `lock`, not
+`narrow`.
 
 ## 4. Method: authoring or extending a function
 
@@ -310,6 +327,9 @@ sign-off. The wording that caused them:
   the precision side.
 - `kw:` takes a word or a quoted phrase (`kw:"living weapon"`), never a
   regex: `kw:/…/` is silently ignored.
+- Scryfall doesn't index every card's face text: Who // What // When //
+  Where // Why matches no `o:` search, so `counter.spell.narrow` names it
+  (`!"…"`) with a comment saying why.
 
 ## 6. Use cases
 
