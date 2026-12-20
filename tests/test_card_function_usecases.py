@@ -159,7 +159,9 @@ def test_commander_interest_default_filters_and_same_sections(t):
     res = cf.commander_interest(cmd, t.tags, t.by_oid, t.catalog)
     assert res.filters == cf.Filters(colors=frozenset("B"), commander_legal=True)
     same = {s.function for s in res.sections if s.relation == "same"}
-    assert same == set(res.functions) == {"dies.trigger.any", "graveyard.leave.yours"}
+    assert same == set(res.functions) == {
+        "dies.trigger.any", "graveyard.leave.yours",
+        "mill.each", "mill.matters.yours", "mill.matters.opponent"}
     for s in res.sections:
         assert cmd.oracle_id not in {h.card.oracle_id for h in s.hits}
         assert all(h.card.commander_legal and set(h.card.color_identity) <= {"B"} for h in s.hits)

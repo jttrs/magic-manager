@@ -157,6 +157,9 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | you (outlet / enabler) | `free` (the whole cost is discarding: Wild Mongrel), `paid` (with mana or tapping), `cast` (additional, alternative and keyword costs; jump-start, retrace), `effect` (loots, rummages, connive, Blood tokens, dumping your hand) |
 | | matters (payoff) | `you` (Surly Badgersaur), `opponent` (Waste Not), `self` (madness, mayhem, "when you discard this card") |
 | | empty (payoff) | `you` (hellbent), `opponent` (an opponent has no cards in hand, or can't discard) |
+| mill | enablers | `opponent` (opponents or a target player mill: Ruin Crab, Mind Funeral), `each`, `you` (Stitcher's Supplier, dredge), `exile` (exiles from an opponent's library: Ulamog), `surveil`, `dig` (look or reveal, the rest to your graveyard: Grisly Salvage; explore, manifest dread) |
+| | matters (payoff) | `yours` (cards reaching your graveyard: Sidisi), `opponent` (Bloodchief Ascension, "eight or more cards in their graveyard", Bruvac), `surveil` (surveil or explore triggers), `self` (Narcomoeba, Gaea's Blessing) |
+| | empty (payoff) | `empty` (Laboratory Maniac, Thassa's Oracle) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -284,6 +287,13 @@ itself as its own cost (channel), ward costs, and wording
 that only counts the cards just discarded. Exile from hand (Brain Maggot),
 hand-size counting (Nyxathid) and "put into a graveyard from anywhere" triggers
 (Syr Konrad) aren't discard; they're listed as Tagger known misses.
+
+Mill: "mills" is another player, "mill" is you, as with discard. Keywords whose
+milling is only in reminder text count: rad counters (by who gets them), dredge,
+explore, Map tokens, manifest dread and "empower Jace" (surveil). Family
+`ignore`s: exile-instead replacements, cards moved from exile, searching a card
+into the graveyard (`tutor.to.graveyard`), and wording that only counts the
+cards just milled. Exiling from your own library is not mill.
 
 ## 4. Method: authoring or extending a function
 

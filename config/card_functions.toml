@@ -4204,3 +4204,288 @@ must_not = ["Gathan Raiders"]
 "Hollow Marauder" = "pays off a short discard this way, not an empty hand"
 "Kroxa, Titan of Death's Hunger" = "pays off a short discard this way, not an empty hand"
 "Skull Raid" = "pays off a short discard this way, not an empty hand"
+
+# ===================================================================== mill
+
+[[family]]
+id = "mill"
+label = "Mill"
+about = "Putting cards from a library into a graveyard: milling opponents, yourself or everyone, surveil and digging, and being paid for it or for an empty library."
+probe = '\bmills?\b|\bmilled\b|\bsurveil\w*|\brad counters?\b|\bdescended this turn\b|\bexiles? [^.]*\btop [^.]*\b(?:their|opponents?.s?|players?.s?) librar(?:y|ies)\b|\bexplores?\b|\bmap tokens?\b|\bempower jace\b|\bmanifest dread\b|\bdredge\b|\bputs? (?:[^.]* )?into (?:your|their|that player.s) graveyards?\b(?! from the battlefield)|\bput into (?:your|an opponent.s|their|a player.s) graveyards? from (?:anywhere|your library|their library)\b|\bno cards in (?:your|their|his or her) library\b|\blibrary has no cards\b|\bempty library\b|\b(?:opponents?|player|they|controller) (?:has|have|had) [a-z]+ or more cards in their graveyards?\b|\bnumber of [a-z, /]*cards in (?:your opponents.|all opponents.|all|that player.s|an opponent.s|target opponent.s|defending player.s|the chosen player.s|its controller.s|their|target player.s) graveyards?\b(?! with the same name)|\bgraveyard has [a-z]+ or more cards\b|\bor more cards in a single graveyard\b|\bor more [a-z ]*cards total in all graveyards\b|\bfor each (?:[a-z]+ )*card in (?:their|that player.s|target (?:player|opponent).s|your opponents.|all|each) graveyards?\b(?! with the same name)'
+ignore = [
+  { scope = "sentence", pattern = '\bwould be put into (?:your|their|an opponent.s|a) graveyard\b|\binstead of (?:putting it )?into (?:your|their|its owner.s|that player.s) graveyard\b', example = "Gaea's Will", reason = "replaces where a card goes (exile instead of the graveyard) — not mill" },
+  { scope = "sentence", pattern = '\bfrom exile\b[^.]*\binto [^.]*graveyard\b|\bexiled with\b[^.]*\binto [^.]*graveyard\b|\bin exile into their graveyard\b|\bface-up exiled card\b', example = "Mind Raker", reason = "puts an exiled card into a graveyard, not one from a library" },
+  { scope = "sentence", pattern = '\bsearch(?:es)? [^.]*\blibrary\b[^.]*\binto (?:your|their|that player.s) graveyard\b', example = "Unmarked Grave", reason = "searches for the card it bins — tutor.to.graveyard" },
+  { scope = "text", pattern = '\bsearch [^\n]*\blibrary\b[^\n]*\n(?:[^\n]*\n){0,4}?[^\n]*\bputs? [^\n]*\binto your graveyard\b(?! from)', example = "Gifts Ungiven", reason = "searches for the cards it bins — tutor.to.graveyard" },
+  { scope = "sentence", pattern = '\bante into\b|\bCARDNAME from anywhere into\b|\btoken cards and put\b|\banywhere, exile it\b|\bhasn.t played the card\b', example = "Elkin Lair", reason = "moves cards that weren't in a library" },
+  { scope = "text", pattern = '\bfrom your graveyard and separate them into two piles\b[^\n]*\n[^\n]*\n[^\n]*\binto your graveyard\b|\bbooster pile\b[^\n]*\n[^\n]*\binto your graveyard\b', example = "Split the Spoils", reason = "the cards come from the graveyard or a booster pile" },
+  { scope = "sentence", pattern = '\b(?:has a|loses all|(?<!a )number of|for each) rad counters?\b|\btotal number of rad\b', example = "Survivor's Med Kit", reason = "reads or removes rad counters, gives none" },
+  { scope = "sentence", pattern = '\bexiled this way to their hand\b', example = "Struggle for Sanity", reason = "cards from hand, not from a library" },
+  { scope = "sentence", pattern = '\bexplore-clash\b', example = "Merfolk Surveyor", reason = "joke mechanic" },
+  { scope = "sentence", pattern = '\bcontroller creates [^.]*\bmap tokens?\b', example = "Get Lost", reason = "gives an opponent Map tokens" },
+  { scope = "sentence", pattern = '\bfrom anywhere, sacrifice this\b', example = "Energy Field", reason = "a drawback: milling destroys it" },
+  { scope = "sentence", pattern = '\bis put into your graveyard this turn\b', example = "Saffi Eriksdotter", reason = "dies — not mill" },
+  { scope = "sentence", pattern = '^(?!whenever\b)(?![^.]*\bmills?\b)[^.]*\bmilled\b(?! this turn)|\b(?:if|when) (?:(?!\bmills?\b)[^.])*\bmills? [^.,]*\bthis way\b', example = "Loafing Giant", reason = "uses the cards its own effect just milled" },
+  { scope = "sentence", pattern = '^if you put [^.]*\binto your graveyard this way\b|^(?![^.]*\bmills?\b)(?![^.]*\bputs? (?:those|the|them|that|it|any)\b)[^.]*\binto (?:your|their) graveyard this way\b', example = "Starfall Invocation", reason = "counts the cards its own effect just put there" },
+]
+
+[[function]]
+id = "mill.opponent"
+label = "Mills opponents"
+role = "enabler"
+about = "A target player or opponents put cards from the top of their library into their graveyard (Glimpse the Unthinkable, Ruin Crab, Hedron Crab, Mind Funeral)."
+match = [
+  { scope = "sentence", pattern = '\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|any opponent|that (?:player|opponent)(?:.s controller)?|defending player|those players|the player|enchanted player|the chosen player|(?:its|that creature.s|that spell.s|that permanent.s|that source.s) controller|they|opponents) (?:each )?gets? [^.]*\brad counters?\b' },
+  { scope = "sentence", pattern = '\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|any opponent|that (?:player|opponent)(?:.s controller)?|defending player|those players|the player|enchanted player|the chosen player|(?:its|that creature.s|that spell.s|that permanent.s|that source.s) controller|they|opponents)(?:(?!\bplayer\b|\bopponent\b|\byou\b)[^.])*?\bmills?\b' },
+  { scope = "sentence", pattern = '\bputs? [^.]*\binto (?:their|that player.s) graveyard\b(?! from)' },
+  { scope = "sentence", pattern = '\bmill [^.]*\bof that player.s library\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\beach player\b(?![^.]*\beach opponent mills)', reason = "everyone mills, you included — mill.each" },
+  { scope = "sentence", pattern = '\bfrom exile\b|\bexiled\b|\bin exile\b|\bsearch\b|\bante\b|\bCARDNAME from anywhere\b|^the player puts that card onto the battlefield|\bwould mill\b|\bfrom their hand\b|\bhasn.t played\b|\bwould be put\b|\binstead of\b', reason = "not from the top of a library" },
+]
+scryfall = ['o:/(players?|opponents?|controller|they|then) .*mills?/', "o:/mill .*that player's library/", "o:/into (their|that player's) graveyard/", 'o:/rad counter/']
+tagger = ["mill-any", "mill-opponent", "mill-exile", "surveil"]
+pairs_with = ["mill.matters.opponent", "mill.empty"]
+[function.examples]
+must = ["Glimpse the Unthinkable", "Ruin Crab", "Mind Funeral", "Struggle for Project Purity", "Truth or Dare", "Dimir Charm"]
+must_not = ["Stitcher's Supplier", "Syr Konrad, the Grim", "Memory Lapse"]
+
+[[function]]
+id = "mill.each"
+label = "Everyone mills"
+role = "enabler"
+about = "Each player mills, you included (Altar of the Brood doesn't — Mesmeric Orb, Syr Konrad do)."
+match = [
+  { scope = "sentence", pattern = '\beach player [^.]*\brad counters?\b|\beach player [^.]*\blibrary\b[^.]*\binto their graveyards?\b' },
+  { scope = "sentence", pattern = '\beach player(?!.s\b)(?:(?!\beach opponent\b)[^.])*?\bmills?\b' },
+  { scope = "sentence", pattern = '\beach player.s [^,.]*, (?:if [^,]*, )?that player mills?\b|\bwhenever a (?:player|permanent)\b[^,]*, that (?:player|permanent.s controller) mills\b' },
+]
+scryfall = ['o:/each player.*mills?/', 'o:/each player .*(rad counter|into their graveyard)/', 'o:/whenever a (player|permanent).*mills?/']
+tagger = ["mill-each", "mill-any", "mill-opponent", "mill-self"]
+pairs_with = ["mill.matters.opponent", "mill.matters.yours", "graveyard.self", "graveyard.return", "graveyard.cast_from"]
+[function.examples]
+must = ["Syr Konrad, the Grim", "Mesmeric Orb", "Nuclear Fallout", "Over the Top", "Dreamborn Muse"]
+must_not = ["Ruin Crab"]
+
+[[function]]
+id = "mill.exile"
+label = "Exiles from opponents' libraries"
+role = "enabler"
+about = "Exiles cards from the top of another player's library, for good or to play them (Ulamog, the Ceaseless Hunger, Knacksaw Clique, Etali, Primal Storm)."
+match = [
+  { scope = "sentence", pattern = '(?<!\bin )\bexiles? (?:(?!\bputs?\b)[^.])*\b(?:top|bottom) [^.]*\b(?:their|that player.s|target player.s|target opponent.s|an opponent.s|each opponent.s|each player.s|each of their|those opponents.|their opponents.|target players.) librar(?:y|ies)\b' },
+  { scope = "sentence", pattern = '(?<!\bin )\bexiles? (?:(?!\bputs?\b|\bshuffles?\b|\bsearch)[^.])*\b(?:cards?|half|bottom) (?:(?!\bputs?\b)[^.])*\b(?:of|in|from) (?:their|that player.s|its owner.s|each opponents.) librar(?:y|ies)\b|\bexile all cards from (?:that|target) player.s library\b' },
+  { scope = "sentence", pattern = '\b(?:looks? at|reveals?) [^.]*\b(?:their|that (?:player|opponent).s|target (?:player|opponent).s|each (?:player|opponent).s) library\b[^.]*\bexiles?\b' },
+  { scope = "text", pattern = '\b(?:look at|reveals?) [^\n]*\b(?:their|that player.s|target player.s|target opponent.s|each opponent.s|each player.s) library\b[^\n]*\n(?:[^\n]*\n){0,1}?[^\n]*\bexiles? (?:it|them|that card|those cards|any number of those cards|one of (?:them|those cards)|the rest)\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bcontroller reveals [^.]*\bexiles that card\b', reason = "finds a replacement card and puts it onto the battlefield (Indomitable Creativity)" },
+]
+scryfall = ['o:/exiles? .*(top|bottom|half|cards) .*librar(y|ies)/', '(o:/(looks? at|reveals?) .*librar(y|ies)/ o:/exiles?/)']
+tagger = ["mill-exile", "mill-opponent", "mill-any", "mill-each"]
+pairs_with = ["mill.empty"]
+[function.examples]
+must = ["Ulamog, the Ceaseless Hunger", "Knacksaw Clique", "Etali, Primal Storm", "Jace, the Mind Sculptor", "Gonti, Lord of Luxury", "Siphon Insight"]
+must_not = ["Glimpse the Unthinkable", "Time Reaper", "Indomitable Creativity", "Largepox"]
+
+[[function]]
+id = "mill.you"
+label = "Mills yourself"
+role = "enabler"
+about = "You put cards from the top of your library into your graveyard, dredge included (Stitcher's Supplier, World Shaper, Golgari Grave-Troll)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^.]*?)?(?<!they )(?<!player )(?<!players )(?<!opponent )(?<!opponents )(?<!controller )(?<!each )(?<!would )\bmill (?!one or more cards, or|[^.]*\bof that player.s library)' },
+  { scope = "sentence", pattern = '\bdredge \d|\byou (?:may )?get [^.]*\brad counters?\b' },
+  { scope = "text", pattern = '\bthis creature.s owner shuffles it into their library\b[^\n]*\n(?:[^\n]*\n)?[^\n]*\binto their graveyard\b' },
+]
+scryfall = ['o:/owner shuffles it into their library/', 'o:/\bmill\b/', 'o:/dredge/', 'o:/you (may )?get .*rad counter/']
+tagger = ["mill-self", "mill-any"]
+pairs_with = ["mill.matters.yours", "graveyard.self", "graveyard.return", "graveyard.cast_from"]
+[function.examples]
+must = ["Stitcher's Supplier", "World Shaper", "Golgari Grave-Troll", "Tato Farmer", "Mirror-Mad Phantasm"]
+must_not = ["Ruin Crab"]
+
+[[function]]
+id = "mill.surveil"
+label = "Surveils"
+role = "enabler"
+about = "Looks at the top of your library and puts cards into your graveyard or back (Consider, Doom Whisperer, the surveil lands)."
+match = [
+  { scope = "sentence", pattern = '^(?!whenever (?:you|an opponent) (?:[a-z]+ or )?surveils?\b[^,]*, (?!.*\bsurveil))[^.]*\bsurveil (?:\d+|x|that)\b' },
+  { scope = "sentence", pattern = '\bempower jace\b' },
+]
+scryfall = ['o:/surveil/', 'o:/empower jace/']
+tagger = ["surveil", "mill-self"]
+pairs_with = ["mill.matters.surveil", "mill.matters.yours", "graveyard.self", "graveyard.return", "graveyard.cast_from"]
+[function.examples]
+must = ["Consider", "Doom Whisperer", "Sanctum Lurker"]
+must_not = ["Mirko, Obsessive Theorist"]
+
+[[function]]
+id = "mill.dig"
+label = "Digs, rest to your graveyard"
+role = "enabler"
+about = "Looks at or reveals cards from your library, keeps some and puts the rest into your graveyard, explore, Map tokens and manifest dread included (Grisly Salvage, Satyr Wayfinder, Fact or Fiction)."
+match = [
+  { scope = "text", pattern = '\b(?:looks? at|reveals?|exiles?) [^\n]*\byour library\b[^\n]*(?:\n(?:[^\n]*\n){0,4}?(?![^\n]*\bwould be put\b)[^\n]*)?\binto your graveyard\b(?! from)' },
+  { scope = "sentence", pattern = '\bputs? the (?:top|bottom) [^.]*\bof your library into your graveyard\b' },
+  { scope = "sentence", pattern = '^(?!whenever [^,]*\b(?:explores?|manifest dread)\b[^,]*, (?!.*\b(?:explores?|manifest dread)\b))[^.]*\b(?:explores?|manifest dread)\b(?!-)' },
+  { scope = "sentence", pattern = '\bcreates? [^.]*\bmap tokens?\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bcontroller creates\b', reason = "an opponent gets the Map tokens (Get Lost)" },
+]
+scryfall = ['o:/explore/', 'o:/manifest dread/', 'o:/map token/', '(o:/(looks? at|reveals?|exiles?|puts?) .*your library/ o:/into your graveyard/)']
+tagger = ["mill-self", "mill-any", "surveil"]
+pairs_with = ["mill.matters.yours", "graveyard.self", "graveyard.return", "graveyard.cast_from"]
+[function.examples]
+must = ["Spyglass Siren", "Grisly Salvage", "Satyr Wayfinder", "Fact or Fiction", "Grenzo, Dungeon Warden", "Path of Discovery"]
+must_not = ["Consider", "Get Lost"]
+
+[[function]]
+id = "mill.matters"
+label = "Mill matters"
+role = "group"
+about = "Payoffs for cards going from a library to a graveyard."
+tagger = ["synergy-mill"]
+
+[[function]]
+id = "mill.matters.yours"
+label = "Cards reaching your graveyard matter"
+role = "payoff"
+about = "Triggers or scales when cards are put into your graveyard from your library or from anywhere, or were milled (Sidisi, Brood Tyrant, The Gitrog Monster-style)."
+match = [
+  { scope = "sentence", pattern = '\bput (?:there|into (?:a )?graveyards?) from (?:your library|a library|libraries|anywhere(?: other than the battlefield)?) this turn\b|\bput into graveyards from anywhere\b|\binto a graveyard from (?:a library|anywhere other than the battlefield)\b' },
+  { scope = "sentence", pattern = '\bwhenever (?:(?!CARDNAME|this )[^,])*\bput into a graveyard from anywhere\b(?![^.]*\bexile that card)' },
+  { scope = "sentence", pattern = '\bput into your graveyard from (?:anywhere|your library|your hand or library)\b' },
+  { scope = "sentence", pattern = '\bwhenever (?:you|a player|one or more [a-z]* ?cards are) [^,]*\bmill(?:s|ed)?\b' },
+  { scope = "sentence", pattern = '\bdescended this turn\b|\bmilled this turn\b|\bwhenever you [^.]*, mill one or more cards\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould be put\b', reason = "a replacement, not a payoff" },
+  { scope = "sentence", pattern = '\bfrom anywhere, sacrifice this\b', reason = "a drawback — milling destroys it" },
+  { scope = "sentence", pattern = '\bwhen (?:this card|CARDNAME) is put into your graveyard\b', reason = "about this card only" },
+]
+scryfall = ['o:/put into your graveyard from (anywhere|your)/', 'o:/whenever .*mill/', 'o:/descended this turn/', 'o:/milled this turn/', 'o:/(put there|into a graveyard|into graveyards) from/']
+[function.examples]
+must = ["Sidisi, Brood Tyrant", "Kagha, Shadow Archdruid", "Dennick, Pious Apprentice // Dennick, Pious Apparition", "Syr Konrad, the Grim", "Zellix, Sanity Flayer", "Tato Farmer", "Ham Sandwich", "Centaur Vinecrasher", "Brass's Tunnel-Grinder // Tecutlan, the Searing Rift"]
+must_not = ["Mirko, Obsessive Theorist", "Walk-In Closet // Forgotten Cellar", "Gaea's Blessing", "Energy Field"]
+
+[[function]]
+id = "mill.matters.opponent"
+label = "Cards reaching opponents' graveyards matter"
+role = "payoff"
+about = "Triggers when cards are put into an opponent's graveyard or opponents mill, makes them mill more, or counts how full their graveyards are (Bloodchief Ascension, Bruvac the Grandiloquent)."
+match = [
+  { scope = "sentence", pattern = '\b(?:opponents?|player|they|controller) (?:has|have|had) [a-z]+ or more cards in their graveyards?\b|\bnumber of [a-z, /]*cards in (?:your opponents.|all opponents.|all|that player.s|an opponent.s|target opponent.s|defending player.s|the chosen player.s|its controller.s|their|target player.s) graveyards?\b(?! with the same name)|\bgraveyard has [a-z]+ or more cards\b|\bor more cards in a single graveyard\b|\bor more [a-z ]*cards total in all graveyards\b|\bfor each (?:[a-z]+ )*card in (?:their|that player.s|target (?:player|opponent).s|your opponents.|all|each) graveyards?\b(?! with the same name)' },
+  { scope = "sentence", pattern = '\bput (?:there|into (?:a )?graveyards?) from (?:their library|libraries)\b[^.]*this turn\b|\bput into graveyards from anywhere\b|\binto a graveyard from (?:a library|anywhere other than the battlefield)\b|\bput into [a-z ]*player.s graveyard from their library\b' },
+  { scope = "sentence", pattern = '\bput into (?:an opponent.s|their|a player.s) graveyard from (?:anywhere|their library|a library)\b' },
+  { scope = "sentence", pattern = '\b(?:whenever|if) (?:an opponent|a player) (?:[^,]* )?(?:would )?mills?\b|\bwhenever one or more [a-z]* ?cards are milled\b|\bin (?:all graveyards|a graveyard) that (?:was|were) (?:discarded or )?put there from (?:anywhere|a library)\b(?! other)|\bwhenever (?:(?!CARDNAME|this )[^,])*\bput into a graveyard from anywhere\b(?![^.]*\bexile that card)' },
+  { scope = "sentence", pattern = '\bin a graveyard that was milled this turn\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould be put\b', reason = "a replacement, not a payoff" },
+]
+scryfall = ["o:/put into (an opponent's|their|a player's) graveyard from/", 'o:/(whenever|if) (an opponent|a player) .*mills?/', 'o:/cards are milled/', 'o:/milled this turn/', 'o:/(put there|graveyards?) from/', 'o:/graveyard has .*or more/', 'o:/cards? (total )?in .*graveyards?/']
+[function.examples]
+must = ["Bloodchief Ascension", "Bruvac the Grandiloquent", "Sheoldred // The True Scriptures", "Drown in the Loch", "Visions of Beyond", "Swimmer in Nightmares", "Captain N'ghathrod", "Dennick, Pious Apprentice // Dennick, Pious Apparition", "Syr Konrad, the Grim", "Cruel Calculations", "Tato Farmer", "Avatar of Woe", "One Ring to Rule Them All", "The Wise Mothman", "Ghost of Ramirez DePietro", "Centaur Vinecrasher"]
+must_not = ["Ruin Crab", "Dauthi Voidwalker"]
+
+[[function]]
+id = "mill.matters.surveil"
+label = "Surveilling or exploring matters"
+role = "payoff"
+about = "Triggers when you surveil or explore, or improves it (Mirko, Obsessive Theorist, Enhanced Surveillance)."
+match = [
+  { scope = "sentence", pattern = '\bwhenever (?:you|an opponent) (?:[a-z]+ or |[a-z]+, (?:[a-z]+, )?or |[a-z]+, )?surveils?\b(?! x)' },
+  { scope = "sentence", pattern = '\beach time you surveil\b|\byou(?:.ve)? (?:scried or )?surveilled\b|\bwhenever a creature you control explores\b' },
+]
+scryfall = ['o:/whenever (you|an opponent) .*surveil/', 'o:/each time you surveil/', 'o:/surveilled/', 'o:/creature you control explores/']
+tagger = ["synergy-surveil"]
+[function.examples]
+must = ["Mirko, Obsessive Theorist", "Enhanced Surveillance", "Eye of Duskmantle", "Nicanzil, Current Conductor"]
+must_not = ["Consider"]
+
+[[function]]
+id = "mill.matters.self"
+label = "Reacts to being milled"
+role = "payoff"
+about = "Does something when it goes to the graveyard from the library or from anywhere (Narcomoeba, Creeping Chill, Gaea's Blessing)."
+match = [
+  { scope = "sentence", pattern = '\bwhen (?:this card|CARDNAME) is put into (?:your|a) graveyard from (?:your library|anywhere)\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bshuffle (?:it|CARDNAME) into\b|\banywhere, exile it\b', reason = "puts itself back or away — nothing gained by milling it" },
+]
+scryfall = ['o:/put into (your|a) graveyard from (your library|anywhere)/']
+[function.examples]
+must = ["Narcomoeba", "Creeping Chill", "Gaea's Blessing"]
+must_not = ["Stitcher's Supplier", "Vigor"]
+
+[[function]]
+id = "mill.empty"
+label = "An empty library matters"
+role = "payoff"
+about = "Wins or gets better with no cards left in a library (Laboratory Maniac, Jace, Wielder of Mysteries)."
+match = [
+  { scope = "sentence", pattern = '\bno cards in (?:your|their|a) library\b|\blibrary has no cards\b|\bempty library\b|\bgreater than or equal to the number of cards in your library\b' },
+]
+scryfall = ['o:/no cards in (your|their|a) library/', 'o:/library has no cards/', 'o:/empty library/', 'o:/equal to the number of cards in your library/']
+tagger = ["empty-library", "synergy-mill"]
+[function.examples]
+must = ["Laboratory Maniac", "Living Conundrum", "Platinum Persecutor", "Thassa's Oracle"]
+must_not = ["Consider"]
+
+# ---- mill: Tagger misses reviewed 2026-12
+[tagger_known_misses."mill.opponent"]
+"Arc-Slogger" = "exiles from your own library — nothing reaches a graveyard"
+"Bioplasm" = "exiles from your own library — nothing reaches a graveyard"
+"Bone Mask" = "exiles from your own library — nothing reaches a graveyard"
+"Chandra, Pyromaster" = "exiles from your own library — nothing reaches a graveyard"
+"Chaos Harlequin" = "exiles from your own library — nothing reaches a graveyard"
+"Deep Space 9" = "exiles from your own library — nothing reaches a graveyard"
+"Leveler" = "exiles from your own library — nothing reaches a graveyard"
+"Mystic Forge" = "exiles from your own library — nothing reaches a graveyard"
+"Paradigm Shift" = "exiles from your own library — nothing reaches a graveyard"
+"Precognition Field" = "exiles from your own library — nothing reaches a graveyard"
+"Puresight Merrow" = "exiles from your own library — nothing reaches a graveyard"
+"Rally the Horde" = "exiles from your own library — nothing reaches a graveyard"
+"The Meld Hound" = "exiles from your own library — nothing reaches a graveyard"
+"Wanda's Vision" = "exiles from your own library — nothing reaches a graveyard"
+"Unidentified Hovership" = "gives an opponent manifest dread — removal's drawback, not a mill"
+"Fear of Impostors" = "gives an opponent manifest dread — removal's drawback, not a mill"
+"Unwanted Remake" = "gives an opponent manifest dread — removal's drawback, not a mill"
+"Incarnation Technique" = "mills you — an opponent only through demonstrate's copy"
+"Nerf War" = "joke card"
+"Trash Panda" = "joke card"
+"Really Charming Prince" = "Un-card that names other cards"
+"Orochi Soul-Reaver" = "manifests from their library, no mill"
+"Psychic Surgery" = "exiles one card only when they shuffle"
+"Uba Mask" = "replaces draws"
+
+[tagger_known_misses."mill.each"]
+"Arc-Slogger" = "exiles from your own library — nothing reaches a graveyard"
+"Bone Mask" = "exiles from your own library — nothing reaches a graveyard"
+"Chandra, Pyromaster" = "exiles from your own library — nothing reaches a graveyard"
+"Deep Space 9" = "exiles from your own library — nothing reaches a graveyard"
+"Leveler" = "exiles from your own library — nothing reaches a graveyard"
+"Mystic Forge" = "exiles from your own library — nothing reaches a graveyard"
+"Paradigm Shift" = "exiles from your own library — nothing reaches a graveyard"
+"Puresight Merrow" = "exiles from your own library — nothing reaches a graveyard"
+"Rally the Horde" = "exiles from your own library — nothing reaches a graveyard"
+"The Meld Hound" = "exiles from your own library — nothing reaches a graveyard"
+"Valakut Exploration" = "exiles from your own library — nothing reaches a graveyard"
+"Cellar Door" = "target player only — mill.opponent"
+"Memory Vampire" = "target players only — mill.opponent"
+"Dakra Mystic" = "bins one revealed card per player, or they draw it"
+"Zur's Weirding" = "bins a would-be draw"
+"Grown from the Stump" = "challenge-deck card"
+"Morality Shift" = "swaps library and graveyard"
+"The Radioactive Gravymaker" = "one permanent's controller gets the rad counters"
+
+[tagger_known_misses."mill.matters"]
+"Cemetery Tampering" = "a 20-card hideaway condition on your own graveyard"
+"Isleback Spawn" = "a library of twenty or fewer, not an empty one"
+"Shelldock Isle" = "a library of twenty or fewer, not an empty one"
+"Zone of Flame" = "Un-card"

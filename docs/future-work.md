@@ -158,7 +158,7 @@ Small PRs, one per item.
   picks per card, and theirs is an online-only one. Keep a card when its legalities say it
   exists in paper (or check the `default_cards` bulk), then recheck every family's coverage.
   More families, authored the same way (`card-functions-author`): not covered yet are
-  mill, lifegain, evasion, haste and anthems.
+  lifegain, evasion, haste and anthems.
   Some legends keep a short name in their text (`Zurgo has indestructible`) that `normalize`
   doesn't turn into CARDNAME; the protect rules name seven of them — teach `normalize` instead.
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
