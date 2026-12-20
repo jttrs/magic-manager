@@ -147,6 +147,11 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | to (enabler) | `hand`, `top`, `battlefield` (nonland — lands are `land.put.search`), `graveyard`, `exile` — where the card found goes |
 | | other enablers | `wish` (from outside the game, learn), `opponent` (search an opponent's library: Bribery, Jester's Cap), `strip` (every copy from graveyard, hand and library: Surgical Extraction), `hate` (stops or takes over searches) |
 | | matters (payoff) | `matters` (a library is searched or shuffled; cards that act while you search) |
+| blink | others (enabler) | `now` (exile and return at once: Cloudshift), `delayed` (at the next end step, upkeep or combat, a bank that gives the cards back, or your own permanent exiled until this leaves) |
+| | self (enabler) | `self` (exiles itself and comes back: Aetherling, Norin) |
+| | rebuy (enabler) | `permanent` (your permanents back to hand, as an effect or a cost; ninjutsu, sneak, web-slinging), `land` (bounce lands, land-return costs) |
+| | enter triggers (enabler) | `double` (Panharmonicon), `stop` (Torpor Orb) |
+| | matters (payoff) | `matters` (your permanents leave, are exiled from the battlefield, or enter from exile; revolt, void) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -225,7 +230,7 @@ on `matters`. A lock on one kind of spell (Nullstone Gargoyle) is `lock`, not
 `narrow`.
 
 Protection: split by who is kept safe (`give`, `self`, `you`) and how. Blinking
-a creature to save it isn't covered. Family `ignore`s: taking protection away,
+a creature to save it is the `blink` family. Family `ignore`s: taking protection away,
 a token made with the keyword, phasing out an opponent's permanent, damage a
 card's own source would deal (a drawback), and "the same is true for hexproof,
 …" keyword lists. An ability granted in quotes (`Creatures you control have
@@ -253,6 +258,16 @@ artifact, enchantment, land or spell type, matched case-sensitively
 `find` leaf, `tutor-to-<zone>` on the `to` leaf, and both also on
 `tutor.opponent`, since Tagger doesn't separate whose library it is;
 `tutor-card` is shared by `any` and `limited` (transmute).
+
+Blink: a target "creature" counts even when the card doesn't say "you
+control" (Flickerwisp), since you can aim it at your own; one that names an
+opponent's doesn't. Family `ignore`s: coming back transformed (sagas, the
+Origins planeswalkers), coming back from the graveyard, and exile that lasts
+until the card leaves (Oblivion Ring is `removal.target.exile`). Tagger's
+`flicker-*` tags sit on `blink.others`, `flicker-slow` and
+`flicker-creature` also on `blink.self`, `alternate-cost-bounce` on
+`blink.rebuy`, `hate-etb` on `blink.stop` and `leaves-battlefield-trigger` on
+`blink.matters`.
 
 ## 4. Method: authoring or extending a function
 

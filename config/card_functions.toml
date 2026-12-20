@@ -2836,7 +2836,7 @@ must_not = ["Counterspell"]
 [[family]]
 id = "protect"
 label = "Protection"
-about = "Keeping things safe: your other permanents, the card itself, or you — can't be targeted (hexproof, shroud, ward, protection from), can't be destroyed (indestructible, regenerate, shield counters, umbra armor), phased out; damage prevented or redirected; spells that can't be countered. Blinking a creature to save it is not covered here."
+about = "Keeping things safe: your other permanents, the card itself, or you — can't be targeted (hexproof, shroud, ward, protection from), can't be destroyed (indestructible, regenerate, shield counters, umbra armor), phased out; damage prevented or redirected; spells that can't be countered. Blinking a creature to save it is the blink family."
 probe = '\bhexproof\b|\bshroud\b|\bindestructible\b|\bward\b|\bprotection from\b|\bcan.t be (?:countered|the targets?)\b|\bphases? out\b|\bregenerates?\b|\bprevent\b|\bshield counters?\b|\b(?:totem|umbra) armor\b|\bwould be destroyed\b|\bbecomes? the target of\b[^.]*\bcounter (?:that|it)\b|\bcan.t lose the game\b|\bdon.t lose the game\b|\bwould lose the game\b|\bdamage minus\b|\byour life total can.t change\b|\bsplit second\b|\broyal role token\b|\bthat target\b[^.]*\bcosts? [^.]*\bmore\b|\bdamage\b[^.]*\bis dealt to [^.]*\binstead\b'
 ignore = [
   { scope = "sentence", pattern = '\bdidn.t have\b|\bcan.t have or gain\b|\bloses? (?:hexproof|shroud|ward|indestructible|protection)\b|\bward abilities of\b', example = "Soul Sear", reason = "takes protection away, or gets around it" },
@@ -3633,3 +3633,210 @@ must_not = ["Demonic Tutor"]
 
 [tagger_known_misses."tutor.matters"]
 "Fetching Garden" = "Un-card or playtest card"
+
+# ===================================================================== blink
+
+[[family]]
+id = "blink"
+label = "Blink"
+about = "Exiling your own permanents and bringing them back, or picking them back up, to reuse what they do when they enter, to dodge removal or to reset them; plus doubling, stopping and being paid for permanents entering or leaving. Cards that exile themselves to return transformed, and exile that lasts until another card leaves (removal), aren't blink."
+probe = '\bexiles?\b[^.]*\b(?:and|then) (?:you may )?returns?\b[^.]*\bto the battlefield\b|\breturns? (?:it|them|him|her|that card|those cards|each of them|the exiled cards?|this creature|CARDNAME) to the battlefield\b|\bexiled with (?:this|CARDNAME)[^.]*\bto the battlefield\b|\bexiles? [^.]*\byou (?:control|own)\b[^.]*\buntil [^.]*\bleaves the battlefield\b|\breturns? (?:(?!\bgraveyards?\b|\bcards?\b)[^.])*\byou (?:control|own)\b[^.]*\bhands?\b|\b(?:ninjutsu|sneak|web-slinging) (?:— )?\{|\bentering\b[^.]*\b(?:causes?|don.t cause)\b|^(?:[^.—]*— )?whenever (?:(?!\bthis (?:creature|permanent|artifact|enchantment)\b|\bCARDNAME\b)[^,])*\bleaves? the battlefield\b|\bleft the battlefield\b|\bwhenever [^,]*\b(?:exiled|put into exile) from the battlefield\b|\b(?:enters?|entered) from exile\b'
+ignore = [
+  { scope = "sentence", pattern = '\b(?:transformed|converted|flipped)\b', example = "Azusa's Many Journeys // Likeness of the Seeker", reason = "comes back transformed — a flip, not a blink" },
+  { scope = "sentence", pattern = '\bdies?\b[^.]*\breturns? [^.]*\bto the battlefield\b|\bwould die\b|\bwhen that token dies\b|^otherwise, return it to the battlefield\b|\bgraveyard\b[^.]*\breturns? (?:it|that card|them)\b|\bsacrifice\b[^.]*: return that card\b|\bfrom (?:your|their|its owner.s|a) graveyards?\b[^.]*\bto the battlefield\b', example = "Undying Malice", reason = "back from the graveyard — the graveyard family" },
+  { scope = "text", pattern = '\b(?:graveyards?|dies?|sacrifices?|discards?|mills?)\b(?![^\n]*\bexiles? (?!it\b|that card\b))[^\n]*\n(?:(?![^\n]*\bexiles? (?!it\b|that card\b))[^\n]*\n){0,4}?(?![^\n]*\bexiles? (?!it\b|that card\b))[^\n]*\breturns? (?:it|them|that card|those cards|each of them|this creature|the exiled card|a card exiled with this enchantment) to the battlefield\b[^\n]*', example = "Angelic Renewal", reason = "the card came from a graveyard, a sentence earlier — the graveyard family" },
+  { scope = "sentence", pattern = '\bleaves the battlefield, (?:[^.]*, )?(?:then )?return (?:the exiled|all cards exiled|it)\b|\bthat token leaves the battlefield\b', example = "Journey to Nowhere", reason = "exile that lasts until the card leaves — removal" },
+  { scope = "sentence", pattern = '^(?![^.]*\bexile)[^.]*\breturns? [^.]*\bto the battlefield (?:tapped )?under (?:your|an opponent.s|that player.s) control(?:\.?$| at the beginning of their)|\ban opponent.s choice and return the other\b', example = "Vindictive Triumph", reason = "takes the card for you — theft or reanimation, not a blink" },
+  { scope = "sentence", pattern = '\breturn (?:each other card|all other permanent cards|two cards) exiled with\b|\bassimilated with this\b|^each player returns those cards\b|^then return the exiled cards to the battlefield under your control\b|\bend step, return it to the battlefield tapped\b', example = "Mystifying Maze", reason = "gives back what an opponent lost — the end of a removal effect" },
+  { scope = "sentence", pattern = '\bwould enter from exile\b', example = "Don't Blink", reason = "stops cards from coming back out of exile" },
+]
+
+[[function]]
+id = "blink.others"
+label = "Blinks your permanents"
+role = "group"
+about = "Enablers: exile a permanent (yours, or any target) and return it to the battlefield."
+tagger = ["flicker-creature", "flicker-permanent", "flicker-nonland", "flicker-artifact", "flicker-land", "flicker-slow"]
+pairs_with = ["blink.double", "blink.matters"]
+
+[[function]]
+id = "blink.others.now"
+label = "Blinks at once"
+role = "enabler"
+about = "Exiles a permanent and returns it right away, so its enter abilities happen again (Cloudshift, Ephemerate, Restoration Angel)."
+match = [
+  { scope = "sentence", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|until|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\b(?:and|then) (?:you may )?returns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) (?![^.]*\b(?:at the beginning of|at end of combat|on your next turn|until (?:that|your) ))to the battlefield\b(?! transformed)' },
+  { scope = "sentence", pattern = '^(?:(?!\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b)[^.])*\bexiles? it, then returns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) to the battlefield\b(?! transformed)' },
+  { scope = "text", pattern = '(?<![^\n])(?:(?!\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\bdies\b)[^\n])*\bexiles? it\.?\n(?:if you do, )?returns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) (?![^\n]*(?:at the beginning of|at end of combat|on your next turn|until (?:that|your) ))to the battlefield\b(?! transformed)' },
+  { scope = "text", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|until|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\.?\n(?:if you (?:do|controlled it), |then )?(?:you may )?returns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) (?![^\n]*(?:at the beginning of|at end of combat|on your next turn|until (?:that|your) ))to the battlefield\b(?! transformed)' },
+]
+scryfall = ['(o:/exiles?/ o:/returns? (it|them|that card|those cards|each|the exiled)/)', "!\"There // They're // Their\""]
+[function.examples]
+must = ["Cloudshift", "Ephemerate", "Restoration Angel", "Felidar Guardian", "Ghostly Flicker", "Gossip's Talent", "Long River Lurker", "Gilraen, Dúnedain Protector"]
+must_not = ["Flickerwisp", "Oblivion Ring", "Argent Sphinx", "Path to Exile"]
+
+[[function]]
+id = "blink.others.delayed"
+label = "Blinks until later"
+role = "enabler"
+about = "Exiles a permanent and returns it at the next end step, upkeep or combat, or banks it to return later (Flickerwisp, Eerie Interlude, Cold Storage)."
+match = [
+  { scope = "text", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|until|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\.?\n(?:(?!(?:whenever|when (?!you do)|if you would|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|if you would|[+−]?[\dX]+:|•|\{))[^\n]*\breturns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) to the battlefield\b[^\n]*(?:at the beginning of|at end of combat|on your next turn|until (?:that|your) )' },
+  { scope = "text", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|until|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\.?\n(?:(?!(?:whenever|when (?!you do)|if you would|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?:if you don.t, )?(?:at the beginning of|at end of combat|on your next turn|until (?:that|your) )[^\n]*\breturns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) to the battlefield\b' },
+  { scope = "text", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|until|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\.?\n(?:at the beginning of|at end of combat|on your next turn|until (?:that|your) )[^\n]*\n[^\n]*\breturns? (?:it|them|him|her|that card|those cards|the exiled cards?|each of them|that permanent|those permanents) to the battlefield\b' },
+  { scope = "sentence", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\byou (?:control|own)\b[^.]*\buntil [^.]*\bleaves the battlefield\b' },
+  { scope = "text", pattern = '\bexiles? (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|it\b|this card|that card|the top|a card|all cards)(?:(?!(?<!other than )\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b|\b(?:cards? from|cards? exiled|graveyards?|library|libraries|hand|top|until|an opponent controls|opponents control|you don.t control|instead)\b)[^.\n])*\.?\n(?:[^\n]*\n){0,3}?(?:[IVX]+ — |[^\n]*\bsacrifice this [a-z]+: |if you do, )returns? (?:the exiled card|(?:all|an?|each|two) (?:other )?(?:creature |permanent )?cards? exiled with (?:this|CARDNAME)[a-z ]*) to the battlefield\b' },
+]
+scryfall = ['(o:/exiles?/ o:/returns? (it|them|that card|those cards|each|the exiled)/)', 'o:/exiles? .*you (control|own).*until .*leaves/', 'o:/returns? (all|an?|each|two) .*exiled with/']
+[function.examples]
+must = ["Flickerwisp", "Charming Prince", "Abdel Adrian, Gorion's Ward", "Koya, Death from Above", "Eerie Interlude", "Otherworldly Journey", "Cold Storage", "The Princess Takes Flight"]
+must_not = ["Cloudshift", "Oblivion Ring", "Argent Sphinx", "Purgatory"]
+
+[[function]]
+id = "blink.self"
+label = "Blinks itself"
+role = "enabler"
+about = "Exiles itself and comes back, dodging removal or reusing its own enter ability (Aetherling, Norin the Wary, Argent Sphinx)."
+match = [
+  { scope = "sentence", pattern = '\bexiles? (?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b[^.]*\breturns? (?:it|him|her|CARDNAME|them|those cards) to the battlefield\b(?! transformed)' },
+  { scope = "text", pattern = '\bexiles? (?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b(?!:|[^\n]*\bdeath counter)[^\n]*\n(?:[^\n]*\n){0,2}?[^\n]*\breturns? (?:it|him|her|CARDNAME|them|that card|this card|this creature) to the battlefield\b(?! transformed)' },
+  { scope = "text", pattern = '(?<![^\n])(?:(?!\bdies\b)[^\n])*\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b(?:(?!\bdies\b)[^\n])*, (?:you may )?exile it\b[^\n]*\n(?:if you do, )?[^\n]*\breturns? it to the battlefield\b(?! transformed)' },
+  { scope = "sentence", pattern = '\b(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar)\b[^.]*, (?:you may )?exile it\b[^.]*\breturn (?:it|those cards) to the battlefield\b(?! transformed)' },
+]
+scryfall = ['(o:/exiles?/ o:/returns? (it|them|that card|those cards|each|the exiled)/)', '(o:/exiles?/ o:/returns? (him|her|this creature|~) to the battlefield/)']
+tagger = ["flicker-self", "flicker-slow", "flicker-creature"]
+pairs_with = ["blink.matters"]
+[function.examples]
+must = ["Argent Sphinx", "Norin the Wary", "Stenn, Paranoid Partisan", "Deadeye Navigator", "Meandering Towershell", "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno"]
+must_not = ["Azusa's Many Journeys // Likeness of the Seeker", "Cloudshift"]
+
+[[function]]
+id = "blink.rebuy"
+label = "Returns your permanents to hand"
+role = "group"
+about = "Enablers: pick your own permanents back up to replay them."
+tagger = ["alternate-cost-bounce"]
+pairs_with = ["blink.matters"]
+
+[[function]]
+id = "blink.rebuy.permanent"
+label = "Picks up your permanents"
+role = "enabler"
+about = "Returns a creature or other nonland permanent you control to your hand, as an effect or a cost (Shepherd of the Flock, Species Gorger, Riptide Laboratory, ninjutsu)."
+match = [
+  { scope = "sentence", pattern = '\breturns? (?:(?!\bgraveyards?\b|\bcards?\b|\bopponents?\b|\byou don.t\b)[^.])*?(?<!land )(?<!lands )(?<!island )(?<!islands )(?<!swamps )(?<!mountain )(?<!forest )(?<!plains )(?<!swamp )(?<!mountains )(?<!forests )\byou (?:control|own)\b[^.]*\bhands?\b' },
+  { scope = "sentence", pattern = '\b(?:ninjutsu|sneak|web-slinging) (?:— )?\{' },
+]
+scryfall = ['o:/returns? .*you (control|own).*hand/', 'kw:ninjutsu', 'kw:sneak', 'kw:web-slinging', 'o:/(ninjutsu|sneak|web-slinging).*[{]/']
+[function.examples]
+must = ["Shepherd of the Flock // Usher to Safety", "Species Gorger", "Riptide Laboratory", "Fear of Isolation", "Ninja of the Deep Hours"]
+must_not = ["Selesnya Sanctuary", "Unsummon"]
+
+[[function]]
+id = "blink.rebuy.land"
+label = "Picks up your lands"
+role = "enabler"
+about = "Returns lands you control to your hand: bounce lands, land-return costs, extra land drops (Selesnya Sanctuary, Trade Routes, Gush)."
+match = [
+  { scope = "sentence", pattern = '\breturns? (?:(?!\bgraveyards?\b|\bcards?\b|\bopponents?\b|\byou don.t\b)[^.])*?\b(?:lands?|islands?|swamps?|mountains?|forests?|plains) you control\b[^.]*\bhands?\b' },
+]
+scryfall = ['o:/returns? .*(lands?|islands?|swamps?|mountains?|forests?|plains) you control.*hand/']
+pairs_with = ["land.landfall"]
+[function.examples]
+must = ["Selesnya Sanctuary", "Trade Routes", "Gush", "Meloku the Clouded Mirror"]
+must_not = ["Species Gorger"]
+
+[[function]]
+id = "blink.double"
+label = "Doubles enter triggers"
+role = "enabler"
+about = "A permanent entering (or leaving) makes abilities trigger an additional time (Panharmonicon, Yarok, Ancient Greenwarden)."
+match = [
+  { scope = "sentence", pattern = '\bentering\b[^.]*\bcauses? a triggered ability\b[^.]*\badditional time\b|\bentering\b[^.]*\bcauses? a triggered ability\b[^.]*\bcopy that ability\b' },
+  { scope = "text", pattern = '\bentering causes a triggered ability\b[^\n]*\n[^\n]*\badditional time\b' },
+]
+scryfall = ['o:/entering.*additional time/', 'o:/entering.*triggered ability.*copy that ability/', '(o:/entering causes a triggered ability/ o:/additional time/)']
+pairs_with = ["blink.others", "land.landfall"]
+[function.examples]
+must = ["Panharmonicon", "Yarok, the Desecrated", "Ancient Greenwarden", "Aboleth Spawn", "The Fish Brewer"]
+must_not = ["Cloudshift", "Torpor Orb"]
+
+[[function]]
+id = "blink.stop"
+label = "Stops enter triggers"
+role = "enabler"
+about = "Permanents entering don't cause abilities to trigger (Torpor Orb, Hushbringer)."
+match = [
+  { scope = "sentence", pattern = '\bentering\b[^.]*\bdon.t cause\b[^.]*\btrigger\b|\bentering causes a triggered ability to trigger\b[^.]*\bcounter that ability\b' },
+]
+scryfall = ["o:/entering.*don't cause/", 'o:/entering causes.*counter that ability/']
+tagger = ["hate-etb"]
+[function.examples]
+must = ["Torpor Orb", "Hushbringer", "Strict Proctor"]
+must_not = ["Panharmonicon"]
+
+[[function]]
+id = "blink.matters"
+label = "Leaving or returning matters"
+role = "payoff"
+about = "Triggers when your permanents leave the battlefield, are exiled from it, or enter from exile (Soulherder, Dour Port-Mage, Luminous Phantom)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^.—]*— )?(?:• [^—]*— )?whenever (?!(?:this (?!turn|way|spell|ability|game|combat|mana|card)[a-z]+|CARDNAME|Norin|Sol.Kanar) (?:enters or )?leaves)(?:(?!\btarget|\benchanted\b|\bequipped\b)[^,])*\bleaves? the battlefield\b' },
+  { scope = "sentence", pattern = '\bwhenever [^,]*\b(?:is|are) (?:exiled|put into exile) from the battlefield\b|\bexiles? one or more permanents from the battlefield\b|\bwhenever [^,]*\bdies or is put into exile\b' },
+  { scope = "sentence", pattern = '\bleft the battlefield\b' },
+  { scope = "sentence", pattern = '(?<!would )\b(?:enters?|entered) from exile\b' },
+]
+scryfall = ['o:/left the battlefield/', 'o:/whenever .*leaves? the battlefield/', 'o:/(exiled|put into exile) from the battlefield/', 'o:/(enters?|entered) from exile/', 'o:/permanents from the battlefield/', 'o:/dies or is put into exile/']
+tagger = ["leaves-battlefield-trigger"]
+[function.examples]
+must = ["Soulherder", "Dour Port-Mage", "Lunarch Veteran // Luminous Phantom", "Extraordinary Journey", "Ranar the Ever-Watchful", "Athreos, Shroud-Veiled", "Fatal Push"]
+must_not = ["Cloudshift", "Oblivion Ring"]
+
+# ---- blink: Tagger misses reviewed 2026-12
+[tagger_known_misses."blink.others"]
+"All-Fates Stalker" = "exiles until it leaves — removal"
+"Niko, Spark of Victory" = "exiles until a Shard leaves — removal"
+"Battle at the Helvault" = "exiles until the Saga leaves — removal"
+"Become Anonymous" = "comes back face down as a cloaked card among two others"
+"Blood for Bones" = "returns cards from the graveyard"
+"Rescue from the Underworld" = "returns a sacrificed creature — the graveyard family"
+"Side Quest" = "Un-card or sticker sheet"
+"Landfill" = "Un-card or sticker sheet"
+"Suspend" = "gives the exiled creature suspend"
+"Sword of Hearth and Home" = "exiles, searches for a land, then puts both onto the battlefield — one-off wording"
+"Dimensional Breach" = "each player gets one card back per upkeep"
+"The Grand Tour" = "Un-card or sticker sheet"
+"Thieves' Auction" = "players draft the exiled permanents"
+"Release to the Wind" = "the owner may cast the exiled card"
+
+[tagger_known_misses."blink.self"]
+"Displacer Kitten" = "'another creature' can't be itself; Tagger counts the creature that blinks others"
+"Mistmeadow Witch" = "'another creature' can't be itself; Tagger counts the creature that blinks others"
+"Oji, the Exquisite Blade" = "'another creature' can't be itself; Tagger counts the creature that blinks others"
+"Flickerform" = "blinks the creature it enchants — blink.others.delayed"
+"Jeskai Infiltrator" = "comes back face down, manifested"
+"Sengir Nosferatu" = "a Bat token brings it back"
+"Senu, Keen-Eyed Protector" = "comes back when a legendary creature attacks unblocked"
+"Shifty Doppelganger" = "comes back when the creature it put in is sacrificed"
+"Tatsumasa, the Dragon's Fang" = "comes back when its token dies"
+
+[tagger_known_misses."blink.stop"]
+"Aboleth Spawn" = "copies the trigger — blink.double"
+
+[tagger_known_misses."blink.matters"]
+"Cool Fluffy Loxodon" = "Un-card or sticker sheet"
+"Deep-Fried Plague Myr" = "Un-card or sticker sheet"
+"Goblin Coward Parade" = "Un-card or sticker sheet"
+"Yawgmoth Merfolk Soul" = "Un-card or sticker sheet"
+"The Weekly Princess" = "Un-card or sticker sheet"
+"Zone of Flame" = "Un-card or sticker sheet"
+"Curator's Ward" = "an Aura's or Aura-like trigger on one enchanted or chosen permanent"
+"Traveling Plague" = "an Aura's or Aura-like trigger on one enchanted or chosen permanent"
+"Valor of the Worthy" = "an Aura's or Aura-like trigger on one enchanted or chosen permanent"
+"Zenos yae Galvus // Shinryu, Transcendent Rival" = "an Aura's or Aura-like trigger on one enchanted or chosen permanent"
+"Terminal Velocity" = "the trigger is on a token or creature it made or chose, not on your permanents leaving"
+"Weapons Manufacturing" = "the trigger is on a token or creature it made or chose, not on your permanents leaving"
+"Elemental Expressionist" = "the trigger is on a token or creature it made or chose, not on your permanents leaving"
+"Aang, at the Crossroads // Aang, Destined Savior" = "'when another creature leaves', once, to transform"
+"Candlekeep Sage" = "gives the commander its own enter-or-leave trigger"
+"Mistbind Clique" = "champion's return is in reminder text"
