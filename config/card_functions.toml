@@ -3852,3 +3852,355 @@ must_not = ["Cloudshift", "Oblivion Ring"]
 "Aang, at the Crossroads // Aang, Destined Savior" = "'when another creature leaves', once, to transform"
 "Candlekeep Sage" = "gives the commander its own enter-or-leave trigger"
 "Mistbind Clique" = "champion's return is in reminder text"
+
+# ===================================================================== discard
+
+[[family]]
+id = "discard"
+label = "Discard"
+about = "Making players discard, discarding your own cards as a cost or an effect, and being paid for discards or for an empty hand."
+probe = '\bdiscard(?:s|ed|ing)?\b|\bmadness\b|\bno cards in (?:hand|your hand|their hand)\b|\bmayhem\b|\bjump-start\b|\bretrace\b|\bconniv\w+|\bcreates? [^.]*\bblood tokens?\b'
+ignore = [
+  { scope = "sentence", pattern = '\bdiscard this card\b[^.]*:|^channel\b|\byou may discard this card any time\b', example = "Jiwari, the Earth Aflame", reason = "discards itself from hand as its own cost (channel, cycling-style) — not an outlet for other cards" },
+  { scope = "sentence", pattern = '\bward—', example = "Mighty Servant of Leuk-o", reason = "ward: the opponent pays by discarding — protect.ward" },
+  { scope = "sentence", pattern = '^(?![^.]*\bdiscards?\b)[^.]*\b(?:discarded (?:this way|cards?)|card you discarded|you discarded the card|card that player discarded|discarded [^.,]*\bthis way)\b|\b(?:when|if|who didn.t) (?:(?!\bdiscards?\b)[^.])*\bdiscards? [^.,]*\bthis way\b', example = "Ninja's Blades", reason = "counts or uses the cards its own effect just discarded" },
+  { scope = "sentence", pattern = '\bwhenever a creature you control connives\b|\bwhen it connives this way\b|\bwhenever you create a blood token\b|\bthat player creates a blood token\b', example = "Glorious Purpose", reason = "pays off conniving or Blood tokens, or gives an opponent one — no discard of yours" },
+  { scope = "sentence", pattern = '^crown of madness\b', example = "Bloodboil Sorcerer", reason = "an ability named Madness, not the keyword" },
+  { scope = "sentence", pattern = '^that player discards that card, then puts it on top\b', example = "The Grand Tour", reason = "part of moving a permanent through hand and library — not a card lost from hand" },
+  { scope = "sentence", pattern = '\bdiscard two cards: this aura.s controller sacrifices it\b', example = "Soul Ransom", reason = "an outlet only opponents may use" },
+  { scope = "sentence", pattern = '\bcomplement of cards in hand\b', example = "Bureaucracy", reason = "joke card" },
+  { scope = "sentence", pattern = '\bcan.t cause you to discard\b', example = "Tamiyo, Collector of Tales", reason = "stops you being made to discard" },
+]
+
+[[function]]
+id = "discard.opponent"
+label = "Makes opponents discard"
+role = "group"
+about = "Enablers: another player loses cards from hand."
+tagger = ["discard", "discard-outlet", "loot", "rummage"]
+pairs_with = ["discard.matters.opponent", "discard.empty.opponent"]
+
+[[function]]
+id = "discard.opponent.theirs"
+label = "Opponents discard (their choice)"
+role = "enabler"
+about = "A target player, an opponent or each opponent discards cards they choose, or their whole hand (Mind Rot, Liliana's Specter, Hymn-style effects that aren't random)."
+match = [
+  { scope = "sentence", pattern = '^(?:(?!\bunless\b|\bvillainous choice\b)[^.])*?\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|that (?:player|opponent)(?:.s controller)?|that (?:player )?or that (?:planeswalker|permanent).s controller|defending player|attacking player|those players|the player|enchanted player|(?:its|that creature.s|that spell.s) controller|they|opponents)(?:(?!\bunless\b|\bmay\b|\bplayer\b|\bopponent\b|\byou\b)[^.])*?\bdiscards? (?!that card|those cards|it\b|them\b|one of|the (?:chosen|most)|all (?!the cards|cards from)|each card|each nonland|a card with that name|a card of your choice|[^.]*\bat random\b)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\beach player.s\b|\bwhenever a player casts\b|\bwhenever a permanent is returned\b|\bif a player would draw\b|^if that player can.t, they discard\b', reason = "hits every player, you included — discard.each" },
+  { scope = "sentence", pattern = '\btarget player (?:draws\b[^.]*\bdiscards|discards any number\b[^.]*\bdraws)\b|\binstead that player draws\b[^.]*\bdiscards\b', reason = "a loot you can aim at yourself — discard.you.effect" },
+  { scope = "sentence", pattern = '^(?![^.]*\bdiscards\b)[^.]*\bwho didn.t\b[^.]*\bdiscard\b', reason = "only checks who already discarded" },
+  { scope = "sentence", pattern = '^(?![^.]*\bdiscards\b)(?![^.]*\b(?:have|each|they|must|you and) [^,.:]*\bdiscard\b)[^.]*(?:, |: )(?:draws? [^.]*then )?discard\b', reason = "you discard, whoever the trigger is about" },
+  { scope = "sentence", pattern = '^then that player discards [^.]* unless they discard\b', reason = "the second half of a loot you can aim at yourself (Compulsive Research)" },
+  { scope = "sentence", pattern = '\byou and [^.]*\beach\b', reason = "you discard too — discard.each" },
+  { scope = "sentence", pattern = '\beach player\b(?![^.]*\beach opponent discards)', reason = "hits every player, you included — discard.each" },
+]
+scryfall = ['o:/(players?|opponents?|controller|they|then) .*discards?/']
+[function.examples]
+must = ["Invasion of Amonkhet // Lazotep Convert", "Mind Rot", "Liliana's Specter", "Ravenous Rats"]
+must_not = ["Duress", "Necrogen Mists", "Looter il-Kor", "Compulsive Research", "Oppression", "Cephalid Coliseum", "Osseous Sticktwister", "Eumidian Wastewaker", "Windfall"]
+
+[[function]]
+id = "discard.opponent.pick"
+label = "Takes the card you pick"
+role = "enabler"
+about = "Looks at a hand and makes that player discard what you choose or what you named (Duress, Thoughtseize, Persecute)."
+match = [
+  { scope = "sentence", pattern = '\breveals? (?:their|two|[^.]*from their) (?:hand|cards)\b[^.]*\bdiscards? (?![^.]*\bat random\b)' },
+  { scope = "text", pattern = '\b(?:reveals? (?:their|[^.\n]*from their) hand|look at [^.\n]*\bhand)\b[^\n]*\n(?:[^\n]*\n){0,3}?[^\n]*\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|that (?:player|opponent)(?:.s controller)?|that (?:player )?or that (?:planeswalker|permanent).s controller|defending player|attacking player|those players|the player|enchanted player|(?:its|that creature.s|that spell.s) controller|they|opponents) (?:then )?discards? (?:that card|those cards|it\b|them\b|a card with|all |the most recently)' },
+  { scope = "text", pattern = '\blooks at [^.\n]*\bhand\b[^\n]*\n[^\n]*\bdiscards? that card\b|\breveals them one by one\b[^\n]*\n[^\n]*\bdiscards?\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\beach player\b', reason = "every player reveals and discards — discard.each" },
+  { scope = "sentence", pattern = '\breveals? [^.]*\bat random from their hand\b', reason = "the cards are random — discard.opponent.random" },
+]
+scryfall = ['(o:/hand/ o:/discards? (that card|those cards|it|all|a card of your choice)/)', '(o:/reveal.* hand/ o:/discard/)', 'o:/reveals them one by one/']
+[function.examples]
+must = ["Duress", "Thoughtseize", "Persecute", "Subcontract", "Zyym, Mesmeric Lord"]
+must_not = ["Mind Rot", "Noxious Vapors", "Rise // Fall"]
+
+[[function]]
+id = "discard.opponent.random"
+label = "Opponents discard at random"
+role = "enabler"
+about = "Another player discards at random (Hymn to Tourach, Hypnotic Specter)."
+match = [
+  { scope = "sentence", pattern = '\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|that (?:player|opponent)(?:.s controller)?|that (?:player )?or that (?:planeswalker|permanent).s controller|defending player|attacking player|those players|the player|enchanted player|(?:its|that creature.s|that spell.s) controller|they|opponents)(?:(?!\bunless\b|\byou\b)[^.])*?\bdiscards? [^.]*\bat random\b' },
+  { scope = "sentence", pattern = '\breveals? [^.]*\bat random from their hand, then discards\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\beach player.?s?\b', reason = "hits every player, you included — discard.each" },
+]
+scryfall = ['o:/discards? .*at random/', 'o:/reveals? .*at random from their hand.*discards/']
+[function.examples]
+must = ["Hymn to Tourach", "Hypnotic Specter", "Rise // Fall"]
+must_not = ["Desperate Ravings", "Burning Inquiry"]
+
+[[function]]
+id = "discard.opponent.unless"
+label = "Discard or else"
+role = "enabler"
+about = "Offers another player a choice between discarding and something worse (Torment of Hailfire, Painful Quandary)."
+match = [
+  { scope = "sentence", pattern = '\bunless (?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|that (?:player|opponent)(?:.s controller)?|that (?:player )?or that (?:planeswalker|permanent).s controller|defending player|attacking player|those players|the player|enchanted player|(?:its|that creature.s|that spell.s) controller|they|opponents)(?:(?!\byou\b)[^.])*\bdiscards?\b' },
+  { scope = "sentence", pattern = '\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|that (?:player|opponent)(?:.s controller)?|that (?:player )?or that (?:planeswalker|permanent).s controller|defending player|attacking player|those players|the player|enchanted player|(?:its|that creature.s|that spell.s) controller|they|opponents) discards? [^.]*\bunless (?:they|that player) (?:pays?|has|have|puts?)\b' },
+  { scope = "sentence", pattern = '\bvillainous choice\b[^.]*\bdiscards?\b' },
+  { scope = "sentence", pattern = '\b(?:any player|target (?:player|opponent)s?|each (?:of your |other |of those )?(?:opponents?|player)(?! on your team)|an opponent|that (?:player|opponent)(?:.s controller)?|that (?:player )?or that (?:planeswalker|permanent).s controller|defending player|attacking player|those players|the player|enchanted player|(?:its|that creature.s|that spell.s) controller|they|opponents) may (?:(?!\byou\b)[^.])*\bdiscard\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\beach player\b', reason = "every player does, you included — discard.each" },
+  { scope = "sentence", pattern = '^then that player discards [^.]* unless they discard\b', reason = "the second half of a loot you can aim at yourself (Compulsive Research)" },
+]
+scryfall = ['o:/unless .*discards?/', 'o:/villainous choice/', 'o:/discards? .*unless/', 'o:/(opponents?|player|controller|they) may .*discard/']
+[function.examples]
+must = ["Skullscorch", "Tainted Specter", "Torment of Hailfire", "Painful Quandary", "Breathstealer's Crypt", "Great Intelligence's Plan", "Professor Onyx"]
+must_not = ["Mind Rot", "Will of the Jeskai", "Compulsive Research"]
+
+[[function]]
+id = "discard.each"
+label = "Everyone discards"
+role = "enabler"
+about = "Each player discards, you included (Windfall, Delirium Skeins, Necrogen Mists)."
+match = [
+  { scope = "sentence", pattern = '\beach (?:player(?!.s\b)|friend)(?! on your team)(?:(?!\beach opponent\b)[^.])*?\bdiscards?\b' },
+  { scope = "sentence", pattern = '\bplayers (?:sacrifice [^.]* and )?discard\b' },
+  { scope = "sentence", pattern = '\beach player.s [^,.]*, (?:if [^,]*, )?that player [^.]*\bdiscards?\b' },
+  { scope = "sentence", pattern = '\bwhenever a player casts\b[^,]*, that player [^.]*\bdiscards?\b|\bwhenever a permanent is returned\b[^,]*, that player discards\b' },
+  { scope = "sentence", pattern = '\byou and [^.]*\beach\b[^.]*\bdiscard\b' },
+  { scope = "sentence", pattern = '\bthe first player may discard\b' },
+  { scope = "sentence", pattern = '\bif a player would draw\b[^.]*\bthat player discards\b' },
+  { scope = "text", pattern = '\beach player.s upkeep, that player [^\n]*\nif that player can.t, they discard\b' },
+]
+scryfall = ['o:/each player.*discards?/', 'o:/players .*discard/', 'o:/that player .*discards?/', 'o:/you and .*each .*discard/', 'o:/first player may discard/', 'o:/friend discards/']
+tagger = ["discard-symmetrical", "discard", "discard-outlet", "loot", "rummage"]
+pairs_with = ["discard.matters.opponent", "discard.empty.opponent", "discard.matters.you", "discard.matters.self", "discard.empty.you", "graveyard.self", "graveyard.return"]
+[function.examples]
+must = ["Balance", "Windfall", "Delirium Skeins", "Necrogen Mists", "Oppression", "Warped Devotion", "Zurzoth, Chaos Rider", "Oath of Scholars", "Magus of the Chains", "Doom Foretold"]
+must_not = ["Mind Rot", "Hostile Investigator"]
+
+[[function]]
+id = "discard.you"
+label = "Discards your own cards"
+role = "group"
+about = "Enablers: ways to discard from your own hand."
+tagger = ["discard", "discard-outlet", "loot", "rummage"]
+pairs_with = ["discard.matters.you", "discard.matters.self", "discard.empty.you", "graveyard.self", "graveyard.return"]
+
+[[function]]
+id = "discard.you.free"
+label = "Free discard outlet"
+role = "outlet"
+about = "Discards cards as the whole cost of an ability: no mana, no tapping (Wild Mongrel, Noose Constrictor)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^:{]*— )?(?:\{0\}, |[^:{]*, )?(?:[^:{,]* or )?discard (?!this card|CARDNAME)[^:{]*:' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bthis aura.s controller sacrifices\b', reason = "only opponents may pay it (Soul Ransom)" },
+]
+scryfall = ['o:/discard [^:]*:/']
+tagger = ["free-discard-outlet"]
+[function.examples]
+must = ["Wild Mongrel", "Patchwork Gnomes"]
+must_not = ["Draconian Cylix", "Jiwari, the Earth Aflame", "Soul Ransom"]
+
+[[function]]
+id = "discard.you.paid"
+label = "Discard outlet with a cost"
+role = "outlet"
+about = "Discards cards as part of an ability's cost, along with mana or tapping (Haunted Dead, Draconian Cylix)."
+match = [
+  { scope = "sentence", pattern = '^[^:]*\{(?!0\})[^:]*\bdiscard (?!this card|CARDNAME)[^:]*:' },
+]
+scryfall = ['o:/\{.*discard [^:]*:/']
+[function.examples]
+must = ["Draconian Cylix", "Haunted Dead"]
+must_not = ["Wild Mongrel", "Jiwari, the Earth Aflame"]
+
+[[function]]
+id = "discard.you.cast"
+label = "Discards to cast"
+role = "outlet"
+about = "Discards cards to cast a spell or pay a keyword cost: additional and alternative costs, flashback, kicker, buyback (Tormenting Voice, Foil, Cathartic Reunion)."
+match = [
+  { scope = "sentence", pattern = '\badditional cost\b[^.]*\bdiscard\b' },
+  { scope = "sentence", pattern = '\bdiscard [^.]*\brather than pay\b' },
+  { scope = "sentence", pattern = '\bby [^.]*\bdiscarding\b' },
+  { scope = "sentence", pattern = '^(?!ward\b)[a-z ]+—(?! )[^.:]*\bdiscard (?!this card)' },
+  { scope = "sentence", pattern = '\bninjutsu — [^.]*\bdiscard\b' },
+  { scope = "sentence", pattern = '\b(?:jump-start|retrace)\b' },
+]
+scryfall = ['o:/additional cost .*discard/', 'o:/discard .*rather than pay/', 'o:/discarding/', 'o:/—.*discard/', 'o:/jump-start/', 'o:/retrace/']
+tagger = ["free-discard-outlet"]
+[function.examples]
+must = ["Tormenting Voice", "Foil", "The Infamous Cruelclaw", "Pact Weapon", "The Multifaceted Phyrexian", "Six"]
+must_not = ["Wild Mongrel"]
+
+[[function]]
+id = "discard.you.effect"
+label = "Makes you discard"
+role = "enabler"
+about = "A spell or ability has you discard as it resolves: looting, rummaging, dumping your hand, upkeep discards (Merfolk Looter, Keldon Raider)."
+match = [
+  { scope = "sentence", pattern = '^(?!\W*as an additional cost|equip—|ward—|[a-z ]+—(?! ))(?:(?!\badditional cost to cast\b)[^.])*?(?<!creatures and )(?<!n.t )(?<!they )(?<!player )(?<!players )(?<!opponent )(?<!opponents )(?<!controller )(?<!each )(?<!may )(?<!must )(?<!cause you to )(?<!causes you to )\bdiscard (?!this card|CARDNAME)(?![^.]*(?::|\brather than pay\b))' },
+  { scope = "sentence", pattern = '\byou may (?:[^.]* (?:and|or) )?discard (?!this card|CARDNAME)(?![^.]*(?::|\brather than pay\b))' },
+  { scope = "sentence", pattern = '\btarget player (?:draws\b[^.]*\bdiscards|discards any number\b[^.]*\bdraws)\b|\binstead that player draws\b[^.]*\bdiscards\b' },
+  { scope = "text", pattern = '\btarget player draws [^\n]*\n[^\n]*\bthat player discards\b' },
+  { scope = "sentence", pattern = '\beach player on your team may discard\b' },
+  { scope = "sentence", pattern = '^(?!whenever\b[^,]*\bconniv)[^.]*\bconnives?\b' },
+  { scope = "sentence", pattern = '\bcreates? (?:a|an|one|two|three|x|that many|a number of|\w+|your choice of a) (?:tapped )?blood tokens?\b' },
+  { scope = "keyword", pattern = '^(?:learn|recruit)$' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|each opponent|target opponent|an opponent|defending player) (?:may )?creates? [^.]*\bblood tokens?\b', reason = "another player makes the Blood token" },
+  { scope = "sentence", pattern = '\b(?:unless they|unless that player|opponent may|defending player each)\b[^.]*\bor discard\b', reason = "their choice — discard.opponent.unless" },
+  { scope = "sentence", pattern = '^(?![^.]*\bdiscards\b)[^.]*\bwho didn.t\b[^.]*\bdiscard\b', reason = "only checks who already discarded" },
+]
+scryfall = ['o:/\bdiscard\b/', 'o:/connive/', 'o:/blood token/', 'kw:learn', 'kw:recruit', 'o:/target player (draws|discards) .*(discards|draws)/']
+[function.examples]
+must = ["Compulsive Research", "Merfolk Looter", "Keldon Raider", "Cephalid Coliseum", "Ledger Shredder", "Voldaren Estate", "The Queen of Dale", "Azra Bladeseeker", "Careful Consideration"]
+must_not = ["Mind Rot", "Wild Mongrel", "Bloodvial Purveyor", "Tergrid, God of Fright // Tergrid's Lantern", "Osseous Sticktwister"]
+
+[[function]]
+id = "discard.matters"
+label = "Discarding matters"
+role = "group"
+about = "Payoffs for discards."
+
+[[function]]
+id = "discard.matters.you"
+label = "Your discards matter"
+role = "payoff"
+about = "Triggers when you discard, or counts what you discarded this turn (Surly Badgersaur, Bone Miser)."
+match = [
+  { scope = "sentence", pattern = '\b(?:whenever|when) (?:you|a player|one or more players)\b(?:(?!\bthis way\b)[^,])*\bdiscards?\b (?!this card|CARDNAME|[^,]*\bthis way\b)' },
+  { scope = "sentence", pattern = '\b(?:you|you.ve|a player|player who) (?:[a-z]+ (?:and|or) )?discarded\b(?=[^.]*\bthis turn\b)' },
+  { scope = "sentence", pattern = '\bwas discarded\b[^.]*\bthis turn\b' },
+]
+scryfall = ['o:/whenever (you|a player|one or more players) .*discards?/', "o:/(you|you've|player|who) .*discarded/", 'o:/when you discard/', 'o:/was discarded .*this turn/']
+tagger = ["self-discard-matters"]
+[function.examples]
+must = ["Surly Badgersaur", "Bone Miser", "The Raven Man", "Ghost of Ramirez DePietro"]
+must_not = ["Waste Not", "Creeping Dread"]
+
+[[function]]
+id = "discard.matters.opponent"
+label = "Opponents' discards matter"
+role = "payoff"
+about = "Triggers when an opponent discards, or checks that one did this turn (Waste Not, Tinybones, Trinket Thief)."
+match = [
+  { scope = "sentence", pattern = '\bwhenever (?:an opponent|a player|one or more (?:players|opponents))\b[^,]*\bdiscards?\b' },
+  { scope = "sentence", pattern = '\b(?:an? (?:opponent|player)|target opponent|each player who) discarded\b(?![^.]*\bthis way\b)' },
+]
+scryfall = ['o:/whenever (an opponent|a player|one or more) .*discards?/', 'o:/(opponent|player|who) discarded/']
+tagger = ["opponent-discard-matters"]
+[function.examples]
+must = ["Waste Not", "Tinybones, Trinket Thief"]
+must_not = ["Surly Badgersaur"]
+
+[[function]]
+id = "discard.matters.self"
+label = "Good to discard"
+role = "payoff"
+about = "The card does something when it is discarded: madness, mayhem, \"when you discard this card\", or a punisher for opponents who make you discard (Fiery Temper, Loxodon Smiter, Obstinate Baloth)."
+match = [
+  { scope = "sentence", pattern = '^madness\b|\b(?:has|have|gains?) madness\b|\bmadness cost\b|^mayhem\b|\b(?:has|have|gains?) mayhem\b|\bmayhem cost\b' },
+  { scope = "sentence", pattern = '\bwhen you discard (?:this card|CARDNAME)\b' },
+  { scope = "sentence", pattern = '\bcauses you to discard\b' },
+]
+scryfall = ['o:/madness/', 'o:/when you discard (this card|~)/', 'o:/causes you to discard/', 'o:/mayhem/']
+tagger = ["madness", "self-discard-matters"]
+[function.examples]
+must = ["Fiery Temper", "Loxodon Smiter", "Anje Falkenrath", "From Under the Floorboards", "Chameleon, Master of Disguise", "Norman Osborn // Green Goblin", "Edgar's Awakening"]
+must_not = ["Mind Rot"]
+
+[[function]]
+id = "discard.empty"
+label = "An empty hand matters"
+role = "group"
+about = "Payoffs for a hand with no cards in it."
+
+[[function]]
+id = "discard.empty.you"
+label = "Your empty hand matters (hellbent)"
+role = "payoff"
+about = "Better while you have no cards in hand (Gathan Raiders)."
+match = [
+  { scope = "sentence", pattern = '\byou (?:(?!\bopponent\b|\bplayer\b)[^.,])*\b(?:have|had) no cards in (?:your )?hand\b|\bwhile you have no cards in\b|\band have no cards in hand\b' },
+]
+scryfall = ['o:/no cards in (your )?hand/']
+tagger = ["hellbent", "hate-empty-hand"]
+[function.examples]
+must = ["Gathan Raiders", "Phial of Galadriel", "Barren Glory"]
+must_not = ["Asylum Visitor"]
+
+[[function]]
+id = "discard.empty.opponent"
+label = "Opponents' empty hands matter"
+role = "payoff"
+about = "Better while another player has no cards in hand, or can't discard (Guul Draz Specter, Hollowborn Barghest)."
+match = [
+  { scope = "sentence", pattern = '\b(?:opponents?|players?|that player|they)\b (?:has|have|with|had) no cards in (?:their )?hand\b' },
+  { scope = "text", pattern = '\beach opponent (?:[^.\n]*, )?discards? [^\n]*\n[^\n]*\beach opponent who can.t\b|\beach player discards? [^\n]*\n[^\n]*\beach opponent who can.t\b|\bdiscards? [^\n]*\nif (?:the player|that player|they) can.t\b' },
+]
+scryfall = ["(o:/if (the player|that player|they) can't/ o:/discard/)", 'o:/(opponents?|player|they) (has|have|with|had) no cards in/', "(o:/opponent who can't/ o:/discard/)"]
+tagger = ["hate-empty-hand", "hellbent"]
+[function.examples]
+must = ["Urgoros, the Empty One", "Guul Draz Specter", "Asylum Visitor", "Aclazotz, Deepest Betrayal // Temple of the Dead", "Liliana, Waker of the Dead"]
+must_not = ["Gathan Raiders"]
+
+# ---- discard: Tagger misses reviewed 2026-12
+[tagger_known_misses."discard.opponent"]
+"Brain Maggot" = "exiles cards from hand, not a discard"
+"Lobotomy" = "exiles cards from hand, not a discard"
+"Slaughter Games" = "exiles cards from hand, not a discard"
+"Struggle for Sanity" = "exiles cards from hand, not a discard"
+"Vizkopa Confessor" = "exiles cards from hand, not a discard"
+"Jin-Gitaxias, Core Augur" = "shrinks the hand size; the discard is the game's own cleanup"
+"Really Charming Prince" = "Un-card that names other cards"
+"Ulgrotha Charm" = "Un-card that names other cards"
+
+[tagger_known_misses."discard.each"]
+"Mind Rake" = "each player only with overload — discard.opponent.theirs"
+"Ral Zarek, Guest Lecturer" = "any number of target players — discard.opponent.theirs"
+
+[tagger_known_misses."discard.you"]
+"Harness Infinity" = "swaps hand and graveyard, no discard"
+"Homing Sliver" = "grants slivercycling — cycling discards only itself"
+
+[tagger_known_misses."discard.matters.you"]
+"Banon, the Returners' Leader" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Desert Warfare" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Dimir Strandcatcher" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Sefris of the Hidden Ways" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Skola Grovedancer" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Syr Konrad, the Grim" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Welcome the Dead" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+
+[tagger_known_misses."discard.matters.opponent"]
+"Bloodchief Ascension" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Duskmantle Guildmage" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Lazav, Dimir Mastermind" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Nihilith" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Syr Konrad, the Grim" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"The Haunt of Hightower" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+"Vulturous Zombie" = "triggers on cards reaching the graveyard from anywhere, not on the discard"
+
+[tagger_known_misses."discard.empty.you"]
+"Imaginary Pet" = "counts the cards in a hand, not an empty one"
+"Loreseeker's Stone" = "counts the cards in a hand, not an empty one"
+"The Biblioplex" = "counts the cards in a hand, not an empty one"
+
+[tagger_known_misses."discard.empty.opponent"]
+"Bargaining Table" = "counts the cards in a hand, not an empty one"
+"Enemy of Enlightenment" = "counts the cards in a hand, not an empty one"
+"Flunk" = "counts the cards in a hand, not an empty one"
+"Mr. Foxglove" = "counts the cards in a hand, not an empty one"
+"Noetic Scales" = "counts the cards in a hand, not an empty one"
+"Nyxathid" = "counts the cards in a hand, not an empty one"
+"Reaper of Night // Harvest Fear" = "counts the cards in a hand, not an empty one"
+"Garruk, Veiled Butcher" = "pays off a short discard this way, not an empty hand"
+"Hollow Marauder" = "pays off a short discard this way, not an empty hand"
+"Kroxa, Titan of Death's Hunger" = "pays off a short discard this way, not an empty hand"
+"Skull Raid" = "pays off a short discard this way, not an empty hand"
