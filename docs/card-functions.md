@@ -152,6 +152,11 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | rebuy (enabler) | `permanent` (your permanents back to hand, as an effect or a cost; ninjutsu, sneak, web-slinging), `land` (bounce lands, land-return costs) |
 | | enter triggers (enabler) | `double` (Panharmonicon), `stop` (Torpor Orb) |
 | | matters (payoff) | `matters` (your permanents leave, are exiled from the battlefield, or enter from exile; revolt, void) |
+| discard | opponent (enabler) | `theirs` (they choose: Mind Rot), `pick` (you see the hand and choose: Duress), `random` (Hymn to Tourach), `unless` (discard or something worse: Torment of Hailfire) |
+| | each (enabler) | `each` (every player, you included: Windfall, Necrogen Mists) |
+| | you (outlet / enabler) | `free` (the whole cost is discarding: Wild Mongrel), `paid` (with mana or tapping), `cast` (additional, alternative and keyword costs; jump-start, retrace), `effect` (loots, rummages, connive, Blood tokens, dumping your hand) |
+| | matters (payoff) | `you` (Surly Badgersaur), `opponent` (Waste Not), `self` (madness, mayhem, "when you discard this card") |
+| | empty (payoff) | `you` (hellbent), `opponent` (an opponent has no cards in hand, or can't discard) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -271,6 +276,14 @@ battlefield" or "you control" (Stonebinder's Familiar) isn't tagged. Tagger's
 `flicker-creature` also on `blink.self`, `alternate-cost-bounce` on
 `blink.rebuy`, `hate-etb` on `blink.stop` and `leaves-battlefield-trigger` on
 `blink.matters`.
+
+Discard: "discards" (third person) is another player, "discard" is you, which is
+how the two sides are told apart. "Target player draws, then discards" (Careful
+Consideration) counts as your own loot. Family `ignore`s: a card that discards
+itself as its own cost (channel), ward costs, and wording
+that only counts the cards just discarded. Exile from hand (Brain Maggot),
+hand-size counting (Nyxathid) and "put into a graveyard from anywhere" triggers
+(Syr Konrad) aren't discard; they're listed as Tagger known misses.
 
 ## 4. Method: authoring or extending a function
 
