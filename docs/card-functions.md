@@ -263,7 +263,10 @@ Blink: a target "creature" counts even when the card doesn't say "you
 control" (Flickerwisp), since you can aim it at your own; one that names an
 opponent's doesn't. Family `ignore`s: coming back transformed (sagas, the
 Origins planeswalkers), coming back from the graveyard, and exile that lasts
-until the card leaves (Oblivion Ring is `removal.target.exile`). Tagger's
+until the card leaves (Oblivion Ring is `removal.target.exile`) — unless it
+exiles your own (Worldgorger Dragon), which is `delayed`, signed off in the
+baseline. `matters` wants a zone: "put into exile" with no "from the
+battlefield" or "you control" (Stonebinder's Familiar) isn't tagged. Tagger's
 `flicker-*` tags sit on `blink.others`, `flicker-slow` and
 `flicker-creature` also on `blink.self`, `alternate-cost-bounce` on
 `blink.rebuy`, `hate-etb` on `blink.stop` and `leaves-battlefield-trigger` on
