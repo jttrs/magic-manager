@@ -243,7 +243,10 @@ Tutors: two axes, so a card usually has one `find` and one `to` tag
 (Enlightened Tutor: artifact, enchantment, top). Only your own search counts,
 or one each player or a target player makes; a search given to an opponent as
 compensation (Path to Exile, Ghost Quarter) is a family `ignore`, as is "if
-you search your library this way". Looking at the top few cards is not a
+you search your library this way". "That creature's controller may search"
+counts: those cards go on your own creatures (Pattern of Rebirth). A
+destination may stand in a later sentence of the same ability, never in a new
+trigger, saga chapter, mode or cost line. Looking at the top few cards is not a
 search. A creature type is any capitalized word before "card" that isn't an
 artifact, enchantment, land or spell type, matched case-sensitively
 (`(?-i:[A-Z][a-z]+)`). Tagger's `tutor-<type>` tags sit on the matching
