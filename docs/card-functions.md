@@ -143,6 +143,10 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | you (enabler) | `you` (you have hexproof or protection, can't lose the game or life, your life total can't change) |
 | | prevent (enabler) | `fog` (all combat damage, or all damage to your side, for a turn), `shield` (damage to you, a target or your permanents), `self`, `source` (one creature or source: Maze of Ith), `redirect` (dealt to something else instead) |
 | | uncounterable (enabler) | `self` (can't be countered, split second), `spells` (your other spells) |
+| tutor | find (enabler) | `any`, `creature` (or a creature type, Wizardcycling, transfigure), `artifact` (Equipment, Vehicle …), `enchantment` (Aura, Shrine …), `spell` (instant, sorcery, Lesson …), `permanent` (planeswalker, battle, any permanent), `land` (landcycling, Lander tokens), `named` (by name, copies of itself, partner with), `limited` (any type, by mana value, colour or keyword; transmute) |
+| | to (enabler) | `hand`, `top`, `battlefield` (nonland — lands are `land.put.search`), `graveyard`, `exile` — where the card found goes |
+| | other enablers | `wish` (from outside the game, learn), `opponent` (search an opponent's library: Bribery, Jester's Cap), `strip` (every copy from graveyard, hand and library: Surgical Extraction), `hate` (stops or takes over searches) |
+| | matters (payoff) | `matters` (a library is searched or shuffled; cards that act while you search) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -234,6 +238,21 @@ Tagger's
 and `gives-uncounterable` on `uncounterable.spells`. Its `gains-*`,
 `regenerates-self` and `damage-prevention-self` also hold cards that protect
 others, and `protects-*` holds blink, so they aren't used.
+
+Tutors: two axes, so a card usually has one `find` and one `to` tag
+(Enlightened Tutor: artifact, enchantment, top). Only your own search counts,
+or one each player or a target player makes; a search given to an opponent as
+compensation (Path to Exile, Ghost Quarter) is a family `ignore`, as is "if
+you search your library this way". "That creature's controller may search"
+counts: those cards go on your own creatures (Pattern of Rebirth). A
+destination may stand in a later sentence of the same ability, never in a new
+trigger, saga chapter, mode or cost line. Looking at the top few cards is not a
+search. A creature type is any capitalized word before "card" that isn't an
+artifact, enchantment, land or spell type, matched case-sensitively
+(`(?-i:[A-Z][a-z]+)`). Tagger's `tutor-<type>` tags sit on the matching
+`find` leaf, `tutor-to-<zone>` on the `to` leaf, and both also on
+`tutor.opponent`, since Tagger doesn't separate whose library it is;
+`tutor-card` is shared by `any` and `limited` (transmute).
 
 ## 4. Method: authoring or extending a function
 

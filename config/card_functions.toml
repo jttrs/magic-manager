@@ -137,6 +137,7 @@ match = [
 ]
 scryfall = ['o:/sacrifice [^:".]*:/', 'o:/(equip|fortify|reconfigure)[^—.]*—sacrifice/']
 tagger = ["repeatable-sacrifice-outlet"]
+tagger_known_misses = { "Overcooked" = "conjures Food Fight, which is the outlet — no sacrifice wording of its own" }
 pairs_with = ["sacrifice.trigger.you", "sacrifice.trigger.any_player", "dies.trigger.yours", "dies.trigger.any", "dies.trigger.self", "graveyard.return.battlefield"]
 [function.examples]
 must = ["Phyrexian Tower", "Baba Lysaga, Night Witch", "Bloodfire Infusion", "Sekki, Seasons' Guide", "Sepulcher Ghoul", "Bushmeat Poacher", "Goblin Trashmaster", "Zuran Orb", "Ruthless Knave", "Bolas's Citadel"]
@@ -1135,12 +1136,13 @@ match = [
   { scope = "sentence", pattern = "\\bsearch(?:es)? [^.]*\\b(?:land|Forest|Plains|Islands?|Swamp|Mountain|Desert|Cave|Gate|Town|Sphere|Lair|Wastes) cards?\\b[^.]*\\bputs? (?:it|them|that card|those cards|one|both|[a-z]+ of them)\\b[^.]*\\bonto the battlefield\\b" },
   { scope = "text", pattern = "\\bsearch(?:es)? [^\\n]*\\b(?:land|Forest|Plains|Islands?|Swamp|Mountain|Desert|Cave|Gate|Town|Sphere|Lair|Wastes) cards?\\b[^\\n]*\\n(?:[^\\n]*\\n){0,2}[^\\n]*\\bputs? (?:it|them|that card|those cards|one|two|both|both cards|[a-z]+ of (?:them|those cards))\\b[^\\n]*\\bonto the battlefield\\b" },
   { scope = "sentence", pattern = "\\bcreates? (?:a|an|one|two|three|[a-z]+) Lander tokens?\\b" },
+  { scope = "text", pattern = '\bsearch your library for [^\n]*\bland cards?\b[^\n]*\n(?:[^\n]*\n){0,2}[^\n]*\bthe rest onto the battlefield\b' },
 ]
 scryfall = ['o:/search[^.]*(land|forest|plains|islands?|swamp|mountain|desert|cave|gate|town|sphere|lair|wastes) cards?[^.]*puts? [^.]*onto the battlefield/', 'o:/lander tokens?/', '(o:/search[^.]*(land|Forest|Plains|Islands?|Swamp|Mountain|Desert|Cave|Gate|Town|Sphere|Lair|Wastes) cards?/ o:/puts? [^.]*onto the battlefield/)']
 tagger = ["tutor-land-to-battlefield"]
 pairs_with = ["land.landfall"]
 [function.examples]
-must = ["Rampant Growth", "Cultivate", "Farhaven Elf", "Solemn Simulacrum", "Misty Rainforest", "Evolving Wilds"]
+must = ["Rampant Growth", "Cultivate", "Farhaven Elf", "Solemn Simulacrum", "Misty Rainforest", "Evolving Wilds", "Elemental Teachings"]
 must_not = ["Burgeoning"]
 
 [[function]]
@@ -3222,3 +3224,412 @@ must_not = ["Supreme Verdict", "Molten Disaster"]
 
 [tagger_known_misses."protect.prevent.fog"]
 "Everybody Lives!" = "nobody can lose life — protect.you"
+
+# ===================================================================== tutor
+
+[[family]]
+id = "tutor"
+label = "Tutors"
+about = "Searching a library for the card you want: what it can find (any card, a creature, an artifact, a land …) and where it goes (hand, top of the library, battlefield, graveyard, exile); cards from outside the game; searching or stripping an opponent's library; stopping and punishing searches. Looking at the top few cards isn't a search."
+probe = '\bsearch(?:es|ed|ing)?\b|\btransmute\b|\btransfigure\b|\bpartner with\b|\blander tokens?\b|\b[a-z]+cycling\b|(?<!person )(?<!someone )(?<!people )(?<!player )\boutside the game\b|\blearn\b|^whenever [^,]*\bshuffles? (?:their|your) library\b'
+ignore = [
+  { scope = "sentence", pattern = '\bsearch(?:es|ed)? (?:your|their|a) library this way\b|^if you searched\b|^when you search your library this way\b', example = "Vraska's Scorn", reason = "a back-reference to the search the card already made" },
+  { scope = "sentence", pattern = '\b(?:(?<!that creature.s )controller|owner|that player(?! may search their library for a noncreature)|the first player|the winner|(?<!whenever an )opponent|other player)\b,? (?:may )?search(?:es)? their library\b|^while an opponent is searching\b', example = "Erode", reason = "another player searches their own library — compensation, a gift, or the rest of a hate card" },
+  { scope = "sentence", pattern = '\b(?:throw|give|gift|balance|drop|exchange) [^.]*\boutside the game\b|\bhave with you outside the game\b', example = "Collector Protector", reason = "an Un-card that uses the physical card" },
+  { scope = "sentence", pattern = '\bsearch the room\b|\bsearch for two lands instead\b|\bseconds to search\b|\bsearching (?:and shuffling|libraries)\b|\bwould learn\b|\blearn their secrets\b|\bexchange your library\b|\breveal any number of Praetors\b|\binanimate object\b', example = "Arcane Investigator", reason = "not a search: a flavour word, an Un-card, or a replacement on learning" },
+]
+
+[[function]]
+id = "tutor.find"
+label = "Finds in your library"
+role = "group"
+about = "Enablers, by what the search can find."
+
+[[function]]
+id = "tutor.find.any"
+label = "Finds any card"
+role = "enabler"
+about = "Searches for any card at all, no restriction (Demonic Tutor, Vampiric Tutor, Diabolic Intent)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:an?|an additional|two|three|four|five|seven|X|up to \w+|exactly \w+|any number of|any|that many) cards?\b(?! (?:named|with(?! different names)|that|of|from)\b)' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-card"]
+[function.examples]
+must = ["Demonic Tutor", "Vampiric Tutor", "Diabolic Intent", "Rune-Scarred Demon", "Scheming Symmetry"]
+must_not = ["Worldly Tutor", "Trophy Mage", "Squadron Hawk"]
+
+[[function]]
+id = "tutor.find.creature"
+label = "Finds a creature"
+role = "enabler"
+about = "Searches for a creature card, or a card of a creature type (Worldly Tutor, Goblin Matron, Wizardcycling)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?\b(?:creatures?)\b(?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards?\b|(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\b(?:or|and|and/or) (?:an?|another) (?:[a-z]+ )?(?:creatures?)\b[^.,]*?\bcards?\b' },
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?(?<!named )\b(?-i:(?!(?i:equipment|vehicle|spacecraft|food|aura|shrine|curse|rune|saga|room|class|arcane|lesson|trap|planet|gate|desert|cave|town|sphere|lair|plains|island|swamp|mountain|forest|plan|battle|cards?)\b)[A-Z][a-z]+)\b(?:,? (?:or |and/or )?(?-i:[A-Z][a-z]+))*(?: permanent| creature)?(?: or (?:a )?(?:basic )?(?:land|artifact|enchantment|instant|sorcery))? cards?\b' },
+  { scope = "sentence", pattern = '\b(?!(?:basic|land|plains|island|swamp|mountain|forest|artifact|affinity)(?:cycling)?\b)[a-z]+cycling\b' },
+  { scope = "keyword", pattern = '^transfigure$' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/', 'kw:typecycling', 'o:/[a-z]cycling/', 'kw:transfigure']
+tagger = ["tutor-creature", "tutor-creature-goblin", "tutor-creature-dragon", "tutor-creature-rebel", "tutor-creature-mercenary", "tutor-creature-elf"]
+[function.examples]
+must = ["Worldly Tutor", "Goblin Matron", "Ramosian Commander", "Formidable Speaker", "Vedalken Aethermage", "Pattern of Rebirth", "Sazh Katzroy", "Starfield Shepherd", "Fleshwrither"]
+must_not = ["Demonic Tutor", "Enlightened Tutor", "Stoneforge Mystic", "Squadron Hawk"]
+
+[[function]]
+id = "tutor.find.artifact"
+label = "Finds an artifact"
+role = "enabler"
+about = "Searches for an artifact, Equipment, Vehicle or Spacecraft card (Fabricate, Stoneforge Mystic)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?\b(?:artifacts?|equipment|vehicles?|spacecraft|food)\b(?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards?\b|(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\b(?:or|and|and/or) (?:an?|another) (?:[a-z]+ )?(?:artifacts?|equipment|vehicles?|spacecraft|food)\b[^.,]*?\bcards?\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-artifact", "tutor-artifact-equipment"]
+[function.examples]
+must = ["Fabricate", "Stoneforge Mystic", "Enlightened Tutor", "Arcum Dagsson", "Axgard Armory"]
+must_not = ["Worldly Tutor"]
+
+[[function]]
+id = "tutor.find.enchantment"
+label = "Finds an enchantment"
+role = "enabler"
+about = "Searches for an enchantment, Aura, Shrine, Curse, Saga or Room card (Idyllic Tutor, Heliod's Pilgrim)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?\b(?:enchantments?|auras?|shrines?|curses?|runes?|sagas?|rooms?|plans?)\b(?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards?\b|(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\b(?:or|and|and/or) (?:an?|another) (?:[a-z]+ )?(?:enchantments?|auras?|shrines?|curses?|runes?|sagas?|rooms?|plans?)\b[^.,]*?\bcards?\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-enchantment", "tutor-enchantment-aura"]
+[function.examples]
+must = ["Idyllic Tutor", "Heliod's Pilgrim", "Enlightened Tutor", "The Masters of Evil", "Search for Glory"]
+must_not = ["Worldly Tutor"]
+
+[[function]]
+id = "tutor.find.spell"
+label = "Finds an instant or sorcery"
+role = "enabler"
+about = "Searches for an instant, sorcery, Arcane, Lesson or Trap card (Mystical Tutor, Solve the Equation)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?\b(?:instants?|sorcery|sorceries|arcane|lesson|trap)\b(?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards?\b|(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\b(?:or|and|and/or) (?:an?|another) (?:[a-z]+ )?(?:instants?|sorcery|sorceries|arcane|lesson|trap)\b[^.,]*?\bcards?\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-instant", "tutor-sorcery"]
+[function.examples]
+must = ["Mystical Tutor", "Solve the Equation", "Invert // Invent"]
+must_not = ["Worldly Tutor"]
+
+[[function]]
+id = "tutor.find.permanent"
+label = "Finds a planeswalker or any permanent"
+role = "enabler"
+about = "Searches for a planeswalker, a battle, or any permanent, legendary or historic card (Djeru, Captain Sisay)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?\b(?:planeswalkers?|historic|battles?)\b(?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards?\b' },
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:an?|an additional|two|three|four|five|seven|X|up to \w+|exactly \w+|any number of|any|that many) (?:nonland |legendary |snow )*(?:permanent|legendary) cards?\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-planeswalker", "tutor-permanent"]
+[function.examples]
+must = ["Djeru, With Eyes Open", "Captain Sisay"]
+must_not = ["Worldly Tutor"]
+
+[[function]]
+id = "tutor.find.land"
+label = "Finds a land"
+role = "enabler"
+about = "Searches for a land card, wherever it goes: to hand, or onto the battlefield (also land.put.search). Landcycling included (Sylvan Scrying, Land Tax, Cultivate)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where|cards? (?:with|named|that))\b)[^.])*?\b(?:(?:lands?|plains|islands?|swamps?|mountains?|forests?|gates?|deserts?|caves?|towns?|planets?|spheres?|lairs?))\b(?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards?\b|(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\b(?:or|and|and/or) (?:an?|another) (?:[a-z]+ )?(?:(?:lands?|plains|islands?|swamps?|mountains?|forests?|gates?|deserts?|caves?|towns?|planets?|spheres?|lairs?))\b[^.,]*?\bcards?\b' },
+  { scope = "sentence", pattern = '\b(?:land|plains|island|swamp|mountain|forest)cycling\b|\bcreates?\b[^.]*\blander tokens?\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/', 'kw:landcycling', 'kw:plainscycling', 'kw:islandcycling', 'kw:swampcycling', 'kw:mountaincycling', 'kw:forestcycling', 'o:/lander tokens?/']
+tagger = ["tutor-land-basic", "tutor-land-any", "tutor-land-to-battlefield"]
+[function.examples]
+must = ["Sylvan Scrying", "Land Tax", "Cultivate", "Evolving Wilds", "Eternal Dragon", "Sami's Curiosity", "Krosan Verge"]
+must_not = ["Worldly Tutor", "Path to Exile"]
+
+[[function]]
+id = "tutor.find.named"
+label = "Finds a named card"
+role = "enabler"
+about = "Searches for a card by name, or copies of itself (Squadron Hawk, the planeswalker deck cards)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:(?!\b(?:puts?|reveals?|exiles?|then|where)\b)[^.])*?\bcards? (?:named|with (?:that|the same|the chosen) name)\b|(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for CARDNAME\b' },
+  { scope = "keyword", pattern = '^partner with$' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/', 'o:"partner with"', 'kw:"partner with"']
+tagger = ["tutors-by-name", "tutor-creature"]
+[function.examples]
+must = ["Squadron Hawk", "Vraska's Scorn", "Infernal Tutor", "Verdant Succession", "1996 World Champion", "Alisaie Leveilleur"]
+must_not = ["Demonic Tutor"]
+
+[[function]]
+id = "tutor.find.limited"
+label = "Finds a card by value or colour"
+role = "enabler"
+about = "Searches for any type of card limited another way: mana value, colour, a keyword, transmute (Wargate, Muddle the Mixture)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:an?|an additional|two|three|four|five|seven|X|up to \w+|exactly \w+|any number of|any|that many) cards? (?:with (?!that name|a name|the same name|the chosen name|different names)|that\b|of\b)' },
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?:an?|an additional|two|three|four|five|seven|X|up to \w+|exactly \w+|any number of|any|that many) (?:white|blue|black|red|green|colorless|multicolored|monocolored|nonland|noncreature|nonlegendary)(?:,? (?:and/or |or )?(?:white|blue|black|red|green|nonland))* cards?\b' },
+  { scope = "sentence", pattern = '\baffinitycycling\b' },
+  { scope = "keyword", pattern = '^transmute$' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/', 'kw:transmute', 'o:/affinitycycling/']
+tagger = ["tutor-card", "tutor-nonland"]
+[function.examples]
+must = ["Muddle the Mixture", "Disciple of Deceit", "Unmarked Grave", "Sojourner's Enforcermite", "Ugin, Eye of the Storms"]
+must_not = ["Demonic Tutor", "Aether Searcher"]
+
+[[function]]
+id = "tutor.to"
+label = "Where the card goes"
+role = "group"
+about = "Enablers, by where the card found ends up."
+
+[[function]]
+id = "tutor.to.hand"
+label = "Searches to hand"
+role = "enabler"
+about = "The card found goes to your hand."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\bputs? [^.\n]*?\b(?:into|in) (?:your|their) hands?\b' },
+  { scope = "text", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?![^\n]*\bputs?\b)[^\n]*\n(?:(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*?\bputs? [^.\n]*?\b(?:into|in) (?:your|their) hands?\b' },
+  { scope = "keyword", pattern = '^(?:transmute|partner with)$' },
+  { scope = "sentence", pattern = '\b[a-z]+cycling\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/', 'o:/[a-z]cycling/', 'kw:"partner with"', 'o:"partner with"', 'kw:transmute', 'kw:landcycling', 'kw:typecycling', 'kw:plainscycling', 'kw:islandcycling', 'kw:swampcycling', 'kw:mountaincycling', 'kw:forestcycling']
+tagger = ["tutor-to-hand"]
+[function.examples]
+must = ["Demonic Tutor", "Fabricate", "Muddle the Mixture", "Eternal Dragon", "Beseech the Mirror", "Archdruid's Charm"]
+must_not = ["Vampiric Tutor", "Natural Order", "Endless Horizons"]
+
+[[function]]
+id = "tutor.to.top"
+label = "Searches to the top of the library"
+role = "enabler"
+about = "The card found goes on top of your library."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\b(?:on top|from the top)\b' },
+  { scope = "text", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?![^\n]*\bputs?\b)[^\n]*\n(?:(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*?\b(?:on top|from the top)\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-to-top"]
+pairs_with = ["draw.you"]
+[function.examples]
+must = ["Vampiric Tutor", "Worldly Tutor", "Goblin Recruiter", "Doomsday"]
+must_not = ["Demonic Tutor"]
+
+[[function]]
+id = "tutor.to.battlefield"
+label = "Searches onto the battlefield"
+role = "enabler"
+about = "A nonland card found goes straight onto the battlefield (Natural Order, Tinker). Lands are land.put.search."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?!(?:(?!\b(?:creature|artifact|enchantment|permanent|planeswalker|put|puts)\b|, reveal)[^.])*?\b(?:lands?|plains|islands?|swamps?|mountains?|forests?|gates?|deserts?|caves?|towns?|planets?|spheres?|lairs?)(?: [a-z]+)? cards?\b)[^.]*?\bputs? [^.\n]*?\bonto the battlefield\b(?! tapped if it.s a land card)' },
+  { scope = "text", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?!(?:(?!\b(?:creature|artifact|enchantment|permanent|planeswalker|put|puts)\b|, reveal)[^.])*?\b(?:lands?|plains|islands?|swamps?|mountains?|forests?|gates?|deserts?|caves?|towns?|planets?|spheres?|lairs?)(?: [a-z]+)? cards?\b)(?![^\n]*\bputs?\b)[^\n]*\n(?:(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*?\bputs? [^.\n]*?\bonto the battlefield\b(?! tapped if it.s a land card)' },
+  { scope = "text", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?!(?:(?!\b(?:creature|artifact|enchantment|permanent|planeswalker|put|puts)\b|, reveal)[^.])*?\b(?:lands?|plains|islands?|swamps?|mountains?|forests?|gates?|deserts?|caves?|towns?|planets?|spheres?|lairs?)(?: [a-z]+)? cards?\b)[^\n]*\n(?:(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*?\bput (?:it|that card|those cards) onto the battlefield instead\b' },
+  { scope = "keyword", pattern = '^transfigure$' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/', 'kw:transfigure']
+tagger = ["tutor-to-battlefield"]
+[function.examples]
+must = ["Pattern of Rebirth", "Arcum Dagsson", "The Five Doctors", "Natural Order", "Tinker", "Finale of Devastation", "Fleshwrither", "Eldritch Evolution"]
+must_not = ["Cultivate", "Demonic Tutor", "Archdruid's Charm", "The Creation of Avacyn"]
+
+[[function]]
+id = "tutor.to.graveyard"
+label = "Searches to the graveyard"
+role = "enabler"
+about = "The card found goes to your graveyard (Entomb, Buried Alive)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\bputs? [^.\n]*?\binto (?:your|their|that player.s) (?:hand or )?graveyard\b' },
+  { scope = "text", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?![^\n]*\bputs?\b)[^\n]*\n(?:(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*?\bputs? [^.\n]*?\binto (?:your|their|that player.s) (?:hand or )?graveyard\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-to-graveyard"]
+pairs_with = ["graveyard.return.battlefield", "graveyard.self.cast"]
+[function.examples]
+must = ["Entomb", "Buried Alive", "Gifts Ungiven"]
+must_not = ["Demonic Tutor"]
+
+[[function]]
+id = "tutor.to.exile"
+label = "Searches into exile"
+role = "enabler"
+about = "The card found is exiled, usually to cast or use from there (Mana Severance, Parallel Thoughts)."
+match = [
+  { scope = "sentence", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for [^.]*?\bexiles? (?:it|them|that card|those cards)\b' },
+  { scope = "text", pattern = '(?:\bsearch your (?:[a-z/]+,? )*?library\b(?:,? (?:[a-z]+, )?(?:and/or|and|or) (?:your )?(?:graveyard|hand|outside the game)\b)?|\b(?:each player|target player|each friend|each of them|you and target opponent each|any number of target players)\b[^.]*?\bsearch(?:es)? their library(?: (?:and/or|and|or) graveyard\b)?|\bthat creature.s controller may search their library|\bthat player may search their library(?= for a noncreature artifact)) for (?![^\n]*\bputs?\b)[^\n]*\n(?:(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*\n){0,3}?(?!(?:whenever|when (?!you do)|at the beginning|if you would|[IVX]+(?:,| —)|[+−]?[\dX]+:|•|\{))[^\n]*?\bexiles? (?:it|them|that card|those cards)\b' },
+]
+scryfall = ['o:/search your .*library/', 'o:/search(es)? their library/']
+tagger = ["tutor-to-exile"]
+[function.examples]
+must = ["Mana Severance", "Parallel Thoughts", "Evolving Door"]
+must_not = ["Demonic Tutor", "Doomsday"]
+
+[[function]]
+id = "tutor.wish"
+label = "Gets cards from outside the game"
+role = "enabler"
+about = "Brings in a card you own from outside the game — a wish, or learn (Burning Wish, Vivien, Arkbow Ranger)."
+match = [
+  { scope = "sentence", pattern = '\bcards?\b[^.]*(?<!person )(?<!someone )\boutside the game\b|\boutside the game\b[^.]*\bcards?\b[^.]*\binto your hand\b|\boutside the game for\b|(?:^|(?:\band|\bthen|[,—•:]) ?)learn\b(?! [a-z]+ )' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:throw|give|gift|balance|drop|exchange) [^.]*\boutside the game\b|\bhave with you outside the game\b', reason = "Un-cards that use the physical card" },
+]
+scryfall = ['o:/outside the game/', 'kw:learn']
+tagger = ["wish"]
+[function.examples]
+must = ["Burning Wish", "Vivien, Arkbow Ranger", "Eyetwitch", "Invasion of Arcavios // Invocation of the Founders"]
+must_not = ["Demonic Tutor", "Better Than One", "Knife and Death"]
+
+[[function]]
+id = "tutor.opponent"
+label = "Searches an opponent's library"
+role = "enabler"
+about = "Searches another player's library to take, use or exile a card (Bribery, Praetor's Grasp, Jester's Cap)."
+match = [
+  { scope = "sentence", pattern = '\bsearch (?:target opponent.s|target player.s|another target player.s|that player.s|that opponent.s|an opponent.s|its controller.s|defending player.s) library\b' },
+]
+scryfall = ['o:/search (target|another|that|an|its|defending)[^.]* library/']
+tagger = ["tutor-from-opponent", "tutor-creature", "tutor-card", "tutor-artifact", "tutor-enchantment", "tutor-instant", "tutor-sorcery", "tutor-to-battlefield", "tutor-to-exile", "tutor-to-graveyard"]
+[function.examples]
+must = ["Bribery", "Praetor's Grasp", "Jester's Cap"]
+must_not = ["Demonic Tutor", "Surgical Extraction"]
+
+[[function]]
+id = "tutor.strip"
+label = "Strips a card from every zone"
+role = "enabler"
+about = "Searches a player's graveyard, hand and library for every copy of a card and exiles them (Surgical Extraction, Cranial Extraction)."
+match = [
+  { scope = "sentence", pattern = '\bsearch(?:es)? (?!your\b)[^.]*\bgraveyard, hand,? and library\b' },
+]
+scryfall = ['o:/graveyard, hand,? and library/']
+[function.examples]
+must = ["Surgical Extraction", "Unmoored Ego"]
+must_not = ["Bribery"]
+
+[[function]]
+id = "tutor.hate"
+label = "Stops searching"
+role = "enabler"
+about = "Players can't search, search less, or lose control of the search (Aven Mindcensor, Opposition Agent)."
+match = [
+  { scope = "sentence", pattern = '\bcan.t (?:cause [^.]* to )?search\b|\bwould search [^,]*,|\bwhile they.re searching\b' },
+]
+scryfall = ["o:/can't (cause .* to )?search/", 'o:/would search/', "o:/while they're searching/"]
+tagger = ["hate-tutor"]
+[function.examples]
+must = ["Aven Mindcensor", "Opposition Agent", "Mindlock Orb"]
+must_not = ["Demonic Tutor"]
+
+[[function]]
+id = "tutor.matters"
+label = "Searching matters"
+role = "payoff"
+about = "Triggers on or rewards a library being searched (Archivist of Oghma, Archive Trap)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^.—]*— )?when(?:ever)? [^,]*\b(?:search(?:es)?|shuffles?) (?:their|your|a) library\b(?! this way)|\bsurveils, or searches their library\b|\bopponent searched\b|\bwhile you.re searching\b|^as you search\b' },
+]
+scryfall = ['o:/when(ever)? (an opponent|a player|you|a spell).*(search|shuffle)/', 'o:/opponent searched/', "o:/while you're searching/", 'o:/as you search/']
+tagger = ["synergy-tutor", "hate-tutor"]
+pairs_with = ["tutor.hate"]
+[function.examples]
+must = ["Archivist of Oghma", "Archive Trap", "River Song", "Panglacial Wurm", "Omnipresent Impostor"]
+must_not = ["Demonic Tutor"]
+
+# ---- tutor: Tagger misses reviewed 2026-12
+[tagger_known_misses."tutor.find.any"]
+"Aether Searcher" = "finds a card with a noted name — tutor.find.named"
+"Smuggler Captain" = "finds a card with a noted name — tutor.find.named"
+"A Chaotic Night in Vegas" = "Un-card or playtest card"
+"Booster Tutor" = "Un-card or playtest card"
+"The Beleaguered Boxer" = "Un-card or playtest card"
+"Enter the Infinite" = "draws the whole library — no search"
+"Dig Up" = "any card only when cleaved; the text reads '[basic land] card' — tutor.find.land"
+"Lim-Dûl's Vault" = "digs five cards at a time — no search"
+
+[tagger_known_misses."tutor.find.creature"]
+"Clever Combo" = "Un-card or playtest card"
+"Goblin Tutor" = "Un-card or playtest card"
+"Guided Passage" = "an opponent picks from your whole revealed library — no search"
+"Kamigawa Charm" = "its modes are other cards' names — no searchable wording of its own"
+"Tarkir Charm" = "its modes are other cards' names — no searchable wording of its own"
+
+[tagger_known_misses."tutor.find.artifact"]
+"Goblin Tutor" = "Un-card or playtest card"
+"Mishra, Artificer Prodigy" = "finds a card with the spell's name — tutor.find.named"
+
+[tagger_known_misses."tutor.find.enchantment"]
+"Goblin Tutor" = "Un-card or playtest card"
+"Theros Charm" = "its modes are other cards' names — no searchable wording of its own"
+
+[tagger_known_misses."tutor.find.spell"]
+"Goblin Tutor" = "Un-card or playtest card"
+"Ulgrotha Charm" = "its modes are other cards' names — no searchable wording of its own"
+
+[tagger_known_misses."tutor.find.permanent"]
+"Clarion Ultimatum" = "finds cards with your permanents' names — tutor.find.named"
+"Mimeofacture" = "searches an opponent's library — tutor.opponent"
+"Tug of War" = "Un-card or playtest card"
+
+[tagger_known_misses."tutor.find.land"]
+"Growth Charm" = "its modes are other cards' names — no searchable wording of its own"
+"Kamigawa Charm" = "its modes are other cards' names — no searchable wording of its own"
+"Mysterious Confluence" = "casts a random named Confluence"
+"Guided Passage" = "an opponent picks from your whole revealed library — no search"
+"Grim Servant" = "any card up to your devotion — tutor.find.limited"
+"Tolaria West" = "transmute finds a card with mana value 0 — tutor.find.limited"
+
+[tagger_known_misses."tutor.find.limited"]
+"Guardian Sunmare" = "any nonland permanent — tutor.find.permanent"
+"Guided Passage" = "an opponent picks from your whole revealed library — no search"
+"Jace, Architect of Thought" = "searches every player's library — tutor.opponent"
+"Secret Salvage" = "finds cards with the exiled card's name — tutor.find.named"
+
+[tagger_known_misses."tutor.to.hand"]
+"Booster Tutor" = "Un-card or playtest card"
+"The Beleaguered Boxer" = "Un-card or playtest card"
+"Heroes of Kamigawa" = "Un-card or playtest card"
+"Gifts Given" = "searches an opponent's library — tutor.opponent"
+"Guided Passage" = "an opponent picks from your whole revealed library — no search"
+"Hoarding Dragon" = "exiles the card; a later ability returns it — tutor.to.exile"
+"The Creation of Avacyn" = "exiles the card; a later chapter returns it — tutor.to.exile"
+"Momir Vig, Simic Visionary" = "the search goes on top; a second trigger takes the top card — tutor.to.top"
+"Naughty // Nice" = "one half takes from an opponent, the other gives a card away"
+"Kamigawa Charm" = "its modes are other cards' names — no searchable wording of its own"
+"Tarkir Charm" = "its modes are other cards' names — no searchable wording of its own"
+"Theros Charm" = "its modes are other cards' names — no searchable wording of its own"
+"Ulgrotha Charm" = "its modes are other cards' names — no searchable wording of its own"
+
+[tagger_known_misses."tutor.to.top"]
+"A Chaotic Night in Vegas" = "Un-card or playtest card"
+
+[tagger_known_misses."tutor.to.battlefield"]
+"The Creation of Avacyn" = "exiles the card; a later chapter puts it onto the battlefield — tutor.to.exile"
+"Dr. Julius Jumblemorph" = "Un-card or playtest card"
+"Teacher's Pet" = "Un-card or playtest card"
+"Tug of War" = "Un-card or playtest card"
+"Lively Dirge" = "two separate modes: search to graveyard, or return creatures"
+"Tooth and Nail" = "two separate modes: search to hand, or put creatures from hand onto the battlefield"
+"Restorative Technique" = "a basic land — land.put.search"
+"Shai-Hulud" = "a land — land.put.search"
+
+[tagger_known_misses."tutor.to.graveyard"]
+"Heroes of Kamigawa" = "Un-card or playtest card"
+
+[tagger_known_misses."tutor.to.exile"]
+"Opposition Agent" = "exiles what an opponent finds — tutor.hate"
+
+[tagger_known_misses."tutor.wish"]
+"Command the Chaff" = "Un-card or playtest card"
+"Compleated Clone Shell" = "Un-card or playtest card"
+"Seek Bolas's Counsel" = "Un-card or playtest card"
+
+[tagger_known_misses."tutor.opponent"]
+"Opposition Agent" = "controls an opponent's own search — tutor.hate"
+
+[tagger_known_misses."tutor.matters"]
+"Fetching Garden" = "Un-card or playtest card"
