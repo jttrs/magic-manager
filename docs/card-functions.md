@@ -25,7 +25,7 @@ started this found every one of these traps:
 | Reminder text mentions the word | Moonstone Eulogist's Blood token reminder | drop `( … )` before matching |
 | Granted abilities live in quotes | Nazgûl Battle-Mace: `has "Whenever an opponent sacrifices…"` | quoted abilities are their own sentences (single quotes inside quotes too: Old-Growth Troll) |
 | One trigger, several events | Syr Konrad: `dies, or … leaves your graveyard, …` | a trigger's condition runs to the first comma outside a list or `, or` chain |
-| The card names itself | `Whenever you sacrifice Kingpin or another creature` | the card's full, face and short name → `CARDNAME` |
+| The card names itself | `Whenever you sacrifice Kingpin or another creature` | the card's full, face and short name → `CARDNAME` (not before "target": the card Exile says "Exile target …") |
 | Self-only triggers | Ordeal: `When you sacrifice this Aura` | per-function `exclude` with a reason; `this … or another` is kept |
 | Old and new templates | `enters the battlefield` vs `enters` | folded to `enters` |
 | Keyword-only behaviour | evoke, annihilator, casualty | `keyword` scope, plus the keyword word in a sentence (granted: `has casualty 2`) |
@@ -393,7 +393,10 @@ sign-off. The wording that caused them:
 ## 5. Scryfall query notes
 
 - Terms are OR'd and suffixed with `game:paper -t:token -t:emblem` (the same
-  corpus `corpus()` reads).
+  corpus `corpus()` reads). The bulk file holds ONE printing per card, for
+  about 1,060 paper cards an online-only one (Lotus Petal, the original dual
+  lands), so `is_paper` also keeps a card that Vintage or Commander lists as
+  legal, restricted or banned. Those rows carry no paper price.
 - Scryfall regex `o:/…/` matches oracle text including reminder text; `~`
   stands for the card's name in `o:"…"` (use a quoted term for that).
 - Scryfall refuses (HTTP 400) a query with more than **6 regexes**, at any

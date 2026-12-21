@@ -311,6 +311,24 @@ def card_from_scryfall(row: dict) -> Card | None:
     )
 
 
+# Vintage-legal on Magic Online, but not a paper card: the online name of "_____ Goblin".
+_ONLINE_ONLY = frozenset({'"Name Sticker" Goblin'})
+
+
+def is_paper(row: dict) -> bool:
+    """Whether the card exists in paper. A bulk row is ONE printing picked by
+    Scryfall, sometimes an online-only reprint of a paper card (Lotus Petal,
+    the original dual lands), so its ``games`` alone isn't enough: a card
+    Vintage or Commander knows about (legal, restricted or banned) is in paper."""
+    if "paper" in (row.get("games") or ["paper"]):
+        return True
+    if row.get("name") in _ONLINE_ONLY:
+        return False
+    legal = row.get("legalities") or {}
+    return any(legal.get(f, "not_legal") in ("legal", "restricted", "banned")
+               for f in ("vintage", "commander"))
+
+
 def corpus(path: Path | None = None, *, paper_only: bool = True) -> list[Card]:
     """Every deck card in the ``oracle_cards`` bulk file (fetched + cached via
     ``scryfall.bulk_file`` when ``path`` is not given)."""
@@ -318,7 +336,7 @@ def corpus(path: Path | None = None, *, paper_only: bool = True) -> list[Card]:
         path = scryfall.bulk_file("oracle_cards")
     out = []
     for row in scryfall.iter_bulk(path):
-        if paper_only and "paper" not in (row.get("games") or ["paper"]):
+        if paper_only and not is_paper(row):
             continue
         card = card_from_scryfall(row)
         if card:
@@ -422,7 +440,8 @@ def normalize(card: Card) -> Text:
     abilities in quotes split out as their own sentences, and each trigger's
     condition cut at the first comma outside a list / ``, or`` chain."""
     names = _names(card)
-    name_re = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")\b") if names else None
+    name_re = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names)
+                         + r")\b(?! target\b)") if names else None   # the card Exile: "Exile target …"
     sentences: list[str] = []
     face_of: list[int] = []
     for fi, (_, raw) in enumerate(card.faces):
@@ -536,8 +555,10 @@ def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
     for rule in fn.match:
         if not _fits(rule, units):
             continue
+        search = rule.pattern.search
         for unit in units.get(rule.scope, ()):
-            if next(_effect_matches(fn, rule, unit), None) is None:
+            # almost every (rule, unit) pair misses: one plain search settles it
+            if search(unit) is None or next(_effect_matches(fn, rule, unit), None) is None:
                 continue
             x = next((x for x in fn.exclude
                       if x.scope == rule.scope and _fits(x, units) and x.pattern.search(unit)), None)

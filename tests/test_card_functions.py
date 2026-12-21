@@ -157,10 +157,9 @@ def test_alternatives_split_at_top_level_only():
     assert _alternatives(r"(?i:a|b)c|\[d|e\]|[^]|]f") == [r"(?i:a|b)c", r"\[d", r"e\]", r"[^]|]f"]
 
 
-@pytest.mark.parametrize("fid", [f.id for f in cf.load_catalog().functions.values()
-                                 if any(len(_alternatives(r.source)) > 1 for r in f.match)])
+@pytest.mark.parametrize("fid", [f.id for f in cf.load_catalog().functions.values() if f.match])
 def test_every_match_alternative_has_a_golden(fid, catalog, named):
-    """Each top-level ``|`` branch of a match rule matches, alone, a ``must``
+    """Each match rule, and each top-level ``|`` branch of it, matches, alone, a ``must``
     golden in the rule's scope, in a unit no same-scope exclude rejects — so a
     branch that stops matching (or one no real card reaches) fails a test
     instead of hiding behind its siblings. Only top-level branches are split;
@@ -668,24 +667,40 @@ def test_iter_bulk_reads_every_shape(tmp_path):
         assert [r["name"] for r in scryfall.iter_bulk(p)] == ["A", "B"], p.name
 
 
+def test_a_card_named_like_a_keyword_keeps_its_effect_word():
+    """The card Exile says "Exile target …": that word is the effect, not its name."""
+    text = cf.normalize(_card("Exile target attacking creature.\nWhen you cast Exile, draw a card.",
+                              name="Exile"))
+    assert text.sentences == ("Exile target attacking creature.", "When you cast CARDNAME, draw a card.")
+
+
 def test_corpus_keeps_paper_deck_cards_with_face_text(tmp_path):
     rows = [
         {"name": "Kept", "oracle_id": "1", "layout": "normal", "oracle_text": "Draw a card.",
          "games": ["paper", "mtgo"]},
-        {"name": "Digital", "oracle_id": "2", "layout": "normal", "oracle_text": "x", "games": ["arena"]},
+        {"name": "Digital", "oracle_id": "2", "layout": "normal", "oracle_text": "x", "games": ["arena"],
+         "legalities": {"vintage": "not_legal", "commander": "not_legal", "historic": "legal"}},
+        {"name": "Online print", "oracle_id": "5", "layout": "normal", "oracle_text": "x",
+         "games": ["mtgo"], "legalities": {"vintage": "restricted", "commander": "legal"}},
+        {"name": "Banned print", "oracle_id": "6", "layout": "normal", "oracle_text": "x",
+         "games": ["mtgo"], "legalities": {"commander": "banned"}},
         {"name": "Tok", "oracle_id": "3", "layout": "token", "oracle_text": "x", "games": ["paper"]},
         {"name": "NoId", "layout": "normal", "oracle_text": "x", "games": ["paper"]},
         {"name": "Up // Down", "layout": "transform", "games": ["paper"],
          "card_faces": [{"name": "Up", "oracle_text": "A.", "oracle_id": "4"},
                         {"name": "Down", "oracle_text": "B."}]},
+        {"name": '"Name Sticker" Goblin', "oracle_id": "7", "layout": "normal", "oracle_text": "x",
+         "games": ["mtgo"], "legalities": {"vintage": "legal", "commander": "legal"}},
     ]
     p = tmp_path / "bulk.jsonl"
     p.write_text("\n".join(json.dumps(r) for r in rows))
     got = {c.name: c for c in cf.corpus(p)}
-    assert set(got) == {"Kept", "Up // Down"}
+    # an online-only sample printing of a paper card stays (Lotus Petal)
+    assert set(got) == {"Kept", "Up // Down", "Online print", "Banned print"}
     assert got["Up // Down"].oracle_id == "4"
     assert got["Up // Down"].faces == (("Up", "A."), ("Down", "B."))
-    assert {c.name for c in cf.corpus(p, paper_only=False)} == {"Kept", "Digital", "Up // Down"}
+    assert {c.name for c in cf.corpus(p, paper_only=False)} == {
+        *got, "Digital", '"Name Sticker" Goblin'}
 
 
 # ------------------------------------------------------------------ script exit codes

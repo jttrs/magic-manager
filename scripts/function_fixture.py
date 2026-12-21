@@ -86,7 +86,7 @@ def _collect(bulk: Path, want: set[str]) -> dict[str, dict]:
     """Trimmed rows for every wanted name (removed from ``want`` as found)."""
     rows: dict[str, dict] = {}
     for row in scryfall.iter_bulk(bulk):
-        if "paper" not in (row.get("games") or ["paper"]):
+        if not cf.is_paper(row):
             continue
         names = {row.get("name", "").lower(), *(f.get("name", "").lower()
                                                  for f in row.get("card_faces") or [])}

@@ -153,10 +153,6 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  The catalog never sees about 1,060 paper cards (Lotus Petal, Wheel of Fortune, the original
-  dual lands): `card_functions.corpus` filters on the one printing the `oracle_cards` bulk file
-  picks per card, and theirs is an online-only one. Keep a card when its legalities say it
-  exists in paper (or check the `default_cards` bulk), then recheck every family's coverage.
   More families, authored the same way (`card-functions-author`): not covered yet are
   lifegain, evasion, haste and anthems.
   Some legends keep a short name in their text (`Zurgo has indestructible`) that `normalize`
