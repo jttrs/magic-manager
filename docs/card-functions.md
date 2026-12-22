@@ -160,6 +160,9 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | mill | enablers | `opponent` (opponents or a target player mill: Ruin Crab, Mind Funeral), `each`, `you` (Stitcher's Supplier, dredge), `exile` (exiles from an opponent's library: Ulamog), `surveil`, `dig` (look or reveal, the rest to your graveyard: Grisly Salvage; explore, manifest dread) |
 | | matters (payoff) | `yours` (cards reaching your graveyard: Sidisi), `opponent` (Bloodchief Ascension, "eight or more cards in their graveyard", Bruvac), `surveil` (surveil or explore triggers), `self` (Narcomoeba, Gaea's Blessing) |
 | | empty (payoff) | `empty` (Laboratory Maniac, Thassa's Oracle) |
+| lifegain | enablers | `gain` (you, or a player you target), `gain.engine` (a source you can use again and again: Soul Warden, Campfire), `drain` (another player loses life or takes damage and you gain: Gray Merchant, Lightning Helix, extort), `food`, `set` (sets, doubles or swaps life totals), `more` (Rhox Faithmender), `stop` (can't gain, or loses instead), `others` (Swords to Plowshares) |
+| | lifelink (enabler) | `lifelink.self`, `lifelink.give` (other creatures, spells or tokens) |
+| | payoffs | `matters` (whenever you gain, gained this turn), `total` (a high life total: Serra Ascendant) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -294,6 +297,12 @@ explore, Map tokens, manifest dread and "empower Jace" (surveil). Family
 `ignore`s: exile-instead replacements, cards moved from exile, searching a card
 into the graveyard (`tutor.to.graveyard`), and wording that only counts the
 cards just milled. Exiling from your own library is not mill.
+
+Lifegain: "gains" is another player, "gain" is you, and "target player gains"
+counts as yours, since you can aim it at yourself. Food, lifelink and extort
+gain life only through reminder text, so each has its own function rather than
+`gain`. Low-life cards ("5 or less life") and damage that can't kill you
+(`protect.you`) aren't lifegain.
 
 ## 4. Method: authoring or extending a function
 

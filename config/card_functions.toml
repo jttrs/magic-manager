@@ -4591,3 +4591,316 @@ must_not = ["Consider"]
 [tagger_known_misses."removal.wipe"]
 "Gauntlets of Chaos" = "destroys the Auras on two permanents it swapped"
 "Hakim, Loreweaver" = "destroys the Auras on itself"
+
+# ===================================================================== lifegain
+
+[[family]]
+id = "lifegain"
+label = "Lifegain"
+about = "Gaining life — once, over and over, by draining, with lifelink or Food — plus boosting it, stopping it, and being paid for it."
+probe = '\bgains? (?:[\w½]+ ){0,6}?life\b|\bgained (?:[\w½]+ ){0,4}?life\b|\blifelink\b|\bcreates? [^.]*\bfood tokens?\b|\blife totals?\b|\bextort\b|\blife (?:you|they|that player)(?:.ve)? gained\b'
+ignore = [
+  { scope = "sentence", pattern = '\bdamage that would reduce your life total\b|^(?!they gain protection)[^.]*\blife total can.t change\b|\bthey gain protection from everything\b|\blife total would\b|\bwould lose the game\b', example = "Ali from Cairo", reason = "keeps you from dying — protect.you" },
+  { scope = "sentence", pattern = '\beach creature you control with lifelink\b|\babilities from among flying\b[^.]*\blifelink\b|\bso on for [^.]*\blifelink\b|\bcreature you control with flying, deathtouch, and/or lifelink\b|\bcreate [^.]*\bwarrior creature token\b[^.]*\blifelink and haste\b|\bthe same is true for\b[^.]*\blifelink\b|\bif a player would create a food token\b|\bfor each other result, it gains\b|\bif you rolled doubles\b|^• \d — lifelink\b', example = "Duskfang Mentor", reason = "counts or lists lifelink, gives none" },
+  { scope = "sentence", pattern = '\bstarting life total is\b|\bmaximum life total\b', example = "You Compleat Me", reason = "a rules change before the game" },
+  { scope = "sentence", pattern = '^(?![^.]*\bbecomes?\b)[^.]*\blife total is (?:less than|\d+ or less|lower)\b|\bless than or equal to half (?:your|their) (?:starting )?life total\b', example = "Bhaal, Lord of Murder", reason = "better at low life — the opposite of lifegain" },
+  { scope = "sentence", pattern = '\b(?:lowest|lower) life total\b|\bhighest life total among\b|\b(?:tied for|with the) (?:highest|most) life\b|\bhalf (?:that player.s|their) life total\b|\blife total of (?:target )?(?:an )?opponent\b|\bnote your life total\b|\bthose players. life totals\b|\badd or subtract 1\b', example = "Malignus", reason = "reads another player's life total" },
+]
+
+[[function]]
+id = "lifegain.gain"
+label = "Gains life"
+role = "enabler"
+about = "You gain life, or a player you choose does (Healing Salve, Absorb, Soul Warden, Thragtusk)."
+match = [
+  { scope = "sentence", pattern = '(?:(?<!can.t )(?<!would )(?<!each )(?<!opponents )(?<!players )(?<!opponent )(?<!player )(?<!controller )(?<!they )\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)(?! or lose)|\b(?:target player|each player|any number of target players each|each player on your team|each of you|you and that player each) (?:[^.,]* (?:and|or) )?gains? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\btarget player (?:[^.]*, (?:then )?|[^.]* and )gains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?))' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bif you would gain life\b', reason = "boosts other lifegain — lifegain.more" },
+]
+scryfall = ['o:/gain .*life/', '!"Who // What // When // Where // Why"', 'o:/player.* gains? .*life/']
+tagger = ["lifegain", "repeatable-lifegain", "opponent-lifegain"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+[function.examples]
+must = ["Absorb", "Soul Warden", "Thragtusk"]
+must_not = ["Fiery Justice", "The Wind Crystal"]
+
+[[function]]
+id = "lifegain.gain.engine"
+label = "Gains life again and again"
+role = "enabler"
+about = "A permanent that gains you life repeatedly: a trigger that keeps happening or an ability you can reuse (Soul Warden, Courser of Kruphix, Wooden Sphere)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^.—:]*— )?(?:whenever|at the beginning of (?:each|your|every|combat|enchanted|the)(?! next))\b[^.]*,[^.]*(?:(?<!can.t )(?<!would )(?<!each )(?<!opponents )(?<!players )(?<!opponent )(?<!player )(?<!controller )(?<!they )\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)(?! or lose)|\b(?:target player|each player|any number of target players each|each player on your team|each of you|you and that player each) (?:[^.,]* (?:and|or) )?gains? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\btarget player (?:[^.]*, (?:then )?|[^.]* and )gains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?))' },
+  { scope = "sentence", pattern = '^(?![^:]*\b(?:sacrifice|exile|put) (?:this|CARDNAME|it\b))[^:.]*(?:\{|\btap |\bsacrifice |\bdiscard |\bpay |\bremove |^\+?\d)[^:.]*:[^.]*(?:(?<!can.t )(?<!would )(?<!each )(?<!opponents )(?<!players )(?<!opponent )(?<!player )(?<!controller )(?<!they )\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)(?! or lose)|\b(?:target player|each player|any number of target players each|each player on your team|each of you|you and that player each) (?:[^.,]* (?:and|or) )?gains? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\btarget player (?:[^.]*, (?:then )?|[^.]* and )gains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?))' },
+  { scope = "text", pattern = '(?<![^\n])(?:[^\n—:]*— )?(?:whenever|at the beginning of (?:each|your|every|combat)(?! next))\b[^\n]*\n(?:(?!whenever|when |at the|[^\n:]*:)[^\n]*\n)?(?!whenever|when (?!you do)|at the|[^\n:]*:)[^\n]*(?:(?<!can.t )(?<!would )(?<!each )(?<!opponents )(?<!players )(?<!opponent )(?<!player )(?<!controller )(?<!they )\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)(?! or lose)|\b(?:target player|each player|any number of target players each|each player on your team|each of you|you and that player each) (?:[^.,]* (?:and|or) )?gains? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\btarget player (?:[^.]*, (?:then )?|[^.]* and )gains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?))' },
+]
+exclude = [
+  { scope = "sentence", pattern = '^exhaust\b', reason = "works once — lifegain.gain" },
+]
+scryfall = ['o:/(whenever|at the beginning).*gains? .*life/', '(o:/whenever|at the beginning/ o:/gains? .*life/)', 'o:/:.*gains? .*life/']
+tagger = ["lifegain", "repeatable-lifegain"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+[function.examples]
+must = ["Soul Warden", "Courser of Kruphix", "Campfire", "Wooden Sphere"]
+must_not = ["Absorb", "Thragtusk", "Shimmering Citadel"]
+
+[[function]]
+id = "lifegain.drain"
+label = "Drains life"
+role = "enabler"
+about = "Another player loses life or takes damage and you gain life (Gray Merchant of Asphodel, Blood Artist, Exsanguinate, Lightning Helix, extort)."
+match = [
+  { scope = "sentence", pattern = '\bloses? (?:[\w½]+ ){0,6}?life\b[^.]*\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bloses? life equal to\b[^.]*\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\byou gain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)[^.]*\b(?:opponent|player) loses? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)' },
+  { scope = "text", pattern = '\b(?:opponents?|player|controller|they|loses?)\b[^\n]*\bloses? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)[^\n]*\n(?!whenever|when (?!you do)|at the|•|\d|[^\n:]*:)(?:if you do, )?(?:you (?:[^\n]*, (?:then )?|[^\n]*\band )?)?gain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)' },
+  { scope = "sentence", pattern = '\bdeals? [^.]*\bdamage to (?:any target|each opponent|each of your opponents|each (?:other )?player|target (?:player|opponent)|that (?:player|opponent)|any other target|up to|one, two)\b[^.]*\bgain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bgains? (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)[^.]*\bdeals? [^.]*\bdamage to (?:any target|each opponent|target (?:player|opponent))\b' },
+  { scope = "text", pattern = '\bdeals? [^\n]*\bdamage (?:equal to [^\n]* )?to (?:any target|each opponent|each (?:other )?player|target (?:player|opponent)|that player)\b[^\n]*\n(?:(?!whenever|when (?!you do)|at the|•|\d|[^\n:]*:)[^\n]*\n)?(?!whenever|when (?!you do)|at the|•|\d|[^\n:]*:)[^\n]*\b(?:you gain|target player gains) (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)' },
+  { scope = "text", pattern = '\bloses? [^\n]*\blife\b[^\n]*\n(?:(?!whenever|when (?!you do)|at the|•|\d|[^\n:]*:)[^\n]*\n)?(?!whenever|when (?!you do)|at the|•|\d|[^\n:]*:)[^\n]*\bgain life equal to the life lost this way\b' },
+  { scope = "sentence", pattern = '\bextort\b' },
+]
+scryfall = ['o:/loses? .*life .*gain .*life/', '(o:/loses? .*life/ o:/gain (life equal to|that much)/)', 'o:/extort/', '(o:/deals? .*damage/ o:/gains? .*life/)', '(o:/loses? .*life/ o:/gain .*life/)']
+tagger = ["drain-life", "lifegain", "repeatable-lifegain"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+[function.examples]
+must = ["Gray Merchant of Asphodel", "Blood Artist", "Death Watch", "Vito, Thorn of the Dusk Rose", "Aurelia, the Law Above", "Klothys, God of Destiny", "Crypt Ghast", "Creeping Bloodsucker"]
+must_not = ["Absorb", "Spicy Oatmeal Pizza", "Char-Dog"]
+
+[[function]]
+id = "lifegain.lifelink"
+label = "Lifelink"
+role = "group"
+about = "Damage that gains you life."
+tagger = ["lifegain", "repeatable-lifegain"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+
+[[function]]
+id = "lifegain.lifelink.self"
+label = "Has lifelink"
+role = "enabler"
+about = "The card itself has or gets lifelink (Vampire Nighthawk, Baneslayer Angel)."
+match = [
+  { scope = "sentence", pattern = '^(?:\d+\+ \| |(?:\{TK\})+ — |• )?(?:(?!this\b|the same\b|CARDNAME|target|[^,]*\b(?:gains?|have|has|with|among|choose|create|put)\b)[a-z][^,.]*, )*lifelink(?:, [^.]*)?\.?$' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|token)|CARDNAME)\b(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted\b|\bequipped creature\b|\bput\b)[^.])*\b(?:has|have|gains?|with|gets) (?:(?!\bcreates?\b|\btokens?\b|\btarget\b|\bcreatures\b)[^.])*?\blifelink\b(?! counter)' },
+  { scope = "text", pattern = '\bexert this creature\b[^\n]*\n(?:when you do, )?it [^\n]*\bgains [^\n]*\blifelink\b|\bCARDNAME gains [^\n]*\n(?:[^\n]*\n)?if the roll\b[^\n]*, it gains lifelink\b|\bthis case is [^\n]*\blifelink\b' },
+  { scope = "sentence", pattern = '\blifelink\b[^.]*\b(?:counters? )?on (?:this creature|CARDNAME)\b|\benters with [^.]*\blifelink\b' },
+]
+scryfall = ['kw:lifelink', 'o:/lifelink/']
+tagger = ["gains-lifelink", "gives-lifelink", "gives-lifelink-noncreature", "lifelink-counter"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+[function.examples]
+must = ["Baneslayer Angel", "Prakhata Pillar-Bug", "Glory-Bound Initiate", "Monoxa, Midway Manager", "Case of the Gorgon's Kiss", "Dust Animus", "Edgar, Charmed Groom // Edgar Markov's Coffin"]
+must_not = ["Basilisk Collar", "Serra's Blessing", "Regal Caracal"]
+
+[[function]]
+id = "lifegain.lifelink.give"
+label = "Gives lifelink"
+role = "enabler"
+about = "Gives lifelink to other creatures, spells or tokens (Basilisk Collar, True Conviction, March of the Multitudes)."
+match = [
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|target|targets|other|another|each|all|creatures|[a-z]+s you control|spells?|permanents|commanders?|that (?:creature|spell|token|permanent)|those creatures|they|tokens?|humans)\b(?:(?!\bthis (?:creature|permanent|vehicle|artifact|land)\b|\bCARDNAME\b|\bcreates?\b)[^.])*\b(?:has|have|gains?|gets) (?:(?!\bthis (?:creature|permanent|vehicle|artifact|land)\b|\bCARDNAME\b|\bcreates?\b)[^.])*\blifelink\b(?! counter)' },
+  { scope = "sentence", pattern = '\bcreates? [^.]*\btokens?\b[^.]*\bwith [^.]*\blifelink\b' },
+  { scope = "sentence", pattern = '\b(?:put|with|from among) [^.]*\blifelink\b(?:[^.]*\bcounters?)?\b[^.]*\bon (?:target|each|another|up to|that|those|a creature|it)\b|\bbattlefield with a lifelink counter\b' },
+  { scope = "text", pattern = '\btarget (?:[^\n]* )?(?:creature|vampire|permanent)\b[^\n]*\n(?:[^\n]*\n){0,2}?(?:[^\n]*, )?(?:it|they|that creature)\b[^\n]*\bgains? [^\n]*\blifelink\b' },
+  { scope = "sentence", pattern = '\ba(?:n|nother)? (?:(?!\bthis\b|\bCARDNAME\b)[^.,])*\b(?:attacks?|enters|token)\b[^.]*, it gains [^.]*\blifelink\b' },
+  { scope = "text", pattern = '\bcreates? [^\n]*\btoken\b[^\n]*\n(?:it (?:has|gains)|(?:• [^\n]*\n){0,2}• \d/\d) [^\n]*\blifelink\b' },
+  { scope = "text", pattern = '\bon up to one creature\b[^\n]*\nit gains [^\n]*\blifelink\b' },
+  { scope = "text", pattern = '\bchoose [^\n]*\blifelink\b[^\n]*\n[^\n]*\b(?:creatures|humans) you control (?:gain|have)\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bso on for\b', reason = "a bonus for creatures that already have it (Akroma, Vision of Ixidor)" },
+]
+scryfall = ['o:/(has|have|gains?|gets|with) .*lifelink/', 'o:/lifelink .*counter/', 'o:/lifelink/']
+tagger = ["gains-lifelink", "gives-lifelink", "gives-lifelink-noncreature", "lifelink-counter"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+[function.examples]
+must = ["Basilisk Collar", "March of the Multitudes", "Qarsi Revenant", "Metamorphosis Fanatic", "Archenemy's Charm", "Dreadhorde Invasion", "Windcrag Siege", "Gix's Command", "Angelic Skirmisher"]
+must_not = ["Baneslayer Angel", "Cliffrunner Behemoth", "Akroma, Vision of Ixidor"]
+
+[[function]]
+id = "lifegain.food"
+label = "Makes Food"
+role = "enabler"
+about = "Creates Food tokens, each worth 3 life (Gilded Goose, Trail of Crumbs)."
+match = [
+  { scope = "sentence", pattern = '\bcreates? (?:[^.]*\b)?food tokens?\b' },
+]
+scryfall = ['o:/creates? .*food token/']
+tagger = ["repeatable-food", "lifegain", "repeatable-lifegain"]
+pairs_with = ["lifegain.matters"]
+[function.examples]
+must = ["Gilded Goose", "Trail of Crumbs"]
+must_not = ["Absorb"]
+
+[[function]]
+id = "lifegain.set"
+label = "Sets or swaps life totals"
+role = "enabler"
+about = "Makes a life total a number, doubles it or exchanges it (Resolute Archangel, Beacon of Immortality, Tree of Perdition)."
+match = [
+  { scope = "sentence", pattern = '\blife totals?\b[^.]*\bbecomes?\b|\bexchanges? [^.]*\blife totals?\b|\bdouble [^.]*\blife total\b|\bredistribute\b[^.]*\blife totals\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould lose the game\b', reason = "keeps you from dying — protect.you" },
+]
+scryfall = ['o:/life totals? .*becomes?/', 'o:/exchanges? .*life total/', 'o:/double .*life total/', 'o:/redistribute .*life/']
+tagger = ["set-life-total", "life-doubler", "lifegain-matters", "lifegain", "repeatable-lifegain"]
+pairs_with = ["lifegain.total", "lifegain.matters"]
+[function.examples]
+must = ["Resolute Archangel", "Beacon of Immortality", "Tree of Perdition", "Reverse the Sands"]
+must_not = ["Absorb", "The Golden Throne"]
+
+[[function]]
+id = "lifegain.others"
+label = "Gives another player life"
+role = "enabler"
+about = "An opponent or a permanent's controller gains life, usually as a drawback (Swords to Plowshares, Fiery Justice)."
+match = [
+  { scope = "sentence", pattern = '\b(?:target opponent|an opponent|each opponent|opponents|each other player|that player|defending player|(?:its|that [a-z]+.s|enchanted creature.s) (?:controller|owner)|the controller of [^.]*|the player) (?:may )?(?:(?!\byou\b|\bgain\b)[^.])*?\bgains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bthey (?:each )?gain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\b(?:other player|an opponent) gain (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bopponent gains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bplayer in [^.]*\bgains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bdonating player [^.]*\bgains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)|\bplayer who [^.]*\bgains (?!protection|control)(?:[\w½]+ ){0,5}?life\b(?! totals?)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould gain\b|\bcan.t gain\b', reason = "stops or changes it — lifegain.stop" },
+]
+scryfall = ['o:/(opponents?|player|controller|owner|they) .*gains? .*life/', 'o:/controller of .*gains .*life/']
+tagger = ["opponent-lifegain", "lifegain", "repeatable-lifegain"]
+[function.examples]
+must = ["Swords to Plowshares", "Fiery Justice", "Spiritual Sanctuary", "Invigorate", "Gimme Five", "Elusen, the Giving", "Kwain, Itinerant Meddler"]
+must_not = ["Absorb", "Sulfuric Vortex"]
+
+[[function]]
+id = "lifegain.more"
+label = "Boosts lifegain"
+role = "enabler"
+about = "You gain more life than you would (Rhox Faithmender, Boon Reflection, Heron of Hope)."
+match = [
+  { scope = "sentence", pattern = '\bif you would gain life\b[^.]*\b(?:gain|plus|twice)\b' },
+]
+scryfall = ['o:/if you would gain life/']
+tagger = ["lifegain-increaser", "life-doubler", "lifegain-matters"]
+pairs_with = ["lifegain.matters", "lifegain.total"]
+[function.examples]
+must = ["Rhox Faithmender", "Heron of Hope"]
+must_not = ["Absorb"]
+
+[[function]]
+id = "lifegain.stop"
+label = "Stops or punishes lifegain"
+role = "enabler"
+about = "Players or opponents can't gain life, or lose it instead (Erebos, Skullcrack, Tainted Remedy)."
+match = [
+  { scope = "sentence", pattern = '\bcan.t (?:draw cards or )?gain life\b|\b(?:if|whenever) (?:an opponent|a player|that player|[^,]*\bcontroller)\b[^,]*\b(?:would gain|gains|to gain|gained) life\b[^,]*,[^.]*|\bif a spell or ability would cause its controller to gain life, [^.]*' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\byou gain that much life\b|\bgains life this way\b', reason = "copies or counts the gain, doesn't punish it (Wedding Ring)" },
+]
+scryfall = ["o:/can't .*gain life/", 'o:/(would gain|to gain|gained) life/', 'o:/whenever (an opponent|a player) gains life/']
+tagger = ["hate-lifegain", "lifegain-matters"]
+[function.examples]
+must = ["Skullcrack", "Tainted Remedy", "Rain of Gore"]
+must_not = ["Absorb", "Wedding Ring"]
+
+[[function]]
+id = "lifegain.matters"
+label = "Gaining life matters"
+role = "payoff"
+about = "Triggers when you gain life, or checks how much you gained this turn (Ajani's Pridemate, Crested Sunmare, South Wind Avatar)."
+match = [
+  { scope = "sentence", pattern = '\bwhen(?:ever)? you (?:[a-z]+ or )?gain (?:or lose )?life\b|\bcauses you to gain life\b|\bwhenever a player gains\b' },
+  { scope = "sentence", pattern = '\b(?:you|you.ve|player|your team) gained (?:or lost )?(?:[\w½]+ ){0,4}?life\b|\blife you(?:.ve)? gained\b|\bplayers have gained life\b|\bwould gain life, (?:instead )?(?!you gain|that player|they)' },
+]
+scryfall = ['o:/when(ever)? you .*gain .*life/', 'o:/causes you to gain life/', 'o:/gained .*life/', "o:/life you('ve)? gained/", 'o:/would gain life/', 'o:/whenever a player gains/']
+tagger = ["lifegain-matters", "lifegain-to-damage"]
+[function.examples]
+must = ["Ajani's Pridemate", "Crested Sunmare", "Firesong and Sunspeaker", "False Cure", "Well of Lost Dreams", "Rocco, Snack Supplier", "Nefarious Lich"]
+must_not = ["Absorb"]
+
+[[function]]
+id = "lifegain.total"
+label = "A high life total matters"
+role = "payoff"
+about = "Better with a lot of life: a threshold, more life than an opponent, or a size equal to your life total (Serra Ascendant, Felidar Sovereign, Soul of Eternity)."
+match = [
+  { scope = "sentence", pattern = '\byou have \d+ or more life\b|\bat least \d+ life more than\b|\byou have more life than\b|\byou have the most life\b|\bless life than you\b|\blife total is (?:greater than|\d+ or (?:more|greater)|at least)\b' },
+  { scope = "sentence", pattern = '\b(?:is|are each|are|equal to|where x is) (?:equal to )?(?:half )?your life total\b' },
+]
+scryfall = ['o:/you have [0-9]+ or more life/', 'o:/life more than/', 'o:/more life than/', 'o:/you have the most life/', 'o:/less life than you/', 'o:/life total is/', 'o:/(is|are|to|half) your life total/']
+tagger = ["lifegain-matters"]
+[function.examples]
+must = ["Preacher of the Schism", "Serra Ascendant", "Felidar Sovereign", "Soul of Eternity", "Righteous Valkyrie", "Survival Cache", "Great Unclean One", "Cosmos Elixir"]
+must_not = ["Absorb"]
+
+# ---- lifegain: Tagger misses reviewed 2026-12
+[tagger_known_misses."lifegain.gain"]
+"A Chaotic Night in Vegas" = "Un-card or joke wording"
+"Abian, Luvion Usurper" = "Un-card or joke wording"
+"D00-DL, Caricaturist" = "Un-card or joke wording"
+"Icing Manipulator" = "Un-card or joke wording"
+"Interrogation Robot" = "Un-card or joke wording"
+"Kamigawa Charm" = "Un-card or joke wording"
+"Maître Tree" = "Un-card or joke wording"
+"Mysterious Confluence" = "Un-card or joke wording"
+"Phyrexian Adapter" = "Un-card or joke wording"
+"Ratatwotwo" = "Un-card or joke wording"
+"Second City" = "Un-card or joke wording"
+"The Archenemy's Charm" = "Un-card or joke wording"
+"The Slayer" = "Un-card or joke wording"
+"The Vegetable Car" = "Un-card or joke wording"
+"All-You-Can-Eat Buffet" = "Un-card or joke wording"
+"Syr Cadian, Knight Owl" = "Un-card or joke wording"
+"Celebr-8000" = "lifelink or Food only through its dice, mode or the cards it names"
+"Alms Beast" = "gives lifelink to the creatures fighting it — an opponent's, mostly"
+"Mister Negative" = "swaps life totals — lifegain.set"
+"Crumb and Get It" = "the opponent gets the Food or the life"
+"Nocturnal Hunger" = "the opponent gets the Food or the life"
+"Oath of the Grey Host" = "the opponent gets the Food or the life"
+"Overencumbered" = "the opponent gets the Food or the life"
+"Valley Rally" = "the opponent gets the Food or the life"
+"Shroomsday, Feast Spoiler" = "Un-card or joke wording"
+
+[tagger_known_misses."lifegain.drain"]
+"Archangel of Wrath" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Brion Stoutarm" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Cat-Gator" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Craig Boone, Novac Guard" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Dragonbroods' Relic" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Grizzlegom, Hurloon Hero" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Joshua, Phoenix's Dominant // Phoenix, Warden of Fire" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Merciless Enforcers" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Morlun, Devourer of Spiders" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Osseous Sticktwister" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Sorin, Grim Nemesis" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Sorin, Vengeful Bloodlord" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Tor Wauki the Younger" = "has lifelink and also deals damage — lifegain.lifelink.self"
+"Balefire Liege" = "separate effects, not one drain"
+"Vibrance" = "separate effects, not one drain"
+"Last Stand" = "separate effects, not one drain"
+"Everything Pizza" = "separate effects, not one drain"
+"Path to the World Tree" = "separate effects, not one drain"
+"Hurloon Battle Hymn" = "separate effects, not one drain"
+"Jeskai Revelation" = "separate effects, not one drain"
+"Ob Nixilis, the Adversary" = "separate effects, not one drain"
+"Revival // Revenge" = "doubles your life and halves theirs — lifegain.set"
+"Survey Mechan" = "a player you target gains it — lifegain.gain"
+
+[tagger_known_misses."lifegain.lifelink.self"]
+"Celebr-8000" = "lifelink or Food only through its dice, mode or the cards it names"
+"Syr Cadian, Knight Owl" = "lifelink or Food only through its dice, mode or the cards it names"
+
+[tagger_known_misses."lifegain.food"]
+"Brenard, Ginger Sculptor" = "turns creatures into Food"
+"Ginger, Queen of Sweets" = "makes a Gingerbrute token"
+"Ms. Bumbleflower, No Longer Kind" = "Un-card or joke wording"
+"Peregrin Took" = "adds a Food to tokens you make another way"
+"Shelob, Child of Ungoliant" = "turns creatures into Food"
+
+[tagger_known_misses."lifegain.stop"]
+"Wedding Ring" = "copies the other player's gain — lifegain.gain"
+
+[tagger_known_misses."lifegain.set"]
+"Wild Dogs" = "goes to whoever has the most life — a drawback"
+"Abian, Luvion Usurper" = "Un-card or joke wording"
+"The Zonian Brawler" = "Un-card or joke wording"
+"Lich" = "starts by losing all your life"
+"Soulgorger Orgg" = "loses then regains your life — lifegain.gain"
+"Theopholos, Order Acolyte" = "checks a high life total — lifegain.total"
+"Aetherflux Reservoir" = "gains life per spell — lifegain.gain.engine"
+"Sorin, Grim Nemesis" = "counts the highest life total for tokens"
