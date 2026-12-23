@@ -27,7 +27,8 @@ PRODUCTS = {
     "spm": ["Marvels Spider Man Bundle", "Marvels Spider Man Play Booster Box"],
     "msh": ["Marvel Super Heroes Collector Booster Box"],
     "scd": ["Starter Commander Deck First Flight", "Starter Commander Decks Set of 5"],
-    "sld": ["Secret Lair Drop God of War Norse", "Secret Lair Drop God of War Norse Foil"],
+    "sld": ["Secret Lair Drop God of War Norse", "Secret Lair Drop God of War Norse Foil",
+            "Secret Lair Commander Deck From Cute to Brute", "Secret Lair Commander Deck Goblin Storm"],
 }
 FAMILIES = {"fin": ["fic", "fin"], "fic": ["fic", "fin"]}
 
@@ -38,7 +39,7 @@ def catalog(monkeypatch, tmp_db, seed_cards, make_card):
     lm._set_names.cache_clear()
     lm._set_tails.cache_clear()
     monkeypatch.setattr(mtgjson, "sealed_products", lambda code: [{"name": n} for n in PRODUCTS.get(code, [])])
-    monkeypatch.setattr(mtgjson, "deck_list", lambda **kw: [{"name": "First Flight", "code": "SCD"}])
+    monkeypatch.setattr(mtgjson, "deck_list", lambda **kw: [{"name": "First Flight", "code": "SCD"}, {"name": "From Cute to Brute", "code": "SLD"}])
     monkeypatch.setattr(lm, "_family", lambda code: FAMILIES.get(code, [code]))
     monkeypatch.setattr(sld, "all_drops", lambda: {n: {"name": n} for n in ("God of War: Norse", "Goblingram", "Uncharted")})
     monkeypatch.setattr(scryfall, "collection", lambda ids: ([], list(ids)))
@@ -64,7 +65,9 @@ def catalog(monkeypatch, tmp_db, seed_cards, make_card):
     ("Magic: The Gathering Universes Beyond: Spider-Man Bundle", "Marvels Spider Man Bundle"),  # set name minus "Marvel's"
     ("Magic the Gathering: Edge of Nothing [PRESALE] Hobbit Gift Bundle - expected release", "The Hobbit Gift Bundle"),  # noise ignored
     ("Magic: The Gathering: Starter Commander - First Flight Commander Deck", "Starter Commander Deck First Flight"),
+    ("Magic the Gathering: Secret Lair: Commander: From Cute To Brute", "Secret Lair Commander Deck From Cute to Brute"),  # not a drop
     ("Secret Lair x God of War: Norse [Non-Foil Edition]", "God of War: Norse"),
+    ("Magic the Gathering: Secret Lair x God of War: Norse - Non-Foil Edition", "God of War: Norse"),  # Zulu's title style
 ])
 def test_sealed_and_secret_lair_titles_match(title, expected):
     m = lm.match(title)

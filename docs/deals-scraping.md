@@ -33,7 +33,7 @@ never read via AppleScript.
 |---|---|---|---|
 | `shopify` | server GET `<product-url>.js` → variant price (cents) + `available` (`.json` has no stock) | Shopify stores (Many Realms, PokeBox, most card shops) | yes — live canary + fixtures |
 | `meta` | server GET page → `meta[property="og:price:amount"]` / `product:price:amount`, JSON-LD `Product.offers.price` | stores that serve structured data to plain GETs | yes |
-| `rendered` | read the **already-rendered tab** in the user's browser (browser companion, or AppleScript `execute javascript`) | bot-blocked and JS-priced retailers (Best Buy, Target, eBay, Amazon, Walmart, GameStop) | fixtures only (needs a real browser session) |
+| `rendered` | read the **already-rendered tab** in the user's browser (browser companion, or AppleScript `execute javascript`) | bot-blocked and JS-priced retailers (Best Buy, Target, eBay, Amazon, Walmart, GameStop, Zulu's Games) | fixtures only (needs a real browser session) |
 
 Never fetch a `rendered` vendor server-side: big retailers bot-block automated fetches (timeouts,
 closed sockets) and their prices are JS-rendered, absent from raw HTML anyway.
@@ -166,7 +166,8 @@ Gamers Guild USA · **page tags** — Forge and Fire Gaming, CoolStuffInc, Star 
 GameNerdz, Noble Knight Games, Dragon's Lair Hobbies, Costco, Card Kingdom · **open tab** — Best Buy,
 Target, eBay · added 2026-10-06: Cash Cards Unlimited (Shopify; where the owner's earmarks live —
 multi-deck pages, so `?variant=<id|name>` links read that variant) · added 2026-10-10: **Amazon,
-Walmart, GameStop** (open tab; own new offers only — failure mode 10). Considered, not added: DA Card
+Walmart, GameStop** (open tab; own new offers only — failure mode 10) · added 2026-12-22: Zulu's Games
+(Shopify, but its server answers automated reads with 429 → open tab; JSON-LD price + stock). Considered, not added: DA Card
 World (bot-walled — an open-tab candidate), Face to Face Games (CAD), Troll and Toad (mid-relaunch),
 ChannelFireball / Barnes & Noble (no current sealed found).
 

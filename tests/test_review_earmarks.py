@@ -126,3 +126,22 @@ def test_single_priced_from_exact_finish(monkeypatch):
     by_id = {r["product"].product_id: r for r in rows}
     assert by_id[2]["delta"] == 3.0 and by_id[3]["error"]
     assert "| single |" in "\n".join(review_earmarks._render_lines(rows, "2026-02-01"))
+
+
+def test_commander_deck_under_sld_takes_the_sealed_path(monkeypatch):
+    from types import SimpleNamespace
+
+    from magic_manager import sets
+    monkeypatch.setattr(valuation, "value_sld_drop", _boom)
+    asked = {}
+    monkeypatch.setattr(sealed, "identify_product", lambda code, name: asked.update(code=code, name=name) or {"name": name})
+    monkeypatch.setattr(sealed, "build_product_tree", lambda *a, **k: "tree")
+    monkeypatch.setattr(sealed, "referenced_set_codes", lambda node: ["sld"])
+    monkeypatch.setattr(sets, "ensure_priced", lambda *a, **k: None)
+    monkeypatch.setattr(sealed, "aggregate", lambda node: SimpleNamespace(market_whole=309.99, intrinsic=250.0))
+
+    out = review_earmarks._value_product("sld", "Secret Lair Commander Deck Goblin Storm",
+                                         market_provider=None, edition=None, market_name="tcgcsv")
+
+    assert out == {"market": 309.99, "intrinsic": 250.0, "error": None}
+    assert asked == {"code": "sld", "name": "Secret Lair Commander Deck Goblin Storm"}

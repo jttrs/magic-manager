@@ -58,7 +58,7 @@ class BatchRow:
 
 def _value_sealed(item: dict, market: str, floors_cache: dict) -> BatchRow:
     code = item["set_code"].lower()
-    substr = item.get("product")
+    substr = item.get("product") or item.get("drop")
     label = item.get("label") or f"{code.upper()} {substr or ''}".strip()
     url = item.get("url")
     try:
@@ -88,8 +88,10 @@ def _value_sld(item: dict, market: str, floors_cache: dict) -> BatchRow:
 
 
 def value_item(item: dict, market: str, floors_cache: dict) -> BatchRow:
-    """Route one input item to the sealed or SLD 4-column producer."""
-    if (item.get("set_code") or "").lower() == "sld":
+    """Route one input item to the sealed or SLD 4-column producer (a Secret Lair
+    Commander Deck is an ordinary sealed product)."""
+    name = item.get("drop") or item.get("product")
+    if (item.get("set_code") or "").lower() == "sld" and not sld.is_commander_deck(name):
         return _value_sld(item, market, floors_cache)
     return _value_sealed(item, market, floors_cache)
 

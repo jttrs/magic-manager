@@ -88,6 +88,8 @@ def test_watched_links_count_as_confirmed(tmp_db, stub_identity):
     url = "https://manyrealms.com/products/x"
     deals.watch(url, {"kind": "sealed", "set_code": "hob", "name": "The Hobbit Bundle"}, price=50.0)
     assert deals.watched_identities([url, "https://other"]) == {url: {"kind": "sealed", "set_code": "hob", "name": "The Hobbit Bundle"}}
+    assert deals._earmark_choice("sld", "Secret Lair Commander Deck Goblin Storm", "commander") == {
+        "kind": "sealed", "set_code": "sld", "name": "Secret Lair Commander Deck Goblin Storm"}
     assert deals._earmark_choice("sld", "Goblingram (Foil Edition)", "foil") == {"kind": "sld", "set_code": "sld", "name": "Goblingram", "finish": "foil"}
 
 
