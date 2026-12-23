@@ -202,6 +202,19 @@ product_path = "^/itm/\\d+"
 price_pattern = 'US \$\s?(\d[\d,]*\.\d{2})'
 sold_out_pattern = 'this listing (?:was ended|has ended)|out of stock|sold out'
 
+# Shopify, but its server answers automated reads with 429 (checked 2026-12-22),
+# so it's read from the tab. Product JSON-LD carries price and stock; the buy box
+# text (price, then its button) is the fallback.
+[[vendor]]
+key = "zulus"
+name = "Zulu's Games"
+hosts = ["zulusgames.com"]
+mode = "rendered"
+product_path = "/products/[^/?#]+"
+sample_url = "https://zulusgames.com/products/artist-series-seb-mckinnon"
+price_pattern = '^\$\s?(\d[\d,]*\.\d{2})$'
+sold_out_pattern = '\A(?:(?!^add to cart$)[\s\S])*?^Sold out$'
+
 # Marketplaces: count only offers the store itself sells, new (owner, 2026-10-10).
 # A marketplace seller, a used / pre-owned offer, or a page with no main offer
 # is read but not counted — the Deals row says why (docs/deals-scraping.md).

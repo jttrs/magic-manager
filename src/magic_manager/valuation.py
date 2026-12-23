@@ -213,7 +213,8 @@ def sld_sealed_product(drop_name: str, edition: str = "auto", *, strict: bool = 
     is considered, so a short drop name never bleeds into a longer sibling (the
     drop "City Styles" must not match the sealedProduct "City Styles 2 Dressed to
     Kill"; "Marvel's Storm" still matches "Secret Lair x Marvels Storm" via the
-    weaker tiers when no exact core exists). Prefers the requested ``edition``
+    weaker tiers when no exact core exists); several matches in that tier are
+    settled by release date (:func:`_released_with_drop`). Prefers the requested ``edition``
     ("foil" / else nonfoil); with ``strict`` returns None when that edition has no
     product, else falls back to the base (then any) match. None when nothing
     matches (older drops predate the entries)."""
@@ -237,10 +238,24 @@ def sld_sealed_product(drop_name: str, edition: str = "auto", *, strict: bool = 
     if not matches:
         return None
     want_foil = edition == "foil"
-    hit = next((p for p in matches if _is_foil(p) == want_foil), None)
-    if hit is not None or strict:
-        return hit
-    return next((p for p in matches if not _is_foil(p)), matches[0])
+    hits = [p for p in matches if _is_foil(p) == want_foil]
+    if not hits and strict:
+        return None
+    return _released_with_drop(hits or [p for p in matches if not _is_foil(p)] or matches, drop_name)
+
+
+def _released_with_drop(products: list[dict], drop_name: str) -> dict:
+    """Of several equally good name matches, the one released the same day as the
+    drop, else the first: "Marvel's Deadpool" (2025) is contained in both "… x
+    Marvel's Deadpool April Pools Day" and the 2026 "Marvel's Deadpool I Fixed It"."""
+    if len({p.get("releaseDate") for p in products}) > 1:
+        try:
+            released = sld.identify_drop(drop_name).get("release_date")
+        except LookupError:
+            released = None
+        if released:
+            return next((p for p in products if p.get("releaseDate") == released), products[0])
+    return products[0]
 
 
 def sld_sealed_market(drop_name: str, edition: str = "auto",

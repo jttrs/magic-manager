@@ -137,7 +137,7 @@ def classify(title: str) -> Kind:
         set_name = _single_parts(t)[2]
         if _set_code_for(set_name) or (set_name and not _SEALED_WORD.search(t)):
             return "single"
-    if re.search(r"secret lair", t, re.I) and not re.search(r"commander deck|countdown kit|bundle", t, re.I):
+    if re.search(r"secret lair", t, re.I) and not re.search(r"commander deck|secret lair\s*[:|-]\s*commander\s*[:|-]|countdown kit|bundle", t, re.I):
         return "sld"
     return "sealed"
 
@@ -247,6 +247,7 @@ def _match_sealed(title: str) -> Match:
 
 def match_sld(title: str) -> Match:
     edition = sld.edition_from_name(title)
+    title = re.sub(r"(?i)^.*?(?=secret lair\s+x\b)", "", title)  # "Magic the Gathering: Secret Lair x …"
     core = re.sub(r"(?i)^.*?secret lair(?: drop series| drop| artist series)?\s*[:|-]\s*", "", title)
     core = re.split(r"\s*\|\s*", core)[0]
     try:

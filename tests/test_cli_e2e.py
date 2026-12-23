@@ -341,3 +341,14 @@ def test_resolve_identity_sld_unifies_name_shapes(monkeypatch):
 
     # The two editions produce DISTINCT canonical names (distinct earmark rows).
     assert nf["name"] != foil["name"]
+
+
+def test_resolve_identity_sld_commander_deck_is_a_sealed_product(monkeypatch):
+    """Secret Lair Commander Decks aren't drops: they resolve as sealed products."""
+    from magic_manager import cli, mtgjson, sld
+    monkeypatch.setattr(sld, "identify_drop", lambda s: (_ for _ in ()).throw(LookupError("not a drop")))
+    monkeypatch.setattr(mtgjson, "sealed_products", lambda code: [
+        {"name": "Secret Lair Commander Deck From Cute to Brute", "uuid": "u1", "category": "deck", "subtype": "commander"},
+        {"name": "Secret Lair Drop Goblingram"}])
+    got = cli._resolve_identity("sld", "Secret Lair Commander Deck From Cute to Brute")
+    assert (got["kind"], got["set_code"], got["uuid"], got["category"]) == ("sealed", "sld", "u1", "deck")

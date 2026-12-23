@@ -62,6 +62,8 @@ RENDERED = {
     "bestbuy-sold-out": (39.99, False, "Wizards of The Coast - Magic: The Gathering Duskmourn", "Best Buy", None),
     "bestbuy-in-store-only": (41.99, False, "Wizards of The Coast - Magic: The Gathering  - The Hobbit Collector Booster", "Best Buy", None),
     "bestbuy-pickup-only": (29.99, True, "Wizards of The Coast - Magic: The Gathering Foundations Commander Deck", "Best Buy", None),
+    "zulus-in-stock": (39.99, True, "Magic the Gathering: Secret Lair: Artist Series: Seb McKinnon", None, None),
+    "zulus-sold-out": (309.99, False, "Magic the Gathering: Secret Lair: Commander: From Cute To Brute", None, None),
     # Target: no page tags; an in-stock page doesn't say so (unknown), a failed price module isn't counted.
     "target-in-stock": (39.99, None, "Magic The Gathering: FINAL FANTASY VI Commander Deck", None, None),
     "target-out-of-stock": (44.99, False, "Magic:The Gathering | Avatar:The Last Airbender Collector Booster", None, None),
@@ -237,6 +239,9 @@ def test_every_vendor_is_catalogued_tested_and_its_sample_is_a_product_page():
     ("ebay", "This listing was ended by the seller.\nUS $99.00", 99.0, False),
     ("target", "MTG Foundations Bundle\n$59.99\nOut of stock at your store", 59.99, False),
     ("target", "Pay in 4 interest-free payments of $10.00\n$39.99 was $43.99", 39.99, None),
+    # Zulu's: the buy box is price then button; related products below have their own.
+    ("zulus", "Pre-Orders\n$39.99\nAdd to cart\n$19.99\nSold out", 39.99, None),
+    ("zulus", "Pre-Orders\n$309.99\nSold out\n$104.99\nAdd to cart", 309.99, False),
 ])
 def test_rendered_recipes_pick_the_right_price(key, text, price, available):
     listing = vendors.read_listing(vendors.by_key(key), "<html><head><title>x</title></head></html>", text=text)

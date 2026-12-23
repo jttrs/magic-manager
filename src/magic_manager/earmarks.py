@@ -436,11 +436,12 @@ def resolve_identity(set_code: str, name: str | None, *,
     finish marker the bare drop name lacks, so the input is normalized + stripped
     before matching. The finish is kept separately — inferred from the ORIGINAL
     name into ``subtype`` and appended to the canonical name (" (Foil Edition)")
-    — so the two editions of one drop stay distinct earmarks."""
+    — so the two editions of one drop stay distinct earmarks. A Secret Lair Commander
+    Deck (``sld.is_commander_deck``) is an ordinary sealed product instead."""
     from . import sealed, sld
     if collector_number:
         return resolve_single(set_code, collector_number, finish, name=name)
-    if set_code.lower() == "sld":
+    if set_code.lower() == "sld" and not sld.is_commander_deck(name):
         raw = name or ""
         drop = sld.identify_drop(sld.strip_finish_marker(sld.normalize_name(raw)))
         edition = sld.edition_from_name(raw)

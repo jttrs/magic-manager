@@ -71,13 +71,13 @@ def _value_product(set_code: str, product_name: str, market_provider,
       Σ the drop's exact Secret Lair printings (``exact_singles``). The stored name
       is the sealedProduct name (with a ``Secret Lair x`` scaffold + finish marker),
       so strip it back to a drop substring for ``sld.identify_drop``.
-    - **Everything else** takes the sealed tree engine: identify → scout-build to
-      discover referenced sets → sync missing+stale → rebuild with the provider →
+    - **Everything else** (Secret Lair Commander Decks included) takes the sealed
+      tree engine: identify → scout-build to discover referenced sets → sync missing+stale → rebuild with the provider →
       aggregate (mirrors ``sealed_value.py``).
 
     Returns ``{"market", "intrinsic", "error"}``.
     """
-    if set_code.lower() == "sld":
+    if set_code.lower() == "sld" and not sld.is_commander_deck(product_name):
         drop_substr = sld.strip_finish_marker(sld.normalize_name(product_name))
         # Prefer the stored edition (subtype, set by the unified resolver);
         # fall back to sniffing the name for pre-unification earmark rows.
