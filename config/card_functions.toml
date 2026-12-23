@@ -5410,13 +5410,13 @@ must_not = ["Pistus Strike"]
 id = "haste"
 label = "Haste"
 about = "Attacking or tapping the turn a creature arrives: haste on the card itself, given to others or on tokens, and payoffs for it."
-probe = '\bhaste\b|\b(?:dash|blitz|unearth|riot|suspend|encore)\b|\bcreatures? (?:you control )?that entered this turn\b|\bif that creature entered this turn\b|\bquesting role token\b'
+probe = '\bhaste\b|\b(?:dash|blitz|unearth|riot|suspend|encore|earthbends?|awaken)\b|\bcreatures? (?:you control )?that entered this turn\b|\bif that creature entered this turn\b|\bquesting role token\b'
 ignore = [
   { scope = "sentence", pattern = '\bblocked this turn except by (?:[^.]*\b)?creatures with haste\b', example = "Gingerbrute", reason = "only hasty creatures can block it — evasion" },
   { scope = "sentence", pattern = '^(?:commander )?(?:suspend|unearth) \S|\bspell with suspend\b|\bthat has suspend\b', example = "Wheel of Fate", reason = "suspend or unearth on a card that isn't a creature" },
   { scope = "sentence", pattern = '\bgains? suspend\b|\bhave suspend\b', example = "Jhoira of the Ghitu", reason = "suspends a card, mostly to cast it later or get it out of the way" },
   { scope = "sentence", pattern = '\b(?:targets?|destroy all|each|among|number of) (?:[^.]*\b)?creatures? (?:you control )?that entered this turn\b(?!,)', example = "Cradle to Grave", reason = "acts on a creature that just entered; needs no haste" },
-  { scope = "sentence", pattern = '\b(?:blitz|unearth|encore|suspend) costs?\b|\bif it has unearth\b', example = "Meticulous Excavation", reason = "only refers to the mechanic's cost or presence" },
+  { scope = "sentence", pattern = '\b(?:blitz|unearth|encore|suspend) costs?\b|\bif it has unearth\b|\bcard with awaken\b|\byou waterbend, earthbend\b', example = "Meticulous Excavation", reason = "only refers to the mechanic's cost or presence" },
   { scope = "sentence", pattern = '\bdoesn.t have [^.]*\bhaste\b|\bfrom among [^.]*\bhaste\b|\band so on for [^.]*\bhaste\b|\band this creature has haste, ', example = "Selective Adaptation", reason = "checks or lists keywords, gives none" },
   { scope = "sentence", pattern = '\bdash attack\b|\brainbow dash, and\b', example = "Special Move", reason = "a name, not the mechanic" },
 ]
@@ -5437,21 +5437,22 @@ match = [
   { scope = "sentence", pattern = '^(?:\d+\+ \| |(?:\{TK\})+ — |• )?(?:(?!this\b|CARDNAME|target|repeat\b|do the same|the same\b|[^,]*\b(?:gains?|have|has|with|among|choose|create|put|can.t|lose)\b)[a-z][^,;.]*[,;] )*(?:super )?haste(?:[,;] [^.]*)?\.?$' },
   { scope = "sentence", pattern = '\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power))(?:(?!\btarget\b|\bother(?! (?:colors|types|creature types))\b|(?<!for )\beach\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\bequipped creature\b|\bput\b|\breturn\b|\bthat creature\b)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "sentence", pattern = '\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power))\b(?:(?!\btarget\b|\bother(?! (?:colors|types|creature types))\b|(?<!for )\beach\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\bequipped creature\b|\bput\b|\breturn\b|\bthat creature\b)[^.])*\b(?:becomes?|enters)\b(?:(?!\btarget\b|\bother(?! (?:colors|types|creature types))\b|(?<!for )\beach\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\bequipped creature\b|\bput\b|\breturn\b|\bthat creature\b)[^.])*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b' },
-  { scope = "text", pattern = '\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power))(?:(?!\btarget\b|\banother\b|\btokens?\b|\bbattlefield\b|\bspell\b)[^\n])*\n(?:(?:(?!\btarget\b|\banother\b|\bcreates?\b|\breturn\b|\bcontrol of\b)[^\n])*\n)??(?:• )?(?:(?!\btarget\b|\breturn\b|\bcreates?\b|\bspell\b|\bcontrol of\b)[^\n])*?\b(?:it|he|she|they) \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
+  { scope = "text", pattern = '(?:^|\n)(?:(?!\bcreates?\b)[^\n])*?\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power))(?:(?!\btarget\b|\banother\b|\btokens?\b|\bbattlefield\b|\bspell\b)[^\n])*\n(?:(?:(?!\btarget\b|\banother\b|\bcreates?\b|\breturn\b|\bcontrol of\b)[^\n])*\n)??(?:• )?(?:(?!\btarget\b|\breturn\b|\bcreates?\b|\bspell\b|\bcontrol of\b)[^\n])*?\b(?:it|he|she|they) \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "sentence", pattern = '\bóin gets [^.]*\bhaste\b|\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power)) and (?:that|other|target|another|up to) (?:(?!\benters?\b|\battacks?\b|,)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)|\bthis creature has [^.]*, haste as long as\b|^if this creature was kicked, it enters [^.]*\bwith haste\b' },
-  { scope = "sentence", pattern = '\bhaste counters? on (?:CARDNAME|this creature)\b' },
+  { scope = "sentence", pattern = '\bhaste counters? on (?:CARDNAME|this creature)\b|^this creature can attack as though it had haste\b|\bpaired with another creature, both creatures \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
+  { scope = "text", pattern = '\b(?:exile CARDNAME\.\nif you do, return it|return (?:this card|target card named CARDNAME))\b[^\n]*\bbattlefield\b[^\n]*\nit \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "text", pattern = '(?:^|\n)(?:(?!\bequipped creature\b|\bthe token has\b|\bcreatures you control (?:gain|have)\b)[^\n])*\b(?:this creature|CARDNAME|it)\b(?:(?!\bequipped creature\b|\bcreatures you control (?:gain|have)\b)[^\n])*\nthe same is true for [^\n]*\bhaste\b' },
 ]
 exclude = [
-  { scope = "sentence", type = '^(?!.*\b(?:Creature|Vehicle|Spacecraft|Stickers|Artifact|Land|Planeswalker|Enchantment)\b)|\bAura\b|\bEquipment\b', pattern = '\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power))\b', reason = "the ability it gives another creature — haste.give" },
+  { scope = "sentence", pattern = '\btoken\b[^.]*\bcopy of this creature, except\b', reason = "only the token copy has haste — haste.tokens" },
   { scope = "sentence", pattern = '\band this creature has haste, ', reason = "only checks whether it has haste" },
 ]
 scryfall = ['kw:haste', 'o:/haste/']
 tagger = ["gains-haste", "haste-counter"]
 pairs_with = ["haste.matters"]
 [function.examples]
-must = ["Ashen Monstrosity", "Blighted Bat", "Arlinn, the Pack's Hope // Arlinn, the Moon's Fury", "Alexios, Deimos of Kosmos", "Óin the Brave", "Gogo, Mysterious Mime", "Tribal Golem", "Voidpouncer", "Super-Adaptoid", "Altar of the Wretched // Wretched Bonemass"]
-must_not = ["Splinter Twin", "Red and Black Legac"]
+must = ["Ashen Monstrosity", "Blighted Bat", "Chaos Lord", "Lightning Mauler", "Obzedat, Ghost Council", "Rekindling Phoenix", "Bloodfeather Phoenix", "Arlinn, the Pack's Hope // Arlinn, the Moon's Fury", "Alexios, Deimos of Kosmos", "Óin the Brave", "Gogo, Mysterious Mime", "Tribal Golem", "Voidpouncer", "Super-Adaptoid", "Altar of the Wretched // Wretched Bonemass"]
+must_not = ["Mimic Vat", "Mirage Phalanx", "Red and Black Legac"]
 
 [[function]]
 id = "haste.self.mechanic"
@@ -5460,12 +5461,14 @@ role = "enabler"
 about = "Dash, blitz, riot, unearth or suspend: the haste is only in the reminder text (Goblin Heelcutter, Tenacious Underdog)."
 match = [
   { scope = "keyword", type = '\bCreature\b', pattern = '^(?:Dash|Blitz|Riot|Unearth|Suspend)$' },
+  { scope = "sentence", type = '\bCreature\b', pattern = '^commander suspend \d' },
+  { scope = "text", type = '\bCreature\b', pattern = '\bexile it (?:with|and put) [^.\n]*time counters on it\b[^\n]*(?:\n[^\n]*){0,2}?\bgains? suspend\b' },
 ]
-scryfall = ['kw:dash', 'kw:blitz', 'kw:riot', '(kw:unearth t:creature)', '(kw:suspend t:creature)']
+scryfall = ['kw:dash', 'kw:blitz', 'kw:riot', '(kw:unearth t:creature)', '(kw:suspend t:creature)', '(o:/commander suspend/ t:creature)', '(o:/gains? suspend/ t:creature)']
 tagger = ["gains-haste"]
 pairs_with = ["haste.matters"]
 [function.examples]
-must = ["Goblin Heelcutter", "Tenacious Underdog"]
+must = ["Goblin Heelcutter", "Tenacious Underdog", "Epochrasite", "Sinister Concierge", "Groaaaaag, Hungry Monster"]
 must_not = []
 
 [[function]]
@@ -5484,7 +5487,7 @@ match = [
   { scope = "sentence", pattern = '^(?:(?!\btarget (?!player\b)|\bcopy\b|\benters\b(?=[^,]*, (?:it|that)\b)|\bcast\b(?=[^,]*, it\b))[^.])*\b(?:creatures?|permanents|tokens|enchantment|[a-z]+s|fish|samurai) (?:you|your team|target player) controls?\b(?! gains? control)(?:(?!\btarget\b|\benters?\b|\bbecomes?\b|\bcreates?\b|\bdies\b|\bdeals\b|(?<!on )\bit\b|\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power)))[^.])*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "sentence", pattern = '^(?:[^.]*[:,] |• )?(?:all|other|each|each other) (?:[a-z,]+ )*(?:creatures?|[a-z]+s) (?:(?:of the chosen type|named CARDNAME|with mana value [^.]*|that.s [^.]*|that shares? [^.]*) )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)|^hosted creatures \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "text", pattern = '\bcreatures you control (?:gain|have)\b[^\n]*\nthe same is true for [^\n]*\bhaste\b|\buntap all attacking creatures\.\nthey gain [^\n]*\bhaste\b' },
-  { scope = "sentence", pattern = '\bcreatures you control have riot\b' },
+  { scope = "sentence", pattern = '\b[a-z]+s you control have riot\b' },
   { scope = "sentence", pattern = '\b(?:all|each) lands? you control\b[^.]*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b' },
 ]
 scryfall = ['o:/haste/', 'o:/have riot/']
@@ -5501,16 +5504,17 @@ role = "enabler"
 about = "Gives haste to a target, enchanted, equipped or other single creature, or animates a land with it (Boots of Speed, Whip Sergeant)."
 match = [
   { scope = "sentence", pattern = '^(?:(?!\bcontrol of\b|\bcreates?\b|\breturn\b|\bput target\b|\bcopy\b)[^.])*\b(?:targets?(?! player)|another|enchanted (?:creature|permanent)|equipped creature|the chosen creature|and that creature)\b(?:(?!\bcontrol of\b|\bcreates?\b|\benters\b|\bother creatures\b|: |\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power)))[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)|\bhaste counters? on (?:target|another|up to|that|each)\b|^each land you control of that type becomes a copy [^.]*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)|\bthey become [^.]*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b' },
-  { scope = "sentence", pattern = '\b(?:target|enchanted|that|another|a) (?:(?!\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power)))[^.])*\b(?:land|mountain|forest|artifact|vehicle|permanent|token)s?\b[^.]*\b(?:becomes?|is an?|are|it.s an?)\b[^.]*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b' },
-  { scope = "text", pattern = '(?:^|\n)(?:(?!\bcontrol of\b|\bcreates?\b|\bbattlefield\b|\bcopy\b)[^\n])*\b(?:targets?|enchant|a cave|a teddy bear|laud a)(?! (?:player|opponent)) (?:(?!\bcontrol of\b|\bcreates?\b|\bbattlefield\b|\bcopy\b|on CARDNAME|on this creature)[^\n])*(?:\n(?:(?!\bcontrol of\b|\bcreates?\b|\bbattlefield\b|\bcopy\b|on CARDNAME|on this creature)[^\n])*){0,3}?\b(?:(?<!\bif )(?:it|they|he|she|that (?!turn\b)[a-z]+(?: [a-z]+)?|those (?:[a-z]+ )?[a-z]+|the (?:token|copy|copies|tokens|creature|chosen creature|exiled card|duplicate)s?|each of (?:them|those [a-z]+)) (?:becomes? [^\n.]*? and |loses [^\n.]*? and )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)|it (?:becomes?|is an?|are|it.s an?) [^\n]*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b)' },
+  { scope = "sentence", pattern = '\b(?:target|enchanted|that|another|a) (?:(?!\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power)))[^.])*\b(?:land|mountain|forest|artifact|vehicle|permanent|token)s?\b(?:(?!\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power)))[^.])*\b(?:becomes?|is an?|are|it.s an?)\b[^.]*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b' },
+  { scope = "text", pattern = '(?:^|\n)(?:(?!\bcontrol of\b|\bcreates?\b|\bbattlefield\b|\bcopy\b)[^\n])*\b(?:targets?|enchant|on an? [a-z ]+ you(?= control)|laud a)(?! (?:player|opponent)) (?:(?!\bcontrol of\b|\bcreates?\b|\bbattlefield\b|\bcopy\b|on CARDNAME|on this creature)[^\n])*(?:\n(?:(?!\bcontrol of\b|\bcreates?\b|\bbattlefield\b|\bcopy\b|on CARDNAME|on this creature)[^\n])*){0,3}?\b(?:(?<!\bif )(?:it|they|he|she|that (?!turn\b)[a-z]+(?: [a-z]+)?|those (?:[a-z]+ )?[a-z]+|the (?:token|copy|copies|tokens|creature|chosen creature|exiled card|duplicate)s?|each of (?:them|those [a-z]+)) (?:becomes? [^\n.]*? and |loses [^\n.]*? and )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)|it (?:becomes?|is an?|are|it.s an?) [^\n]*\bwith (?:(?!\bcreatures?\b)[^.\n])*?\bhaste\b)' },
+  { scope = "keyword", pattern = '^(?:Earthbend|Awaken)$' },
   { scope = "sentence", pattern = '\bquesting role token\b|\bthat vehicle gains haste\b' },
   { scope = "text", pattern = '\bequipped creature has flying\.\nthe same is true for [^\n]*\bhaste\b' },
 ]
-scryfall = ['o:/haste/', 'o:/questing role/']
+scryfall = ['o:/haste/', 'o:/questing role/', 'kw:earthbend', 'kw:awaken']
 tagger = ["gives-haste", "gains-haste", "haste-counter"]
 pairs_with = ["haste.matters"]
 [function.examples]
-must = ["Boots of Speed", "Whip Sergeant", "Owen Grady, Raptor Trainer", "March from Velis Vel", "Nissa, Steward of Elements", "Destiny Spinner", "Nissa, Who Shakes the World", "Questing Cosplayer", "Speedway Fanatic", "Eater of Virtue"]
+must = ["Boots of Speed", "Whip Sergeant", "Badgermole Cub", "Ruinous Path", "Push Your Luck", "Owen Grady, Raptor Trainer", "March from Velis Vel", "Nissa, Steward of Elements", "Destiny Spinner", "Questing Cosplayer", "Speedway Fanatic", "Eater of Virtue"]
 must_not = []
 
 [[function]]
@@ -5532,21 +5536,24 @@ must_not = []
 id = "haste.give.entering"
 label = "Puts a creature into play with haste"
 role = "enabler"
-about = "A creature it returns, puts onto the battlefield, lets you cast, or that enters under your control has haste (Puppeteer Clique, Hall of the Bandit Lord)."
+about = "A creature it returns, puts onto the battlefield, lets you cast, or another that enters has haste (Puppeteer Clique, Hall of the Bandit Lord)."
 match = [
   { scope = "text", pattern = '\b(?:to|onto) the battlefield\b(?:(?!control of [a-z]|creates?)[^\n])*(?:\n(?:(?!control of [a-z]|creates?)[^\n])*){0,2}?\b(?<!\bif )(?:it|they|he|she|that (?!turn\b)[a-z]+(?: [a-z]+)?|those (?:[a-z]+ )?[a-z]+|the (?:token|copy|copies|tokens|creature|chosen creature|exiled card|duplicate)s?|each of (?:them|those [a-z]+)) (?:becomes? [^\n.]*? and |loses [^\n.]*? and )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
-  { scope = "text", pattern = '(?:^|\n)(?:(?!\bcreates?\b|\bcontrol of\b)[^\n])*\b(?:(?<!this )spells?(?! that targets)|(?:may )?cast (?:it|them|that card))\b(?:(?!control of|creates?|battlefield|target creature)[^\n])*(?:\n(?:(?!control of|creates?|battlefield|target creature)[^\n])*){0,2}?\b(?<!\bif )(?:it|they|he|she|that (?!turn\b)[a-z]+(?: [a-z]+)?|those (?:[a-z]+ )?[a-z]+|the (?:token|copy|copies|tokens|creature|chosen creature|exiled card|duplicate)s?|each of (?:them|those [a-z]+)) (?:becomes? [^\n.]*? and |loses [^\n.]*? and )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
+  { scope = "text", pattern = '(?:^|\n)(?:(?!\bcreates?\b|\bcontrol of\b)[^\n])*\b(?:(?<!this )spells?(?! that targets)|(?<!spent to )(?:may )?cast (?:it|them|that card))\b(?:(?!control of|creates?|battlefield|target creature)[^\n])*(?:\n(?:(?!control of|creates?|battlefield|target creature)[^\n])*){0,2}?\b(?<!\bif )(?:it|they|he|she|that (?!turn\b)[a-z]+(?: [a-z]+)?|those (?:[a-z]+ )?[a-z]+|the (?:token|copy|copies|tokens|creature|chosen creature|exiled card|duplicate)s?|each of (?:them|those [a-z]+)) (?:becomes? [^\n.]*? and |loses [^\n.]*? and )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "text", pattern = '\bwhenever (?:CARDNAME or |this creature or )?(?:another|a|an|one or more) (?:(?!\bcast\b)[^\n,])*\benters?\b(?:(?!control of|creates?|target)[^\n])*(?:\n(?:(?!control of|creates?|target)[^\n])*){0,1}?\b(?<!\bif )(?:it|they|he|she|that (?!turn\b)[a-z]+(?: [a-z]+)?|those (?:[a-z]+ )?[a-z]+|the (?:token|copy|copies|tokens|creature|chosen creature|exiled card|duplicate)s?|each of (?:them|those [a-z]+)) (?:becomes? [^\n.]*? and |loses [^\n.]*? and )?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
   { scope = "sentence", pattern = '\b(?:has|gains?) (?:unearth|blitz|riot)\b(?<!if it has unearth)' },
   { scope = "text", pattern = '\bwhenever you cast a creature spell[^\n]*\n(?:[^\n]*\n){0,3}?[^\n]*\bit enters with a haste counter\b' },
   { scope = "sentence", pattern = '\bcards (?:in your graveyard|exiled|you own)(?:(?!\b(?<!named )(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)(?!.s\b(?! base power))|\bcreates?\b|,)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:also |each )?(?:has|have|gains?|gets?) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b|\bunless\b|\bif it has\b)[^.\n])*?\bhaste\b(?! counter)' },
 ]
+exclude = [
+  { scope = "text", pattern = '\bexile CARDNAME\.\nif you do, return it\b|\breturn (?:this card|her|target card named CARDNAME)\b[^\n]*\bbattlefield\b[^\n]*\n(?:it gains|she loses)\b', reason = "returns itself — haste.self" },
+]
 scryfall = ['o:/haste/', 'o:/(has|gains?) (unearth|blitz|riot)/']
 tagger = ["gives-haste", "gains-haste", "haste-counter"]
 pairs_with = ["haste.matters"]
 [function.examples]
-must = ["Puppeteer Clique", "Hall of the Bandit Lord", "Dragon Tempest", "Henzie \"Toolbox\" Torre", "Evy, Fang Keeper", "Over My Dead Bodies"]
-must_not = []
+must = ["Puppeteer Clique", "Hall of the Bandit Lord", "Shifty Doppelganger", "Dragon Tempest", "Henzie \"Toolbox\" Torre", "Evy, Fang Keeper", "Over My Dead Bodies"]
+must_not = ["Obzedat, Ghost Council"]
 
 [[function]]
 id = "haste.give.abilities"
@@ -5556,12 +5563,15 @@ about = "Creatures can attack or use tap abilities as though they had haste (Tho
 match = [
   { scope = "sentence", pattern = '\bas though (?:they|it|those creatures|that creature) had haste\b' },
 ]
+exclude = [
+  { scope = "sentence", pattern = '^this creature can attack as though it had haste\b', reason = "only the card itself — haste.self" },
+]
 scryfall = ['o:/as though .* had haste/']
 tagger = ["gives-haste", "pseudo-haste"]
 pairs_with = ["haste.matters"]
 [function.examples]
 must = ["Thousand-Year Elixir"]
-must_not = []
+must_not = ["Chaos Lord"]
 
 [[function]]
 id = "haste.tokens"
@@ -5597,6 +5607,9 @@ must = ["Shadow the Hedgehog", "Path of Mettle // Metzali, Tower of Triumph", "N
 must_not = []
 
 # ---- haste: Tagger misses reviewed 2026-12
+[tagger_known_misses."haste.give.abilities"]
+"Chaos Lord" = "only the card itself can attack — haste.self.has"
+
 [tagger_known_misses."haste.give.team"]
 "Eldrazi Guacamole Tightrope" = "a sticker sheet: the haste goes on the creature you put it on"
 "Joven and Chandler" = "backup hands over its haste only in reminder text"
