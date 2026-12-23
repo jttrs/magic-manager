@@ -4927,3 +4927,454 @@ must_not = ["Absorb", "Death's Shadow", "Blazing Hope"]
 "Theopholos, Order Acolyte" = "checks a high life total — lifegain.total"
 "Aetherflux Reservoir" = "gains life per spell — lifegain.gain.engine"
 "Sorin, Grim Nemesis" = "counts the highest life total for tokens"
+
+# ===================================================================== evasion
+
+[[family]]
+id = "evasion"
+label = "Evasion"
+about = "Getting damage past blockers: flying, menace, trample, can't be blocked, and rarer kinds — on the card itself, given to others, or on tokens — plus stopping creatures from blocking and payoffs."
+probe = '\bcan.t be blocked\b|\bcan.t (?:attack or )?block\b|\b(?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|[a-z]*(?:land|swamp|mountain|forest|plains|desert)walk)\b|\bisn.t blocked\b|\bweren.t blocked\b|\bsuspect(?!ed)\b|\bthe ring tempts you\b|\bmonster role token\b'
+ignore = [
+  { scope = "sentence", pattern = '^(?:(?!\bbecomes?\b|\bcan.t be blocked\b)[^.])*\bcreatures? (?:(?:(?!\btokens?\b|\byou control\b|\btarget\b)[^.])* )?with (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\bcreatures? [^.]*\bwithout (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\b(?:when|if) (?:this creature|enchanted creature|it) (?:has|had) (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\bwith flash or flying\b|\bwhenever the ring tempts you\b|\bsuspect counters?\b|\bwith creature named feral shadow\b|\bif the creature you control has trample\b|\bmenace counter from it\b|\bcard with deathtouch, hexproof\b|\[with flying\]|^can.t be blocked except by three or$|\btarget creature with flying\b|\btrample over planeswalkers\b|\bflying backup\b|\bif that creature has flying\b|\bit gets -?\d\b|\bwhen the ring tempts you\b|\benchanted permanent is a creature, it gets\b|\bstalking shadow\b|\bcreature named feral shadow\b|\bhas a shadow counter on it\b', example = "Pistus Strike", reason = "aims at, counts or checks for the keyword, gives none" },
+  { scope = "sentence", pattern = '\bloses? (?:(?:(?!\bcreates?\b|\bgains?\b)[^.])* )?(?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b', example = "Canopy Claws", reason = "takes evasion away" },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) (?:(?:(?!\btarget\b|\bcreatures?\b)[^.])*\b)?can.t (?:attack or )?block\b|\bthis token can.t block\b|^(?!cowards)[a-z]+(?<!s) can.t block\b|\benchanted creature [^.]*\bcan.t block\b|\b(?:it|this creature|CARDNAME) can block\b', example = "Fear of Infinity", reason = "a drawback: this creature can't block" },
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|target opponent|each opponent|an opponent|defending player|that creature.s controller) (?:may )?creates?\b', example = "Swan Song", reason = "another player gets the token" },
+  { scope = "sentence", pattern = '\bcan.t attack\b[^.]*\bblock\b', example = "Compulsory Rest", reason = "keeps a creature out of combat — removal, not evasion" },
+  { scope = "sentence", pattern = '\bcan.t be blocked by more than one creature\b', example = "The Foretold Soldier", reason = "one blocker still stops it" },
+  { scope = "sentence", pattern = '\bthe same is true for\b|\bso on for\b|\bkeywords from among\b|\bflying creature or flying vehicle\b|\bveils of fear\b|\bas though (?:they|it) didn.t have (?!defender)|\b(?:can|may) block only\b|\bfrom among flying\b|\bloses it and another\b|\bindicated ability\b|^• \d — ', example = "Odric, Lunarch Marshal", reason = "copies or lists keywords only when something else has them" },
+]
+
+[[function]]
+id = "evasion.self"
+label = "Is evasive"
+role = "group"
+about = "The card itself is hard to block."
+pairs_with = ["evasion.matters"]
+
+[[function]]
+id = "evasion.self.flying"
+label = "Has flying"
+role = "enabler"
+about = "The card itself has or gains flying (Baneslayer Angel, Shadowcloak Vampire)."
+match = [
+  { scope = "sentence", pattern = '^(?:\d+\+ \| |(?:\{TK\})+ — |• )?(?:(?!this\b|CARDNAME|target|the same\b|[^,]*\b(?:gains?|have|has|with|among|choose|create|put|can.t|lose)\b)[a-z][^,;.]*[,;] )*flying(?:[,;] [^.]*)?\.?$' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted creature\b|\bequipped creature\b|\bput\b|\bloses?\b(?! defender))[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b(?! counter)' },
+  { scope = "sentence", pattern = '(?:\b(?:this [a-z]+|CARDNAME)\b(?:(?!\btarget\b)[^.])*\bbecomes?|\b(?:this [a-z]+|CARDNAME) is an?|\bhe.s an?) (?:(?!\btarget\b)[^.])*\b(?:with|toughness) (?:(?!\bcreatures?\b)[^.])*\bflying\b' },
+  { scope = "sentence", pattern = '\bflying counter on (?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b' },
+  { scope = "sentence", pattern = '(?:\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) enters|\bkicked[^.]*, it enters) with (?:(?!\bcreatures?\b)[^.])*\bflying\b' },
+  { scope = "text", pattern = '\bchoose [^\n]*\bflying\b[^\n]*\n(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) gains that ability\b' },
+  { scope = "text", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b)[^\n])*\n(?:if you do, |when you do, |until end of turn, )?(?:it|he|she) (?:(?!\btarget\b)[^\n])*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b' },
+  { scope = "sentence", pattern = '^(?:• |\d — |if the roll was [^.]*, )it gains [^.]*\bflying\b' },
+  { scope = "sentence", pattern = '→ flying\b' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) becomes a copy of [^.]*\bexcept [^.]*\bflying\b' },
+  { scope = "sentence", pattern = '^(?:[^:.]*: )?(?:legolas|daxos|nissa|veldrane|crovax|xenagos ascended|.ability. barone, midway mobster|[a-z]+(?<!s)(?<!\bit)(?<!\bthat)(?<!\bthey)) (?:gets [^.]* and )?(?:gains|has) (?:(?!\bwith\b|\bcreatures?\b)[^.])*?\bflying\b' },
+]
+scryfall = ['o:/flying/']
+tagger = ["gains-flying", "high-flying", "flying-counter", "gives-flying", "gives-high-flying"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Baneslayer Angel", "Shadowcloak Vampire", "Inkmoth Nexus", "Donald Blake, Guise of Thor", "Agent's Toolkit", "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant", "Estinien Varlineau", "Urza's Science Fair Project", "Vuzzle Spaceship", "Likeness Looter", "Spectacular Spider-Man"]
+must_not = ["Nimbus Wings"]
+
+[[function]]
+id = "evasion.self.menace"
+label = "Has menace"
+role = "enabler"
+about = "The card itself has or gains menace."
+match = [
+  { scope = "sentence", pattern = '^(?:\d+\+ \| |(?:\{TK\})+ — |• )?(?:(?!this\b|CARDNAME|target|the same\b|[^,]*\b(?:gains?|have|has|with|among|choose|create|put|can.t|lose)\b)[a-z][^,;.]*[,;] )*menace(?:[,;] [^.]*)?\.?$' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted creature\b|\bequipped creature\b|\bput\b|\bloses?\b(?! defender))[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bmenace\b(?! counter)' },
+  { scope = "sentence", pattern = '(?:\b(?:this [a-z]+|CARDNAME)\b(?:(?!\btarget\b)[^.])*\bbecomes?|\b(?:this [a-z]+|CARDNAME) is an?|\bhe.s an?) (?:(?!\btarget\b)[^.])*\b(?:with|toughness) (?:(?!\bcreatures?\b)[^.])*\bmenace\b' },
+  { scope = "sentence", pattern = '\bmenace counter on (?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b' },
+  { scope = "sentence", pattern = '(?:\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) enters|\bkicked[^.]*, it enters) with (?:(?!\bcreatures?\b)[^.])*\bmenace\b' },
+  { scope = "text", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b)[^\n])*\n(?:if you do, |when you do, |until end of turn, )?(?:it|he|she) (?:(?!\btarget\b)[^\n])*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bmenace\b' },
+  { scope = "sentence", pattern = '^(?:• |\d — |if the roll was [^.]*, )it gains [^.]*\bmenace\b' },
+  { scope = "sentence", pattern = '^(?:[^:.]*: )?(?:legolas|daxos|nissa|veldrane|crovax|xenagos ascended|.ability. barone, midway mobster|[a-z]+(?<!s)(?<!\bit)(?<!\bthat)(?<!\bthey)) (?:gets [^.]* and )?(?:gains|has) (?:(?!\bwith\b|\bcreatures?\b)[^.])*?\bmenace\b' },
+]
+scryfall = ['o:/menace/']
+tagger = ["gains-menace", "menace-counter", "gives-menace"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Cindering Cutthroat", "Professional Face-Breaker", "Restless Vents", "Me, the Immortal", "Biting-Palm Ninja", "Farid, Enterprising Salvager", "Monoxa, Midway Manager", "Edgar, Ancient Bloodlord"]
+must_not = ["Goblin War Drums"]
+
+[[function]]
+id = "evasion.self.trample"
+label = "Has trample"
+role = "enabler"
+about = "The card itself has or gains trample."
+match = [
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b[^.]*\bmonster role token attached to it\b' },
+  { scope = "sentence", pattern = '^(?:\d+\+ \| |(?:\{TK\})+ — |• )?(?:(?!this\b|CARDNAME|target|the same\b|[^,]*\b(?:gains?|have|has|with|among|choose|create|put|can.t|lose)\b)[a-z][^,;.]*[,;] )*trample(?:[,;] [^.]*)?\.?$' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted creature\b|\bequipped creature\b|\bput\b|\bloses?\b(?! defender))[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b(?! counter)' },
+  { scope = "sentence", pattern = '(?:\b(?:this [a-z]+|CARDNAME)\b(?:(?!\btarget\b)[^.])*\bbecomes?|\b(?:this [a-z]+|CARDNAME) is an?|\bhe.s an?) (?:(?!\btarget\b)[^.])*\b(?:with|toughness) (?:(?!\bcreatures?\b)[^.])*\btrample\b' },
+  { scope = "sentence", pattern = '(?:\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) enters|\bkicked[^.]*, it enters) with (?:(?!\bcreatures?\b)[^.])*\btrample\b' },
+  { scope = "text", pattern = '\bchoose [^\n]*\btrample\b[^\n]*\n(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) gains that ability\b' },
+  { scope = "text", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b)[^\n])*\n(?:if you do, |when you do, |until end of turn, )?(?:it|he|she) (?:(?!\btarget\b)[^\n])*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b' },
+  { scope = "sentence", pattern = '^(?:• |\d — |if the roll was [^.]*, )it gains [^.]*\btrample\b' },
+  { scope = "text", pattern = '\bcounter on riku\.\nit gains trample\b' },
+  { scope = "sentence", pattern = '^(?:[^:.]*: )?(?:legolas|daxos|nissa|veldrane|crovax|xenagos ascended|.ability. barone, midway mobster|[a-z]+(?<!s)(?<!\bit)(?<!\bthat)(?<!\bthey)) (?:gets [^.]* and )?(?:gains|has) (?:(?!\bwith\b|\bcreatures?\b)[^.])*?\btrample\b' },
+]
+scryfall = ['o:/trample/', 'o:/monster role/']
+tagger = ["gains-trample", "trample-counter", "gives-trample"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Miner's Bane", "Faunsbane Troll", "Rampaging Baloths", "Treetop Village", "Ferocious Tigorilla", "Gabriel Angelfire", "Baylen, the Haymaker", "Kogla and Yidaro", "Riku of Many Paths", "Syr Ginger, the Meal Ender"]
+must_not = ["Overcome"]
+
+[[function]]
+id = "evasion.self.hard"
+label = "Has fear, landwalk or restricted blocking"
+role = "enabler"
+about = "The card itself has fear, intimidate, shadow, skulk, horsemanship or landwalk, or only some creatures can block it (Bog Rats)."
+match = [
+  { scope = "sentence", pattern = '^(?:\d+\+ \| |(?:\{TK\})+ — |• )?(?:(?!this\b|CARDNAME|target|the same\b|[^,]*\b(?:gains?|have|has|with|among|choose|create|put|can.t|lose)\b)[a-z][^,;.]*[,;] )*(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)(?:[,;] [^.]*)?\.?$' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted creature\b|\bequipped creature\b|\bput\b|\bloses?\b(?! defender))[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\b(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)\b(?! counter)' },
+  { scope = "sentence", pattern = '(?:\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) enters|\bkicked[^.]*, it enters) with (?:(?!\bcreatures?\b)[^.])*\b(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "sentence", pattern = '\bsnow-covered plainswalk\b' },
+  { scope = "sentence", pattern = '^(?:[^:.]*: )?(?:legolas|daxos|nissa|veldrane|crovax|xenagos ascended|.ability. barone, midway mobster|[a-z]+(?<!s)(?<!\bit)(?<!\bthat)(?<!\bthey)) (?:gets [^.]* and )?(?:gains|has) (?:(?!\bwith\b|\bcreatures?\b)[^.])*?\b(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "sentence", pattern = '^(?:[^:.]*: )?(?:legolas|daxos|nissa|veldrane|crovax|xenagos ascended|.ability. barone, midway mobster|[a-z]+(?<!s)(?<!\bit)(?<!\bthat)(?<!\bthey)) can.t be blocked (?:this (?:turn|combat) )?(?:except by|by (?!more than one))' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted creature\b|\bequipped creature\b|\bput\b|\bloses?\b(?! defender))[^.])*| and target [^.]*)\bcan.t be blocked (?:this (?:turn|combat) )?(?:except by|by (?!more than one))' },
+  { scope = "text", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b)[^\n])*\n(?:it.s still a [^\n]*\n)?(?:if you do, |when you do, )?it (?:(?!\btarget\b)[^\n])*?\bcan.t be blocked (?:this (?:turn|combat) )?(?:except by|by (?!more than one))' },
+  { scope = "sentence", pattern = '\bcan.t block (?:it|(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME))\b' },
+]
+scryfall = ['o:/(fear|intimidate|shadow|skulk|horsemanship|walk)/', "o:/can't be blocked/", "o:/can't block (it|this creature|~)/"]
+tagger = ["super-menace", "unblockable", "gives-unblockable", "gains-fear", "gains-intimidate", "gains-landwalk", "gains-shadow", "gains-skulk", "gains-horsemanship", "skulk", "shadow-counter", "gains-islandwalk", "gains-swampwalk", "gains-mountainwalk", "gains-forestwalk", "unusual-landwalk", "pseudo-intimidate", "gives-fear", "gives-intimidate", "gives-landwalk", "gives-shadow", "gives-skulk", "gives-horsemanship", "gives-islandwalk", "gives-swampwalk", "gives-mountainwalk", "gives-forestwalk", "gives-plainswalk"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Bog Rats", "Dauthi Voidwalker", "The Master, Mesmerist", "Duskwalker", "Old Fogey", "Veldrane of Sengir", "Questing Beast", "Rhonas's Stalwart", "Feasting Hobbit"]
+must_not = ["Fear"]
+
+[[function]]
+id = "evasion.self.unblockable"
+label = "Can't be blocked"
+role = "enabler"
+about = "The card itself can't be blocked, always, for a turn or on a condition, or deals its damage as though it weren't blocked (Gilded Scuttler, Creeping Tar Pit, Deathcoil Wurm)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^:.]*: )?(?:legolas|daxos|nissa|veldrane|crovax|xenagos ascended|.ability. barone, midway mobster|[a-z]+(?<!s)(?<!\bit)(?<!\bthat)(?<!\bthey)) can.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b|\bother\b|\banother\b|\bcreatures\b|\bcreates?\b|\btokens?\b|\benchanted creature\b|\bequipped creature\b|\bput\b|\bloses?\b(?! defender))[^.])*\bcan.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)' },
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) assign (?:its|his|her) combat damage (?:this turn )?as though (?:it|he|she) weren.t blocked\b' },
+  { scope = "text", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b(?:(?!\btarget\b)[^\n])*\n(?:(?:it.s still a|return it) [^\n]*\n)?(?:if you do, |when you do, )?it (?:(?!\btarget\b)[^\n])*?\bcan.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)' },
+]
+scryfall = ["o:/can't be blocked/", "o:/weren't blocked/"]
+tagger = ["unblockable", "gives-unblockable", "super-menace"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Gilded Scuttler", "Creeping Tar Pit", "Deathcoil Wurm", "The Mindskinner"]
+must_not = ["Infiltrate"]
+
+[[function]]
+id = "evasion.give"
+label = "Gives evasion"
+role = "group"
+about = "Makes other creatures hard to block."
+pairs_with = ["evasion.matters"]
+
+[[function]]
+id = "evasion.give.flying"
+label = "Gives flying"
+role = "enabler"
+about = "Gives flying to other creatures (Nimbus Wings, Balloon Peddler)."
+match = [
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|targets?|other|another|each|all|creatures|[a-z]+ you control|slivers|permanents|commanders?|that (?:creature|token|permanent)|those creatures|attacking tokens|tokens)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcreates?\b|\bloses?\b)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b(?! counter)' },
+  { scope = "sentence", pattern = '\b(?:put|with|from among) [^.]*\bflying\b(?:(?!\bput\b|\bnumber\b|\bfor each\b|\bwith\b)[^.])*\bcounters?\b[^.]*\bon (?:target|each|another|up to|that|those|either of|a creature|it)\b' },
+  { scope = "text", pattern = '\b(?:target (?:[^\n]* )?(?:creature|permanent|vehicle|[a-z]+)|(?:equipped|enchanted) creature|creatures? you control)\b(?:(?!\bcreates?\b)[^\n])*\n(?:(?:(?!\bcreates?\b)[^\n])*\n){0,2}?(?:[^\n]*(?:, | and ))?(?:it|they|that creature)\b[^\n]*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b' },
+  { scope = "sentence", pattern = '\bcreatures you control enter with [^.]*\bflying counter\b' },
+  { scope = "sentence", pattern = '\beach of them is an? [^.]*\bwith flying\b' },
+  { scope = "sentence", pattern = '\bthe chosen creature (?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b' },
+  { scope = "sentence", pattern = '^knights your team controls (?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b' },
+  { scope = "sentence", pattern = '^(?:(?!\bthis [a-z]+\b|\bCARDNAME\b|\bcreates?\b)[^.])*\bbecomes? (?:(?!\btarget\b)[^.])*\b(?:with|toughness) (?:(?!\bcreatures?\b)[^.])*\bflying\b' },
+  { scope = "sentence", pattern = '\benchanted (?:land|artifact|permanent) is [^.]*\bwith (?:(?!\bcreatures?\b)[^.])*\bflying\b' },
+  { scope = "text", pattern = '\b(?:creatures you control|all (?:attacking )?creatures|each creature)\b[^\n]*\n(?:they|those creatures) \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b' },
+  { scope = "text", pattern = '\b(?:card|creature)s?\b[^\n]*\b(?:to|onto) the battlefield\b[^\n]*\n(?:[^\n]*\n)?(?:[^\n]*, )?(?:it|they|that creature)\b[^\n]*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bflying\b' },
+  { scope = "text", pattern = '\bcards?\b[^\n]*\b(?:to|onto) the battlefield\b[^\n]*\n(?:otherwise, [^\n]*\n)?(?:it|they)(?:.s| are) (?:an? )?[^\n]*\bwith flying\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME) becomes a copy of\b', reason = "only this creature gets it — evasion.self.flying" },
+]
+scryfall = ['o:/flying/']
+tagger = ["gives-flying", "gives-high-flying", "gains-flying", "high-flying", "flying-counter"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Nimbus Wings", "Balloon Peddler", "Luminous Broodmoth", "Ms. Bumbleflower", "Veiled Ascension", "Storm of Souls", "Tyrannical Pitlord", "Khorvath Brightflame", "The Mechanist, Aerial Artisan", "Wind Zendikon", "Elspeth, Storm Slayer", "Valkyrie's Call", "Excava, the Risen Past"]
+must_not = ["Baneslayer Angel", "Likeness Looter"]
+
+[[function]]
+id = "evasion.give.menace"
+label = "Gives menace"
+role = "enabler"
+about = "Gives menace to other creatures (Goblin War Drums)."
+match = [
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|targets?|other|another|each|all|creatures|[a-z]+ you control|slivers|permanents|commanders?|that (?:creature|token|permanent)|those creatures|attacking tokens|tokens)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcreates?\b|\bloses?\b)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bmenace\b(?! counter)' },
+  { scope = "sentence", pattern = '\b(?:put|with|from among) [^.]*\bmenace\b(?:(?!\bput\b|\bnumber\b|\bfor each\b|\bwith\b)[^.])*\bcounters?\b[^.]*\bon (?:target|each|another|up to|that|those|either of|a creature|it)\b' },
+  { scope = "text", pattern = '\b(?:target (?:[^\n]* )?(?:creature|permanent|vehicle|[a-z]+)|(?:equipped|enchanted) creature|creatures? you control)\b(?:(?!\bcreates?\b)[^\n])*\n(?:(?:(?!\bcreates?\b)[^\n])*\n){0,2}?(?:[^\n]*(?:, | and ))?(?:it|they|that creature)\b[^\n]*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bmenace\b' },
+  { scope = "sentence", pattern = '^(?:(?!\bthis [a-z]+\b|\bCARDNAME\b|\bcreates?\b)[^.])*\bbecomes? (?:(?!\btarget\b)[^.])*\b(?:with|toughness) (?:(?!\bcreatures?\b)[^.])*\bmenace\b' },
+  { scope = "text", pattern = '\b(?:card|creature)s?\b[^\n]*\b(?:to|onto) the battlefield\b[^\n]*\n(?:[^\n]*\n)?(?:[^\n]*, )?(?:it|they|that creature)\b[^\n]*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bmenace\b' },
+  { scope = "sentence", pattern = '\ba(?:n|nother)? (?:(?!(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME))[^.,])*\b(?:attacks?|enters|blocked)\b[^.]*, it \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\bmenace\b' },
+  { scope = "sentence", pattern = '\bsuspect (?:up to|target|another|each|enchanted|that|one|it\b|a )' },
+]
+scryfall = ['o:/menace/', 'o:/suspect/']
+tagger = ["gives-menace", "gains-menace", "menace-counter"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Goblin War Drums", "T-45 Power Armor", "Hollowmurk Siege", "Nissa of Shadowed Boughs", "Coalstoke Gearhulk", "Black Widow, Double Agent", "Nelly Borca, Impulsive Accuser"]
+must_not = ["Cindering Cutthroat"]
+
+[[function]]
+id = "evasion.give.trample"
+label = "Gives trample"
+role = "enabler"
+about = "Gives trample to other creatures (Overcome, Fists of Ironwood)."
+match = [
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|targets?|other|another|each|all|creatures|[a-z]+ you control|slivers|permanents|commanders?|that (?:creature|token|permanent)|those creatures|attacking tokens|tokens)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcreates?\b|\bloses?\b)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b(?! counter)' },
+  { scope = "sentence", pattern = '\b(?:put|with|from among) [^.]*\btrample\b(?:(?!\bput\b|\bnumber\b|\bfor each\b|\bwith\b)[^.])*\bcounters?\b[^.]*\bon (?:target|each|another|up to|that|those|either of|a creature|it)\b' },
+  { scope = "text", pattern = '\b(?:target (?:[^\n]* )?(?:creature|permanent|vehicle|[a-z]+)|(?:equipped|enchanted) creature|creatures? you control)\b(?:(?!\bcreates?\b)[^\n])*\n(?:(?:(?!\bcreates?\b)[^\n])*\n){0,2}?(?:[^\n]*(?:, | and ))?(?:it|they|that creature)\b[^\n]*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b' },
+  { scope = "sentence", pattern = '\bthe chosen creature (?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b' },
+  { scope = "sentence", pattern = '^(?:(?!\bthis [a-z]+\b|\bCARDNAME\b|\bcreates?\b)[^.])*\bbecomes? (?:(?!\btarget\b)[^.])*\b(?:with|toughness) (?:(?!\bcreatures?\b)[^.])*\btrample\b' },
+  { scope = "sentence", pattern = '\benchanted (?:land|artifact|permanent) is [^.]*\bwith (?:(?!\bcreatures?\b)[^.])*\btrample\b' },
+  { scope = "text", pattern = '\b(?:creatures you control|all (?:attacking )?creatures|each creature)\b[^\n]*\n(?:they|those creatures) \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b' },
+  { scope = "text", pattern = '\b(?:card|creature)s?\b[^\n]*\b(?:to|onto) the battlefield\b[^\n]*\n(?:[^\n]*\n)?(?:[^\n]*, )?(?:it|they|that creature)\b[^\n]*?\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b' },
+  { scope = "sentence", pattern = '\ba(?:n|nother)? (?:(?!(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME))[^.,])*\b(?:attacks?|enters|blocked)\b[^.]*, it \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\btrample\b' },
+  { scope = "sentence", pattern = '^(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b)[^.])*\bmonster role token attached to it\b|\bmonster role token attached to (?!it\b|this)' },
+  { scope = "text", pattern = '\bgains that ability\.\n(?:•[^\n]*\n)*• \d/\d [^\n]*\bwith trample\b' },
+]
+scryfall = ['o:/trample/', 'o:/monster role/']
+tagger = ["gives-trample", "gains-trample", "trample-counter"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Overcome", "Titanoth Rex", "Gaea's Gift", "Optimus Prime, Hero // Optimus Prime, Autobot Leader", "Destiny Spinner", "Crusher Zendikon", "Song of Freyalise", "Will of the Sultai", "Stonehoof Chieftain", "Monstrous Rage", "Giant Inheritance", "Wild Shape"]
+must_not = ["Miner's Bane"]
+
+[[function]]
+id = "evasion.give.hard"
+label = "Gives fear, landwalk or restricted blocking"
+role = "enabler"
+about = "Gives fear, intimidate, shadow, skulk, horsemanship or landwalk to other creatures, limits what can block them, or tempts you with the Ring (Fear, Dauthi Trapper)."
+match = [
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|targets?|other|another|each|all|creatures|[a-z]+ you control|slivers|permanents|commanders?|that (?:creature|token|permanent)|those creatures|attacking tokens|tokens)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcreates?\b|\bloses?\b)[^.])*\b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\b(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)\b(?! counter)' },
+  { scope = "sentence", pattern = '\b(?:put|with|from among) [^.]*\b(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)\b(?:(?!\bput\b|\bnumber\b|\bfor each\b|\bwith\b)[^.])*\bcounters?\b[^.]*\bon (?:target|each|another|up to|that|those|either of|a creature|it)\b' },
+  { scope = "sentence", pattern = '\ba(?:n|nother)? (?:(?!(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME))[^.,])*\b(?:attacks?|enters|blocked)\b[^.]*, it \b(?<!\bif it )(?<!didn.t )(?<!don.t )(?<!doesn.t )(?:has|have|gains?|gets) (?:(?!\bwith\b|\bwithout\b|\bcreatures?\b|\bas long as\b|\bloses?\b(?! defender)|\bdamage to\b|\bunless\b|\bif it has\b)[^.])*?\b(?:fear|intimidate|shadow|skulk|horsemanship|(?:[a-z]+ )?(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "text", pattern = '\btarget [^\n]*\n(?:it|they|that creature) can.t be blocked (?:this (?:turn|combat) )?(?:except by|by (?!more than one))' },
+  { scope = "sentence", pattern = '(?<!whenever )(?<!\bwhen )\bthe ring tempts you\b' },
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|targets?|other|another|each|all|creatures|[a-z]+ you control|slivers|permanents|commanders?|that (?:creature|token|permanent)|those creatures|attacking tokens|tokens)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcreates?\b|\bloses?\b)[^.])*\bcan.t be blocked (?:this (?:turn|combat) )?(?:except by|by (?!more than one))|\bcan.t block (?:warriors|creatures you control|attacking creatures|them)\b|^creatures [^.]*\bcan.t block creatures with power\b' },
+]
+scryfall = ['o:/(fear|intimidate|shadow|skulk|horsemanship|walk)/', "o:/can't be blocked/", "o:/can't block (warriors|creatures|attacking|them)/", 'o:/ring tempts you/']
+tagger = ["gives-fear", "gives-intimidate", "gives-landwalk", "gives-shadow", "gives-skulk", "gives-horsemanship", "gives-islandwalk", "gives-swampwalk", "gives-mountainwalk", "gives-forestwalk", "gives-plainswalk", "super-menace", "unblockable", "gives-unblockable", "gains-fear", "gains-intimidate", "gains-landwalk", "gains-shadow", "gains-skulk", "gains-horsemanship", "skulk", "shadow-counter", "gains-islandwalk", "gains-swampwalk", "gains-mountainwalk", "gains-forestwalk", "unusual-landwalk", "pseudo-intimidate"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Fear", "Dauthi Trapper", "Minas Morgul, Dark Fortress", "MacCready, Lamplight Mayor", "Skrelv, Defector Mite", "Boromir, Warden of the Tower", "Delney, Streetwise Lookout", "Champion of Lambholt", "Sidar Kondo of Jamuraa"]
+must_not = ["Bog Rats"]
+
+[[function]]
+id = "evasion.give.unblockable"
+label = "Makes others unblockable"
+role = "enabler"
+about = "Other creatures can't be blocked (Infiltrate, Aether Tunnel, Escape Tunnel)."
+match = [
+  { scope = "sentence", pattern = '\b(?:that creature|have it|creatures(?: you control)?) assign (?:its|their) combat damage (?:this turn )?as though (?:it|they) weren.t blocked\b' },
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped|fortified) (?:creature|permanent|artifact|land)|targets?|other|another|each|all|creatures|[a-z]+ you control|slivers|permanents|commanders?|that (?:creature|token|permanent)|those creatures|attacking tokens|tokens)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcreates?\b|\bloses?\b)[^.])*\bcan.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)|\bface-down creature attacks[^.]*, it can.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)|^• [a-z]+ — it can.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)' },
+  { scope = "text", pattern = '\btarget (?:[^\n]* )?[a-z]+\b[^\n]*\n(?:[^\n]*\n){0,1}?(?:[^\n]*, )?(?:it|they|that creature)\b[^\n]*?\bcan.t be blocked\b(?! (?:this (?:turn|combat) )?(?:by|except)\b)' },
+]
+scryfall = ["o:/can't be blocked/", "o:/weren't blocked/", "!\"There // They're // Their\""]
+tagger = ["gives-unblockable", "unblockable"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Infiltrate", "Aether Tunnel", "Invasion of Ikoria // Zilortha, Apex of Ikoria", "Sash and Waistcoat, Unmen", "Jin Sakai, Ghost of Tsushima", "Trygon Prime"]
+must_not = ["Gilded Scuttler"]
+
+[[function]]
+id = "evasion.tokens"
+label = "Makes evasive tokens"
+role = "enabler"
+about = "Creates creature tokens with flying, menace, trample or another evasion keyword (Kykar, Zephyr Awakener, Starnheim Unleashed)."
+match = [
+  { scope = "sentence", pattern = '\bcreates? [^.]*\btokens?\b[^.]*\bwith (?:(?!\bcreatures?\b)[^.])*\b(?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "text", pattern = '\bcreates? [^\n]*\btokens?\b[^\n]*\n(?:it|they|the token|those tokens|this token|that token)(?: (?:has|have|gains?)|.s an?) [^\n]*\b(?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "text", pattern = '\btoken with those characteristics\.\n(?:•[^\n]*\n)*?• \d/\d [^\n]*\bwith [^\n]*\b(?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "sentence", pattern = '\bthe token has (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\bthis token can.t (?:block or )?be blocked\b|\btokens? with [^.]*\b(?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b[^.]*\bare created instead\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:its controller|its owner|that player|target opponent|each opponent|an opponent|defending player|that creature.s controller) (?:may )?creates?\b', reason = "another player gets the token" },
+]
+scryfall = ['o:/creates? .*tokens? .*with .*(flying|menace|trample|fear|walk|shadow)/', 'o:/tokens? with .*are created instead/', 'o:/token with those characteristics/', 'o:/spacecraft token/', "o:/this token can't .*be blocked/", '(o:/creates? .*token/ o:/(it|they|token) (has|have|gains?) .*(flying|menace|trample)/)']
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Kykar, Zephyr Awakener", "Starnheim Unleashed", "Rite of the Raging Storm", "Outlaws' Merriment", "Irenicus's Vile Duplication", "Realm of Koh", "Stridehangar Automaton"]
+must_not = ["Balloon Peddler", "Swan Song"]
+
+[[function]]
+id = "evasion.falter"
+label = "Stops creatures from blocking"
+role = "enabler"
+about = "Target creatures, or a whole team, can't block (Nacatl Hunt-Pride, Unearthly Blizzard, Fire of Orthanc)."
+match = [
+  { scope = "sentence", pattern = '\b(?:targets?|creatures|(?<!this )(?<!enchanted )creature|those|they|permanents|^[a-z]+s(?= can.t)|[a-z]+s your opponents control|players|opponents?|it)\b(?:(?!\b(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)\b|\bcan.t attack\b)[^.])*\bcan.t block\b(?! (?:it\b|(?:this (?:creature|permanent|vehicle|artifact|land|spacecraft|enchantment)|CARDNAME)|creatures (?:you control|with power)|warriors|alone|and can.t))|\btarget creature [^.]* power can.t block this turn\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bcan.t attack or block\b|\benchanted (?:creature|permanent) [^.]*\bcan.t block\b', reason = "keeps one creature out of combat — removal, not evasion" },
+  { scope = "sentence", pattern = '^this creature can.t attack\b|\bremove this creature from combat\b', reason = "a drawback on this creature" },
+]
+scryfall = ["o:/can't .*block/"]
+tagger = ["prevent-mass-blockers"]
+pairs_with = ["evasion.matters"]
+[function.examples]
+must = ["Nacatl Hunt-Pride", "Unearthly Blizzard", "Radha's Firebrand"]
+must_not = ["Fear of Infinity", "Compulsory Rest", "Clawing Torment", "Ydwen Efreet"]
+
+[[function]]
+id = "evasion.matters"
+label = "Evasive creatures matter"
+role = "payoff"
+about = "Rewards creatures with flying, trample or the like, or attackers that aren't blocked (Thunderclap Wyvern, Murk Dwellers)."
+match = [
+  { scope = "sentence", pattern = '\bcreatures? (?:you control )?with (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk) (?:you control )?(?:get|have|gain|enters?|attacks?|deals?)\b(?! you| -|, it loses)|\b(?:whenever|if|as long as|for each|number of) (?:(?!\bcreates?\b|\btokens?\b|\btarget\b|\bbecomes?\b|\bis an?\b|\w.s an? \d|\bblocks\b|\bopponents? controls?\b|\bdamage\b|\battacked\b|\btargets\b)[^.])*\bcreatures? (?:(?!\bopponent|\bblocks\b|\btokens?\b|\bdamage\b|\btarget\b|\beach\b|\bplayer\b)[^.,])*?with (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b(?! (?:attacks|is attacking|dealt damage|an opponent|your opponents))|(?<!casts a )\bcreature spells? with (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\bif it has (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\bcreatures? you control \[?with (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b|\bcounter on another target creature with (?:flying|menace|trample|fear|intimidate|shadow|skulk|horsemanship|(?:land|island|swamp|mountain|forest|plains|desert)walk)\b' },
+  { scope = "sentence", pattern = '\battacks?\b[^.]*\bisn.t blocked\b' },
+]
+scryfall = ['o:/with (flying|menace|trample|shadow|skulk|fear|horsemanship)/', 'o:/if it has (flying|menace|trample)/', "o:/isn't blocked/"]
+tagger = ["synergy-flying", "synergy-menace", "synergy-trample", "synergy-shadow", "synergy-landwalk", "synergy-skulk", "synergy-horsemanship", "unblocked-trigger"]
+[function.examples]
+must = ["Thunderclap Wyvern", "Murk Dwellers", "Dragon Tempest", "Warden of Evos Isle", "Akroma, Vision of Ixidor", "Herald of the Sun"]
+must_not = ["Pistus Strike"]
+
+# ---- evasion: Tagger misses reviewed 2026-12
+[tagger_known_misses."evasion.falter"]
+"Bower Passage" = "makes attackers unblockable instead — evasion.give"
+"Droning Bureaucrats" = "keeps creatures out of combat both ways — removal"
+"Incite Hysteria" = "gives \"can't block\" in quotes"
+"Katabatic Winds" = "keeps creatures out of combat both ways — removal"
+"Lavinia of the Tenth" = "keeps creatures out of combat both ways — removal"
+"Light of Day" = "keeps creatures out of combat both ways — removal"
+"Master Warcraft" = "the whole team's blockers are chosen or split, not stopped"
+"Raging River" = "the whole team's blockers are chosen or split, not stopped"
+"Reverse the Polarity" = "makes attackers unblockable instead — evasion.give"
+"Sidar Kondo of Jamuraa" = "small creatures get past big blockers — evasion.give.hard"
+"Space Beleren" = "the whole team's blockers are chosen or split, not stopped"
+"Stand or Fall" = "the whole team's blockers are chosen or split, not stopped"
+
+[tagger_known_misses."evasion.matters"]
+"Aboshan, Cephalid Emperor" = "hits, taps or stops creatures without the keyword; gives none"
+"Altar of the Wretched // Wretched Bonemass" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Ashen Firebeast" = "hits, taps or stops creatures without the keyword; gives none"
+"Bleeding Effect" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Bloodfire Dwarf" = "hits, taps or stops creatures without the keyword; gives none"
+"Breath of Darigaaz" = "hits, taps or stops creatures without the keyword; gives none"
+"Concerted Effort" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Coveted Jewel" = "frenzy or an opponent's unblocked attack"
+"Death-Mask Duplicant" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Deluge" = "hits, taps or stops creatures without the keyword; gives none"
+"Earthquake" = "hits, taps or stops creatures without the keyword; gives none"
+"Earthshaker" = "hits, taps or stops creatures without the keyword; gives none"
+"Eater of Virtue" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Errant and Giada" = "checks a card for the keyword, not your creatures"
+"Fault Line" = "hits, taps or stops creatures without the keyword; gives none"
+"Floodgate" = "hits, taps or stops creatures without the keyword; gives none"
+"Frenzy Sliver" = "frenzy or an opponent's unblocked attack"
+"Garbage Elemental" = "frenzy or an opponent's unblocked attack"
+"Indominus Rex, Alpha" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Jiwari, the Earth Aflame" = "hits, taps or stops creatures without the keyword; gives none"
+"Kathril, Aspect Warper" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Khod, Etlan Shiis Envoy" = "makes lands Islands; no evasion wording"
+"Magus of the Moat" = "hits, taps or stops creatures without the keyword; gives none"
+"Maze of Shadows" = "untaps or damages through one creature"
+"Minsc & Boo, Timeless Heroes" = "makes an evasive token — evasion.tokens"
+"Moat" = "hits, taps or stops creatures without the keyword; gives none"
+"Molten Disaster" = "hits, taps or stops creatures without the keyword; gives none"
+"Mwonvuli Beast Tracker" = "checks a card for the keyword, not your creatures"
+"Oddric, Lunar Marquis" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Odric, Blood-Cursed" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Odric, Lunarch Marshal" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Phyrexian Splicer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Ram Through" = "untaps or damages through one creature"
+"Rayami, First of the Fallen" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Rolling Earthquake" = "hits, taps or stops creatures without the keyword; gives none"
+"Selective Adaptation" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Skyblinder Staff" = "gets past fliers — evasion.give.hard"
+"Steamcore Scholar" = "checks a card for the keyword, not your creatures"
+"Stormtide Leviathan" = "hits, taps or stops creatures without the keyword; gives none"
+"Super-Adaptoid" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Tanglesap" = "hits, taps or stops creatures without the keyword; gives none"
+"Urborg Scavengers" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+
+[tagger_known_misses."evasion.self.flying"]
+"Brilliance Unleashed" = "copies the card it returns or names"
+"Celebr-8000" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Chaosphere" = "limits what fliers can block"
+"Crystalline Giant" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Dense Canopy" = "limits what fliers can block"
+"Elspeth Resplendent" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Kaya, Intangible Slayer" = "makes an evasive token — evasion.tokens"
+"Leonardo da Vinci" = "makes an evasive token — evasion.tokens"
+"Odric, Lunarch Marshal" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Ominous Roost" = "makes an evasive token — evasion.tokens"
+"Phyrexian Splicer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Super-Adaptoid" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Tribal Golem" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Will of the Temur" = "makes an evasive token — evasion.tokens"
+"Your Favorite Character" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+
+[tagger_known_misses."evasion.self.hard"]
+"Aragorn, King of Gondor" = "stops creatures from blocking — evasion.falter"
+"B.F.M. (Big Furry Monster)" = "Un-card printed across two cards"
+"Beloved Chaplain" = "protection from creatures or players — protect"
+"Cairn Wanderer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Cliffside Rescuer" = "protection from creatures or players — protect"
+"Commander Eesha" = "protection from creatures or players — protect"
+"Concerted Effort" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Courageous Resolve" = "protection from creatures or players — protect"
+"Crypsis" = "protection from creatures or players — protect"
+"Death-Mask Duplicant" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Figure of Fable" = "protection from creatures or players — protect"
+"Guardian Archon" = "protection from creatures or players — protect"
+"Hexdrinker" = "protection from creatures or players — protect"
+"Holy Mantle" = "protection from creatures or players — protect"
+"Oddric, Lunar Marquis" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Odric, Lunarch Marshal" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Phyrexian Splicer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Pippin, Guard of the Citadel" = "protection from creatures or players — protect"
+"Progenitus" = "protection from creatures or players — protect"
+"Really Charming Prince" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Seasoned Dungeoneer" = "protection from creatures or players — protect"
+"Serra's Emissary" = "protection from creatures or players — protect"
+"Spirit Mantle" = "protection from creatures or players — protect"
+"Teysa, Envoy of Ghosts" = "protection from creatures or players — protect"
+"Unquestioned Authority" = "protection from creatures or players — protect"
+"Vexilus Praetor" = "protection from creatures or players — protect"
+
+[tagger_known_misses."evasion.self.menace"]
+"A Chaotic Night in Vegas" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Altar of the Wretched // Wretched Bonemass" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Animus of Predation" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Bleeding Effect" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Celebr-8000" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Crystalline Giant" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Eater of Virtue" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Indominus Rex, Alpha" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Majestic Myriarch" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Mardu Monument" = "makes an evasive token — evasion.tokens"
+"Odric, Lunarch Marshal" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Rayami, First of the Fallen" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Thunderous Orator" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Unquenchable Fury" = "can't be blocked except by two or more — evasion.give.hard"
+"Urborg Scavengers" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Your Favorite Character" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+
+[tagger_known_misses."evasion.self.trample"]
+"Altar of the Wretched // Wretched Bonemass" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Bleeding Effect" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Cairn Wanderer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Concerted Effort" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Crystalline Giant" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Death-Mask Duplicant" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Eater of Virtue" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Escaped Shapeshifter" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Indominus Rex, Alpha" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Majestic Myriarch" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Odric, Lunarch Marshal" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Phyrexian Splicer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Rayami, First of the Fallen" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Soulflayer" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"The Dogronmaster" = "copies a card that has it"
+"Thunderous Orator" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Urborg Scavengers" = "has the keyword only when another card or a list does, or through a random or chosen mode"
+"Your Favorite Character" = "has the keyword only when another card or a list does, or through a random or chosen mode"
