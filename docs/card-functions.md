@@ -163,6 +163,10 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | lifegain | enablers | `gain` (you, or a player you target), `gain.engine` (a source you can use again and again: Soul Warden, Campfire), `drain` (another player loses life or takes damage and you gain: Gray Merchant, Lightning Helix, extort), `food`, `set` (sets, doubles or swaps life totals), `more` (Rhox Faithmender), `stop` (can't gain, or loses instead), `others` (Swords to Plowshares) |
 | | lifelink (enabler) | `lifelink.self`, `lifelink.give` (other creatures, spells or tokens) |
 | | payoffs | `matters` (whenever you gain, gained this turn), `total` (a high life total: Serra Ascendant) |
+| evasion | self (enabler) | the card itself: `self.flying`, `self.menace`, `self.trample`, `self.hard` (fear, intimidate, shadow, skulk, horsemanship, landwalk, or only some creatures can block it), `self.unblockable` (also damage "as though it weren't blocked") |
+| | give (enabler) | the same five for other creatures: `give.flying`, `give.menace` (and suspect), `give.trample` (and Monster Roles), `give.hard` (and the Ring tempting you), `give.unblockable` |
+| | enablers | `tokens` (creature tokens with an evasion keyword), `falter` (creatures can't block: Falter, Goblin Heelcutter) |
+| | matters (payoff) | `matters` (creatures with flying, trample or the like; attacks and isn't blocked) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -303,6 +307,17 @@ counts as yours, since you can aim it at yourself. Food, lifelink and extort
 gain life only through reminder text, so each has its own function rather than
 `gain`. Low-life cards ("5 or less life") and damage that can't kill you
 (`protect.you`) aren't lifegain.
+
+Evasion: `self` is the card, `give` is anything else, including a land or
+artifact it animates; a card that animates itself is `self`. "Can't be blocked by
+more than one creature" doesn't count, since one blocker still stops it, and
+neither does "can't attack or block", which is removal. Protection from creatures
+or players is left to `protect`. Cards that hit, count or exclude fliers without
+rewarding yours (Earthquake, Moat) are an `ignore`. Tokens another player gets
+(Swan Song) don't count. An ability a card grants in quotes ("Enchanted creature
+has 'This creature gains flying'") is `give`, not `self`. Rewards for unblocked
+attackers are `matters`, but Ninjutsu and Sneak aren't tagged: their need for an
+unblocked attacker is only in reminder text.
 
 ## 4. Method: authoring or extending a function
 

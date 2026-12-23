@@ -154,7 +154,7 @@ Small PRs, one per item.
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
   More families, authored the same way (`card-functions-author`): not covered yet are
-  evasion, haste and anthems.
+  haste and anthems.
   Some legends keep a short name in their text (`Zurgo has indestructible`) that `normalize`
   doesn't turn into CARDNAME; the protect rules name seven of them — teach `normalize` instead.
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
