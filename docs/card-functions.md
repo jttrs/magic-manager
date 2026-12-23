@@ -349,7 +349,8 @@ replaces "target" with "each". Flying, trample, haste, lifelink, indestructible 
 the like given to a team stay with their own families. Buffs for creatures you
 target, for a soulbond pair or for tokens the card just made, a power boost paid
 for in toughness for everyone (Flowstone Slide), and base power set on opponents or
-on everyone (Humility) are `ignore`s.
+on everyone (Humility) are `ignore`s. Turning
+artifacts, lands or enchantments into creatures (Starfield of Nyx) isn't `base`.
 
 ## 4. Method: authoring or extending a function
 
