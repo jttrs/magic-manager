@@ -116,6 +116,21 @@ def test_no_decklist_is_a_discovery_deck(names):
     assert _names_on(p, "main") == ["Big Fireball", "Opt"] and _names_on(p, "maybe") == ["Storm Crow"]
 
 
+def test_lower_case_phrases_are_not_cards(names):
+    [p] = ad.plan_page(_page("Opt\nI win at the end of the game. By the end it is over.\n"), names)
+    assert _names_on(p, "main") == ["Opt"] and [u["name"] for u in p.unsure] == ["The End"]
+
+
+def test_who_can_lead_a_deck():
+    def card(t, text=""):
+        return cf.Card("o", "X", (("X", text),), t, (), (), 0, True, None, None)
+    yes = [card("Legendary Artifact — Vehicle"), card("Legendary Artifact — Spacecraft"), card(LEGEND),
+           card("Legendary Planeswalker — Teferi", "Teferi can be your commander.")]
+    no = [card("Legendary Enchantment — Background"), card("Artifact — Vehicle"),
+          card("Legendary Enchantment // Legendary Creature — God")]
+    assert all(map(ad.is_commander, yes)) and not any(map(ad.is_commander, no))
+
+
 def test_commander_from_a_nickname_or_by_hand(names):
     page = _page("Play Big Fireball.", title="Why is Kess so frowned upon?")
     assert ad.plan_page(page, names)[0].commanders == ["Kess, Storm Mage"]
@@ -176,9 +191,45 @@ def test_into_adds_only_new_cards_to_maybe(names, rows, seed_cards):
     p.into = slug
     ad.save([p])
     assert _held(slug) == {("Kess, Storm Mage", "commander"): 1, ("Opt", "main"): 1, ("Big Fireball", "maybe"): 1}
+    again = ad.plan_page(_page("Play Big Fireball.\n"), names)          # a new scan knows the article was used
+    ad.mark_saved(again)
+    assert again[0].saved == slug
     p.into, p.saved = "nope", None
     with pytest.raises(LookupError):
         ad.save([p])
+    with db.connect() as conn:
+        conn.execute("UPDATE decks SET source_precon_file_name = 'X_ABC' WHERE slug = ?", (slug,))
+    p.into, p.source_id = slug, URL + "#2"
+    with pytest.raises(deck_edit.ReadOnlyDeck):
+        ad.save([p])
+
+
+def test_save_is_all_or_nothing(names, rows, seed_cards, monkeypatch):
+    seed_cards(rows)
+    plans = ad.plan_page(_page(_list("Kess, Storm Mage", "A") + "Prose.\n" + _list("Kess, Storm Mage", "B")), names)
+    plans[1].into = "nope"
+    with pytest.raises(LookupError):
+        ad.save(plans)
+    assert decks.deck_list() == [] and [p.saved for p in plans] == [None, None]
+    plans[1].into = None
+    monkeypatch.setattr(ad, "_held", lambda conn, slug: ad.Counter())      # the read-back disagrees
+    with pytest.raises(RuntimeError):
+        ad.save(plans)
+    assert decks.deck_list() == []
+
+
+def test_saved_means_saved_in_this_database(names, rows, seed_cards):
+    seed_cards(rows)
+    [p] = ad.plan_page(_page(_list("Kess, Storm Mage", "K")), names)
+    p.saved = "a-deck-elsewhere"
+    assert [x.saved for x in ad.save([p])] == ["kess-storm-mage"]
+
+
+def test_the_same_deck_twice_in_one_plan_is_refused(names, rows, seed_cards):
+    seed_cards(rows)
+    page = _page(_list("Kess, Storm Mage", "K"))
+    with pytest.raises(ValueError, match="twice"):
+        ad.save(ad.plan_page(page, names) + ad.plan_page(page, names))
 
 
 def test_a_card_with_no_local_printing_comes_from_the_bulk_file(names, rows, seed_cards, tmp_path, monkeypatch):
@@ -267,10 +318,85 @@ def test_pasted_text_and_bad_input(cli, monkeypatch, tmp_path, capsys):
     f.write_text("Opt\nI run Storm Crow.")
     assert cli.go("scan", f, "--url", "https://www.reddit.com/r/EDH/comments/1/x/", "--title", "Ten good cards") == 0
     [plan] = tmp_path.glob("articles-*.json")
-    assert cli.go("save", plan, "--apply", "--commander", "1=Kess, Storm Mage") == 0
-    assert _held("kess-storm-mage-discovery")[("Opt", "main")] == 1
     for bad in (["--commander", "1=Nobody"], ["--name", "9=X"], ["--skip", 9], ["--drop", "1"]):
         assert cli.go("save", plan, *bad) == 2
+    assert cli.go("save", plan, "--apply", "--commander", "1=Kess, Storm Mage") == 0
+    assert _held("kess-storm-mage-discovery")[("Opt", "main")] == 1
     assert cli.go("save", tmp_path / "none.json") == 2
+    (tmp_path / "old.json").write_text('{"pages": [], "plans": [{"tab_url": "x"}]}')
+    assert cli.go("save", tmp_path / "old.json") == 2 and "scan again" in capsys.readouterr().err
     _open(monkeypatch, {})
     assert cli.go("scan") == 3
+
+
+def _scan(cli, monkeypatch, tmp_path, *pages):
+    """Open these pages as tabs and scan them; ``(plan path, addresses closed so far)``."""
+    open_tabs = {p.url: {"title": p.title, "text": p.text, "links": p.links, "author": None} for p in pages}
+    _open(monkeypatch, open_tabs)
+    closed = []
+    monkeypatch.setattr(tabs, "close_tabs", lambda urls: closed.extend(urls) or len(urls))
+    assert cli.go("scan") == 0
+    [plan] = tmp_path.glob("articles-*.json")
+    return plan, closed
+
+
+def test_a_tab_stays_open_until_all_its_decks_are_saved(cli, monkeypatch, tmp_path):
+    page = _page(_list("Kess, Storm Mage", "A") + "Prose.\n" + _list("Kess, Storm Mage", "B"))
+    plan, closed = _scan(cli, monkeypatch, tmp_path, page)
+    assert cli.go("save", plan, "--apply", "--only", 1, "--close-tabs") == 0
+    assert closed == [] and len(decks.deck_list()) == 1
+    assert cli.go("save", plan, "--apply", "--close-tabs") == 0
+    assert closed == [page.url] and len(decks.deck_list()) == 2
+
+
+def test_one_article_in_two_tabs_is_one_deck(cli, monkeypatch, tmp_path, capsys):
+    a, b = _page(_list("Kess, Storm Mage", "K")), _page(_list("Kess, Storm Mage", "K"))
+    b.url = URL + "#comments"
+    plan, closed = _scan(cli, monkeypatch, tmp_path, a, b)
+    assert "1 tab(s) show an article already open" in capsys.readouterr().out
+    assert cli.go("save", plan, "--apply", "--close-tabs") == 0
+    assert len(decks.deck_list()) == 1 and closed == [a.url, b.url]
+
+
+def test_a_skipped_comparison_deck_can_still_be_kept_later(cli, monkeypatch, tmp_path):
+    page = _page(_list("Zaff, Loud One", "Average Zaff") + "Prose.\n" + _list("Kess, Storm Mage", "My Kess"))
+    plan, _ = _scan(cli, monkeypatch, tmp_path, page)
+    assert cli.go("save", plan, "--apply") == 0 and len(decks.deck_list()) == 1
+    assert cli.go("save", plan, "--apply", "--keep", 1) == 0
+    assert {d.slug for d in decks.deck_list()} == {"kess-storm-mage", "zaff-loud-one"}
+
+
+def test_overrides_on_a_saved_deck_change_nothing_and_say_so(cli, monkeypatch, tmp_path, capsys):
+    page = _page(PROSE + _list("Kess, Storm Mage", "K"), links=LINKED)
+    plan, closed = _scan(cli, monkeypatch, tmp_path, page)
+    cmd = ["save", plan, "--apply", "--drop", "1=Big Fireball", "--name", "1=Mine"]
+    assert cli.go(*cmd) == 0
+    held, written = _held("mine"), plan.read_text()
+    capsys.readouterr()
+    assert cli.go(*cmd, "--maybe", "1=The End", "--close-tabs") == 0
+    assert "1 is already saved as `mine`: the overrides for it were ignored" in capsys.readouterr().out
+    assert _held("mine") == held and plan.read_text() == written and closed == [page.url]
+
+
+def test_into_and_pool_from_the_command_line(cli, rows, monkeypatch, tmp_path):
+    monkeypatch.setattr(ad, "MAX_BONUS", 1)
+    slug = deck_edit.create_deck("Mine", commander=rows[0]["id"])
+    plan, _ = _scan(cli, monkeypatch, tmp_path, _page(PROSE + _list("Kess, Storm Mage", "K"), links=LINKED))
+    cmd = ["save", plan, "--apply", "--pool", 1, "--into", f"1={slug}"]
+    assert cli.go(*cmd) == 0
+    held = _held(slug)
+    assert held[("Big Fireball", "maybe")] == 1 and len(decks.deck_list()) == 1
+    assert cli.go(*cmd) == 0 and _held(slug) == held
+
+
+def test_replanning_keeps_every_deck(cli, monkeypatch, tmp_path):
+    headless = "".join(f"Instants\n(1)\n1\nOpt\nLands\n(98)\n98\n{land}\nVIEW ON ARCHIDEKT\nProse.\n"
+                       for land in ("Island", "Mountain"))
+    plan, _ = _scan(cli, monkeypatch, tmp_path, _page(headless, title="Ten good cards"))
+    assert cli.go("save", plan, "--apply", "--commander", "1=Kess, Storm Mage") == 0
+    assert len(decks.deck_list()) == 2
+
+
+def test_chrome_refusing_scripts_stops_the_scan(cli, monkeypatch, capsys):
+    _open(monkeypatch, {URL: storefetch.JsEventsOff("turn on Allow JavaScript")})
+    assert cli.go("scan") == 3 and "turn on Allow JavaScript" in capsys.readouterr().err

@@ -59,16 +59,20 @@ def _read_tabs(match: str | None) -> tuple[list[ad.Page], list[str]]:
                 raise
             notes.append(f"not read: {t.url} ({e})")
             continue
-        pages.append(ad.Page(t.url, d["title"], d["text"], [tuple(x) for x in d["links"]], d.get("author"), t.url))
+        pages.append(ad.Page(t.url, d["title"], d["text"], [tuple(x) for x in d["links"]], d.get("author"), [t.url]))
     notes.append(f"{len(pages)} of {len(read.tabs)} open tabs read as articles")
+    if (same := len(pages) - len(pages := ad.merge_pages(pages))):
+        notes.append(f"{same} tab(s) show an article already open in another tab")
     return pages, notes
 
 
-def _report(plans: list[ad.DeckPlan]) -> str:
+def _report(plans: list[ad.DeckPlan], passed: frozenset[int] = frozenset()) -> str:
+    """The table; ``passed`` = numbers left out of this run by --skip / --only."""
     out = ["| # | Deck | Kind | Cards | Maybe | Status | Article |", "|--:|---|---|--:|--:|---|---|"]
     detail = []
     for n, p in enumerate(plans, 1):
-        status = (f"skipped: {p.skip}" if p.skip else f"saved as `{p.saved}`" if p.saved
+        status = ("skipped: you skipped it" if n in passed and not p.saved
+                  else f"skipped: {p.skip}" if p.skip else f"saved as `{p.saved}`" if p.saved
                   else f"adds to `{p.into}`" if p.into else "check" if p.warnings else "ready")
         cell = lambda s: str(s).replace("|", "\\|")  # noqa: E731
         out.append(f"| {n} | {cell(p.name)} | {p.kind} | {p.count('commander', 'main', 'companion')} "
@@ -124,9 +128,12 @@ def _numbered(values: list[str] | None, total: int) -> list[tuple[int, str]]:
 
 
 def save(a: argparse.Namespace) -> int:
-    data = json.loads(a.plan.read_text(encoding="utf-8"))
-    pages = [ad.Page(**{**p, "links": [tuple(x) for x in p["links"]]}) for p in data["pages"]]
-    plans = ad.from_json(data["plans"])
+    try:
+        data = json.loads(a.plan.read_text(encoding="utf-8"))
+        pages = [ad.Page(**{**p, "links": [tuple(x) for x in p["links"]]}) for p in data["pages"]]
+        plans = ad.from_json(data["plans"])
+    except (TypeError, KeyError, json.JSONDecodeError):
+        raise ValueError(f"{a.plan} isn't a plan this version can read; scan again") from None
     total = len(plans)
     for n in [*a.only, *a.skip, *a.keep, *a.pool]:
         if not 1 <= n <= total:
@@ -134,48 +141,69 @@ def save(a: argparse.Namespace) -> int:
     commander = dict(_numbered(a.commander, total))
     edits = [(b, n, v) for b, vals in (("main", a.main), ("maybe", a.maybe), (None, a.drop))
              for n, v in _numbered(vals, total)]
-    names = ad.Names(cf.corpus(a.bulk)) if commander or a.pool or edits else None
-    for n in sorted({*commander, *a.pool}):                 # re-plan that article
-        url = plans[n - 1].url
-        slots = [i for i, p in enumerate(plans) if p.url == url]
-        page = next(p for p in pages if ad.canonical_url(p.url) == url)
-        for i, new in zip(slots, ad.plan_page(page, names, commander=commander.get(n), pool=n in a.pool)):
-            new.saved = plans[i].saved
-            plans[i] = new
+    renames = dict(_numbered(a.name, total))
+    into = dict(_numbered(a.into, total))
     for n in a.keep:
         plans[n - 1].skip = None
-    for n, v in _numbered(a.name, total):
-        plans[n - 1].name = v
-    for n, v in _numbered(a.into, total):
-        plans[n - 1].into, plans[n - 1].saved = v, None
-    for board, n, v in edits:
-        ad.move(plans[n - 1], names, [c.strip() for c in v.split(";") if c.strip()], board)
-    for n, p in enumerate(plans, 1):
-        if n in a.skip or (a.only and n not in a.only):
-            p.skip = p.skip or "you skipped it"
     ad.mark_saved(plans)
+    # A deck already in the database is done: overrides can't change it, so re-running
+    # a save (say, to add --close-tabs) repeats nothing.
+    done_before = {n for n, p in enumerate(plans, 1) if p.saved and into.get(n, p.into) == p.into}
+    ignored = sorted(done_before & {*commander, *a.pool, *renames, *(n for _, n, _ in edits)})
+    names = ad.Names(cf.corpus(a.bulk)) if commander or a.pool or edits else None
+    _replan(plans, pages, names, {n: c for n, c in commander.items() if n not in done_before},
+            set(a.pool) - done_before)
+    for n in a.keep:
+        plans[n - 1].skip = None
+    for n in renames.keys() - done_before:
+        plans[n - 1].name = renames[n]
+    for n in into.keys() - done_before:
+        plans[n - 1].into, plans[n - 1].saved = into[n], None
+    for board, n, v in edits:
+        if n not in done_before:
+            ad.move(plans[n - 1], names, [c.strip() for c in v.split(";") if c.strip()], board)
+    ad.mark_saved(plans)
+    passed = frozenset(n for n in range(1, len(plans) + 1) if n in a.skip or (a.only and n not in a.only))
+    chosen = [p for n, p in enumerate(plans, 1) if n not in passed]
+    note = "".join(f"\n> {n} is already saved as `{plans[n - 1].saved}`: the overrides for it were ignored "
+                   "(edit the deck itself)" for n in ignored)
     if not a.apply:
-        print(_report(plans))
+        print(_report(plans, passed) + note)
         print(f"\nDry run, nothing saved. Add --apply to save into {db.db_path()}.")
         return 0
-    done = ad.save(plans)
-    keep = ad.from_json(data["plans"])
-    for old, p in zip(keep, plans):                         # a one-off skip isn't remembered
-        p.skip = old.skip if p.skip == "you skipped it" else p.skip
+    done = ad.save(chosen)
     _write(a.plan, pages, plans)
-    print(_report(plans))
+    print(_report(plans, passed) + note)
     print(f"\nSaved {len(done)} deck(s), each checked against its plan, in {db.db_path()}.")
     if a.close_tabs:
         print(_close(plans))
     return 0
 
 
+def _replan(plans: list[ad.DeckPlan], pages: list[ad.Page], names: ad.Names,
+            commander: dict[int, str], pool: set[int]) -> None:
+    """Plan again, once per article, with the --commander / --pool given for any of
+    its decks. Decks already saved stay as they are; extra decks go to the end."""
+    for url in dict.fromkeys(plans[n - 1].url for n in sorted({*commander, *pool})):
+        slots = [i for i, p in enumerate(plans) if p.url == url]
+        leads = {commander[i + 1] for i in slots if i + 1 in commander}
+        if len(leads) > 1:
+            raise ValueError(f"one article takes one --commander, got {' and '.join(sorted(leads))}")
+        page = next(p for p in pages if ad.canonical_url(p.url) == url)
+        new = ad.plan_page(page, names, commander=next(iter(leads), None),
+                           pool=any(i + 1 in pool for i in slots))
+        for i, p in zip(slots, new):
+            if not plans[i].saved:
+                plans[i] = p
+        plans.extend(new[len(slots):])
+
+
 def _close(plans: list[ad.DeckPlan]) -> str:
     """Close each article's tab once every deck it yields is saved (comparison decks aside)."""
     by_tab: dict[str, list[ad.DeckPlan]] = {}
     for p in plans:
-        if p.tab_url:
-            by_tab.setdefault(p.tab_url, []).append(p)
+        for u in p.tab_urls:
+            by_tab.setdefault(u, []).append(p)
     ready = [u for u, ps in by_tab.items() if any(p.saved for p in ps) and all(p.saved or p.skip for p in ps)]
     closed = tabs.close_tabs(ready)
     left = {t.url for t in tabs.read_tabs("chrome").tabs} & set(ready)

@@ -16,9 +16,9 @@ Rules (all deterministic):
 * **Comparison lists** — "Average …" lists, and lists led by another commander
   than the one the title names, are planned as skipped.
 * **Bonus cards** — cards the text names that the list lacks → the Maybe board.
-  Off-colour, not-legal and basic-land mentions are left out (and reported).
+  Off-colour and not-legal mentions are left out (and reported); basics are ignored.
 * **No decklist** → a "(discovery)" deck: cards the article features (their own
-  line, or named more than once) in main, cards only mentioned once in Maybe.
+  line, linked, or named more than once) in main, other single mentions in Maybe.
 * **Doubtful names** — a name the page doesn't link, when the page links its
   cards ("The End" as a heading), or an ordinary word on a page without links,
   is reported and never saved.
@@ -34,7 +34,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Iterable
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
-from . import db, deck_edit, decks, parsers, scryfall, sets
+from . import db, deck_edit, decks, legality, parsers, scryfall, sets
 from .card_functions import Card
 from .card_functions import by_name as cards_by_name
 
@@ -43,6 +43,7 @@ DECK_SIZE = 100
 MAX_BONUS = 40           # more extra cards than this is a card pool (a "trim" article), not suggestions
 LINKED_PAGE = 8          # a page linking this many card names links all of them: unlinked ones are doubtful
 _MAX_NOISE = 3           # stray lines (ads) tolerated inside an unfinished counted section
+_MAX_UNKNOWN = 10         # unreadable list lines quoted in a warning (page text: kept short)
 BASICS = {"plains", "island", "swamp", "mountain", "forest", "wastes"}
 
 # Article body per site: (line it starts after, lines it ends at). Others: whole page.
@@ -72,7 +73,7 @@ class Page:
     text: str
     links: list[tuple[str, str]] = field(default_factory=list)
     author: str | None = None
-    tab_url: str | None = None       # the exact address of the open tab, when read from one
+    tab_urls: list[str] = field(default_factory=list)      # the open tabs showing it (exact addresses)
 
 
 def canonical_url(url: str) -> str:
@@ -98,6 +99,16 @@ def body_lines(page: Page) -> list[str]:
         lines = lines[lines.index(start) + 1:]
     stops = [i for i, ln in enumerate(lines) if ln in ends]
     return lines[:stops[-1] if len(stops) == 1 else min(stops)] if stops else lines
+
+
+def merge_pages(pages: Iterable[Page]) -> list[Page]:
+    """One page per article: a second tab of the same article only adds its address."""
+    out: dict[str, Page] = {}
+    for p in pages:
+        first = out.setdefault(canonical_url(p.url), p)
+        if first is not p:
+            first.tab_urls = list(dict.fromkeys([*first.tab_urls, *p.tab_urls]))
+    return list(out.values())
 
 
 def author_of(page: Page) -> str | None:
@@ -187,7 +198,7 @@ def mentions(lines: Iterable[str], links: Iterable[tuple[str, str]], names: Name
             m.count += 1
             m.linked |= _key(raw) in linked
             caps = [w for w in re.findall(r"[^\W\d_][\w'’]*", raw) if len(w) > 3]
-            m.exact |= words > 1 and all(w[0].isupper() for w in caps)
+            m.exact |= words > 1 and not raw[0].islower() and all(w[0].isupper() for w in caps)
             alone = a == 0 and (b == len(line) or line[b] == ":")
             m.own_line |= alone
             if not m.context or (m.linked and m.count == 1):
@@ -329,9 +340,10 @@ def linked_decklists(page: Page, names: Names) -> list[DeckList]:
 # ---------- commander ----------
 
 def is_commander(card: Card) -> bool:
+    """Can lead a deck by itself (a Background can't)."""
     front = card.type_line.split(" // ")[0]
-    return ("Legendary" in front and ("Creature" in front or "Vehicle" in front or "Spacecraft" in front)) \
-        or any("can be your commander" in t for _, t in card.faces)
+    return "Background" not in front and legality.is_commander_eligible(
+        {"type_line": front, "oracle_text": "\n".join(t for _, t in card.faces)})
 
 
 def title_commander(page: Page, names: Names) -> Card | None:
@@ -368,7 +380,7 @@ class DeckPlan:
     kind: str                                    # decklist | discovery
     commanders: list[str]
     cards: list[list]
-    tab_url: str | None = None
+    tab_urls: list[str] = field(default_factory=list)
     list_title: str | None = None
     unsure: list[dict] = field(default_factory=list)      # {name, oracle_id, context}
     left_out: list[dict] = field(default_factory=list)    # {name, reason}
@@ -409,7 +421,7 @@ def plan_page(page: Page, names: Names, *, commander: str | None = None, pool: b
     url, article = canonical_url(page.url), page.title.split(" | ")[0].strip()
     lead = lead or title_commander(page, names) or next((dl.commanders[0] for dl in lists if dl.commanders), None)
     links = sorted({"https://" + m.group() for _, h in page.links if (m := _DECK_URL.search(h))})
-    base = dict(url=url, article=article, author=author_of(page), tab_url=page.tab_url, deck_links=links)
+    base = dict(url=url, article=article, author=author_of(page), tab_urls=page.tab_urls, deck_links=links)
     if lead is None:
         return [DeckPlan(**base, source_id=url, name=article, kind="discovery", commanders=[], cards=[],
                          skip="no commander found (name it with --commander)")]
@@ -436,8 +448,9 @@ def plan_page(page: Page, names: Names, *, commander: str | None = None, pool: b
     for n, p in enumerate(kept, 1):
         if len(kept) > 1:
             p.name = f"{p.name} ({p.list_title or n})"
-            if n > 1:
-                p.source_id = f"{url}#{n}"
+    # Every list its own identity, the skipped ones too: --keep saves them later.
+    for n, p in enumerate([*kept, *(p for p in plans if p.skip)], 1):
+        p.source_id = url if n == 1 else f"{url}#{n}"
     return plans
 
 
@@ -477,7 +490,9 @@ def _from_list(base: dict, url: str, dl: DeckList, named: dict[str, Mention],
     if (n := dl.total()) != DECK_SIZE:
         plan.warnings.append(f"the list has {n} cards, not {DECK_SIZE}")
     if dl.unknown:
-        plan.warnings.append("not a card, left out: " + ", ".join(dl.unknown))
+        more = len(dl.unknown) - _MAX_UNKNOWN
+        plan.warnings.append("not a card, left out: " + ", ".join(u[:60] for u in dl.unknown[:_MAX_UNKNOWN])
+                             + (f" and {more} more" if more > 0 else ""))
     colors = _colors(lead)
     for _, c, b in dl.cards:
         if b != "maybe" and (why := _blocked(c, colors)):
@@ -522,20 +537,29 @@ def move(plan: DeckPlan, names: Names, cards: Iterable[str], board: str | None) 
 # ---------- save ----------
 
 def mark_saved(plans: Iterable[DeckPlan]) -> None:
-    """Flag plans whose article already has a deck: by source, or — decks saved
-    before articles recorded one — by the article's address in the deck's notes."""
+    """Set each plan's ``saved`` to the deck its article has in THIS database: by
+    source, by the note :func:`_add_into` leaves, or — decks saved before articles
+    recorded a source — by the article's address in the deck's notes."""
     with db.connect() as conn:
         for p in plans:
-            if p.saved or p.skip or p.into:
+            if p.skip:
                 continue
-            hit = decks.deck_find_by_source(_host(p.url), p.source_id, conn=conn)
-            slug = hit.slug if hit else None
-            if slug is None and p.source_id == p.url:
-                row = conn.execute("SELECT slug FROM decks WHERE source IS NULL AND (notes LIKE ? ESCAPE '\\' "
-                                   "OR notes LIKE ? ESCAPE '\\') ORDER BY deck_id LIMIT 1",
-                                   (f"%{_like(p.url)}", f"%{_like(p.url)} %")).fetchone()
-                slug = row[0] if row else None
-            p.saved = slug
+            hit = None if p.into else decks.deck_find_by_source(_host(p.url), p.source_id, conn=conn)
+            p.saved = hit.slug if hit else _noted(conn, _added_note(p), p.into)
+            if p.saved is None and not p.into and p.source_id == p.url:
+                p.saved = _noted(conn, p.url, None, "source IS NULL AND ")
+
+
+def _added_note(p: DeckPlan) -> str:
+    return f"Cards added from the article: {p.source_id}"
+
+
+def _noted(conn, text: str, slug: str | None, where: str = "") -> str | None:
+    """The oldest deck (or just ``slug``) whose notes hold ``text`` as whole words."""
+    row = conn.execute(f"SELECT slug FROM decks WHERE {where}(? IS NULL OR slug = ?) AND "
+                       "replace(coalesce(notes, ''), char(10), ' ') || ' ' LIKE ? ESCAPE '\\' "
+                       "ORDER BY deck_id LIMIT 1", (slug, slug, f"%{_like(text)} %")).fetchone()
+    return row[0] if row else None
 
 
 def _like(s: str) -> str:
@@ -563,6 +587,9 @@ def save(plans: list[DeckPlan]) -> list[DeckPlan]:
     read each deck back. Decklists only: never built, inventory untouched."""
     mark_saved(plans)
     todo = [p for p in plans if not p.skip and not p.saved]
+    keys = Counter((p.source_id, p.into) for p in todo)
+    if twice := [k[0] for k, n in keys.items() if n > 1]:
+        raise ValueError(f"the plan holds the same deck twice: {', '.join(twice)}")
     if not todo:
         return []
     pick = _printings({c[1] for p in todo for c in p.cards})
@@ -605,16 +632,22 @@ def _create(conn, p: DeckPlan, pick: dict[str, str]) -> str:
 
 
 def _add_into(conn, p: DeckPlan, pick: dict[str, str]) -> str:
-    row = conn.execute("SELECT source_precon_file_name FROM decks WHERE slug = ?", (p.into,)).fetchone()
+    row = conn.execute("SELECT source_precon_file_name, notes FROM decks WHERE slug = ?", (p.into,)).fetchone()
     if row is None:
         raise LookupError(f"no deck {p.into!r}")
     if row[0]:
         raise deck_edit.ReadOnlyDeck(f"{p.into} is a precon; copy it to edit it")
-    have = {oid for oid, _ in _held(conn, p.into)}
-    p.cards = [[1, oid, name, "maybe"] for _, oid, name, _ in p.cards
+    want = _held(conn, p.into)
+    have = {oid for oid, _ in want}
+    p.cards = [[1, oid, name, "maybe"] for oid, name in {c[1]: c[2] for c in p.cards}.items()
                if oid not in have and name not in p.commanders]
     for q, oid, _, board in p.cards:
         decks.deck_add_card(p.into, pick[oid], board, "either", q, conn=conn)
+        want[(oid, board)] += q
+    conn.execute("UPDATE decks SET notes = ? WHERE slug = ?",
+                 ("\n".join(filter(None, [row[1], _added_note(p)])), p.into))
+    if _held(conn, p.into) != want:
+        raise RuntimeError(f"{p.into}: the deck doesn't match the plan; nothing was written")
     return p.into
 
 
