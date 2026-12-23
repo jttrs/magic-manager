@@ -128,6 +128,12 @@ None configured yet (proposals pending owner review).
   some drops give the foil its own `★` CN.
 - **Bonus cards may not be in the drop's MTGJSON decklist**. Sealed valuation
   bridges them from `contents.card` uuids (see CLAUDE.md `market._sld_cost`).
+- **Secret Lair Commander Decks are not drops.** They're sold under `sld` but are
+  ordinary sealed products with their own decklist (`sld.is_commander_deck`), so
+  they're matched, watched and valued through the sealed path.
+- **A short drop name can fit several sealed products** ("Marvel's Deadpool" also
+  fits the 2026 "… I Fixed It"). The one released with the drop wins
+  (`valuation._released_with_drop`).
 - `promo_types` include `stepandcompleat` (9) and the fancy foils above.
   `stepandcompleat` is not in `FANCY_FOIL_PROMO_TYPES` (see [`khm`](khm.md) §7).
 
@@ -147,6 +153,7 @@ None configured yet (proposals pending owner review).
 | Product | Archetype (→ [`../product-types.md`](../product-types.md)) | Family-specific detail |
 |---|---|---|
 | Secret Lair Drop (regular / foil editions) | Secret Lair | ~780 drops; MTGJSON `type: Secret Lair Drop` (excluded from `precon-list` via `PRECON_EXCLUDED_TYPES`) |
+| Secret Lair Commander Deck | Commander deck | A sealed product under `sld`, not a drop (§7) |
 | Secret Lair Countdown Kit | Secret Lair | `slc` |
 | Secret Lair: Ultimate Edition | Secret Lair | `slu` |
 | Store / event promos | promo | `slp` |

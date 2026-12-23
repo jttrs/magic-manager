@@ -247,6 +247,7 @@ def _match_sealed(title: str) -> Match:
 
 def match_sld(title: str) -> Match:
     edition = sld.edition_from_name(title)
+    title = re.sub(r"(?i)^.*?(?=secret lair\s+x\b)", "", title)  # "Magic the Gathering: Secret Lair x …"
     core = re.sub(r"(?i)^.*?secret lair(?: drop series| drop| artist series)?\s*[:|-]\s*", "", title)
     core = re.split(r"\s*\|\s*", core)[0]
     try:

@@ -179,3 +179,14 @@ def test_render_partial_booster_mix_keeps_ev_label():
         floor_singles=45.0, booster_only=True, unpriced_cards=1, total_cards=5))]
     out = "\n".join(svb._render(rows))
     assert "$60.00+ (-$10.00) EV" in out
+
+
+def test_commander_deck_under_sld_is_valued_as_sealed(monkeypatch):
+    from magic_manager import valuation
+    name = "Secret Lair Commander Deck Goblin Storm"
+    monkeypatch.setattr(valuation, "value_sealed_product", lambda code, substr, **kw: _pv(label=f"{code}:{substr}"))
+    monkeypatch.setattr(valuation, "value_sld_drop", lambda substr, **kw: _pv(label=substr, kind="sld"))
+    for key in ("product", "drop"):
+        row = svb.value_item({"set_code": "sld", key: name}, "chain", {})
+        assert (row.kind, row.label) == ("sealed", f"sld:{name}")
+    assert svb.value_item({"set_code": "sld", "drop": "Goblingram"}, "chain", {}).kind == "sld"

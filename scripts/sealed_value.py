@@ -332,7 +332,8 @@ def main() -> int:
 
     # Secret Lair drops aren't sealedProducts — route to the live-Scryfall + floor
     # engine (shared with secret_lair_value.py) instead of the sealedProduct tree.
-    if code == "sld":
+    # A Secret Lair Commander Deck is an ordinary sealed product.
+    if code == "sld" and not sld.is_commander_deck(args.product):
         return _run_sld(args)
 
     # --list-boosters: enumerate booster types + per-type EV (used by characterize-set).

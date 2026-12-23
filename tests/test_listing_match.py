@@ -67,6 +67,7 @@ def catalog(monkeypatch, tmp_db, seed_cards, make_card):
     ("Magic: The Gathering: Starter Commander - First Flight Commander Deck", "Starter Commander Deck First Flight"),
     ("Magic the Gathering: Secret Lair: Commander: From Cute To Brute", "Secret Lair Commander Deck From Cute to Brute"),  # not a drop
     ("Secret Lair x God of War: Norse [Non-Foil Edition]", "God of War: Norse"),
+    ("Magic the Gathering: Secret Lair x God of War: Norse - Non-Foil Edition", "God of War: Norse"),  # Zulu's title style
 ])
 def test_sealed_and_secret_lair_titles_match(title, expected):
     m = lm.match(title)
