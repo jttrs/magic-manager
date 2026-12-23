@@ -314,7 +314,10 @@ more than one creature" doesn't count, since one blocker still stops it, and
 neither does "can't attack or block", which is removal. Protection from creatures
 or players is left to `protect`. Cards that hit, count or exclude fliers without
 rewarding yours (Earthquake, Moat) are an `ignore`. Tokens another player gets
-(Swan Song) don't count.
+(Swan Song) don't count. An ability a card grants in quotes ("Enchanted creature
+has 'This creature gains flying'") is `give`, not `self`. Rewards for unblocked
+attackers are `matters`, but Ninjutsu and Sneak aren't tagged: their need for an
+unblocked attacker is only in reminder text.
 
 ## 4. Method: authoring or extending a function
 
