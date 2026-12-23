@@ -167,6 +167,10 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | give (enabler) | the same five for other creatures: `give.flying`, `give.menace` (and suspect), `give.trample` (and Monster Roles), `give.hard` (and the Ring tempting you), `give.unblockable` |
 | | enablers | `tokens` (creature tokens with an evasion keyword), `falter` (creatures can't block: Falter, Goblin Heelcutter) |
 | | matters (payoff) | `matters` (creatures with flying, trample or the like; attacks and isn't blocked) |
+| haste | self (enabler) | the card itself: `self.has` (printed, gained or a haste counter), `self.mechanic` (dash, blitz, riot, unearth, suspend on a creature) |
+| | give (enabler) | `give.team` (all your creatures, or all of one kind: Hammer of Purphoros), `give.one` (a target, enchanted or equipped creature, or an animated land, including earthbend and awaken: Boots of Speed), `give.stolen` (gain control, then haste: Traitorous Instinct), `give.entering` (a creature it returns, puts into play or lets you cast, or another that enters: Ogre Battledriver), `give.abilities` ("as though it had haste": Thousand-Year Elixir) |
+| | tokens (enabler) | `tokens` (hasty creature tokens, and encore) |
+| | matters (payoff) | `matters` (creatures with haste, or creatures that attack or deal damage the turn they arrive) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -318,6 +322,17 @@ rewarding yours (Earthquake, Moat) are an `ignore`. Tokens another player gets
 has 'This creature gains flying'") is `give`, not `self`. Rewards for unblocked
 attackers are `matters`, but Ninjutsu and Sneak aren't tagged: their need for an
 unblocked attacker is only in reminder text.
+
+Haste: `self` is the card, `give` is anything else, and one card can be both.
+Dash, blitz, riot, unearth and suspend give haste only through reminder text, so
+they have their own function, `self.mechanic`; suspend and unearth count only on
+creatures. Earthbend and awaken animate a land the same way, so they are
+`give.one`. A card that grants one of these (Henzie, Rhythm of the Wild) is `give`,
+except suspend, which mostly delays a card (Jhoira of the Ghitu) and is an `ignore`.
+A pronoun ("It gains haste") follows what it refers to: a stolen creature, one
+just put into play, a token, a target, or the card. Checking for haste without
+rewarding it, "can't be blocked except by creatures with haste" (evasion), and
+counters on creatures that entered this turn are `ignore`s.
 
 ## 4. Method: authoring or extending a function
 
