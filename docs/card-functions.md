@@ -171,6 +171,9 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | give (enabler) | `give.team` (all your creatures, or all of one kind: Hammer of Purphoros), `give.one` (a target, enchanted or equipped creature, or an animated land, including earthbend and awaken: Boots of Speed), `give.stolen` (gain control, then haste: Traitorous Instinct), `give.entering` (a creature it returns, puts into play or lets you cast, or another that enters: Ogre Battledriver), `give.abilities` ("as though it had haste": Thousand-Year Elixir) |
 | | tokens (enabler) | `tokens` (hasty creature tokens, and encore) |
 | | matters (payoff) | `matters` (creatures with haste, or creatures that attack or deal damage the turn they arrive) |
+| anthem | static (payoff) | `static.all` (your creatures get +N/+N while it's in play: Glorious Anthem), `static.kind` (only one kind of them, by type, colour, attacking, legendary, flying: Goblin Chieftain) |
+| | turn (payoff) | `turn.all` (your creatures get +N/+N for a turn: Overrun), `turn.kind` (one kind of them, including attacking creatures and battle cry: Trumpet Blast) |
+| | other (payoff) | `shared` (all creatures, or all of a kind, whoever controls them: Crusade), `base` (sets your creatures' base power: Mirror Entity), `double` (doubles their power: Unnatural Growth), `keyword` (your team has first strike, double strike, vigilance, deathtouch or reach: Serra's Blessing) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -333,6 +336,21 @@ A pronoun ("It gains haste") follows what it refers to: a stolen creature, one
 just put into play, a token, a target, or the card. Checking for haste without
 rewarding it, "can't be blocked except by creatures with haste" (evasion), and
 counters on creatures that entered this turn are `ignore`s.
+
+**Anthem** is a buff for a group you don't have to target. Oracle text marks it
+with a plural verb ("creatures you control get") or "each … gets"; a single
+creature "gets". `kind` is any limit on which of your creatures count: a type, a
+colour, tokens, attacking, equipped, "with flying". "Attacking creatures get" is
+`turn.kind` even without "you control", since you use it on your own attack.
+`shared` helps opponents' creatures too, and includes radiance and blocking
+creatures. A follow-up sentence ("Untap all creatures you control. They gain…")
+counts when the sentence before it names your team. Overload counts, since it
+replaces "target" with "each". Flying, trample, haste, lifelink, indestructible and
+the like given to a team stay with their own families. Buffs for creatures you
+target, for a soulbond pair or for tokens the card just made, a power boost paid
+for in toughness for everyone (Flowstone Slide), and base power set on opponents or
+on everyone (Humility) are `ignore`s. Turning
+artifacts, lands or enchantments into creatures (Starfield of Nyx) isn't `base`.
 
 ## 4. Method: authoring or extending a function
 

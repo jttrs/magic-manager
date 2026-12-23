@@ -5,7 +5,7 @@ description: "Card-function catalog: find cards by what their text does. Lists e
 
 # Card functions — search by function
 
-Deterministic, script-driven. Function ids look like `dies.trigger.opponent`; a group id (`dies.trigger`) covers every function below it. Offline: Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers eighteen families so far (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp, counterspells, protection, tutors, blink, discard, mill, lifegain, evasion, haste).
+Deterministic, script-driven. Function ids look like `dies.trigger.opponent`; a group id (`dies.trigger`) covers every function below it. Offline: Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers nineteen families (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp, counterspells, protection, tutors, blink, discard, mill, lifegain, evasion, haste, anthems).
 
 ## When to use
 

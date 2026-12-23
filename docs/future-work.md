@@ -153,8 +153,7 @@ Small PRs, one per item.
 - **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
   filter Collection / the deck editor by them; similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
-  More families, authored the same way (`card-functions-author`): not covered yet are
-  anthems.
+  Every planned family is in; add another the same way (`card-functions-author`).
   Some legends keep a short name in their text (`Zurgo has indestructible`) that `normalize`
   doesn't turn into CARDNAME; the protect rules name seven of them — teach `normalize` instead.
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit

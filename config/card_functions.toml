@@ -5651,3 +5651,178 @@ must_not = []
 [tagger_known_misses."haste.self.has"]
 "Weaponized Scrap" = "upgrade: the haste isn't in the rules text"
 "Your Favorite Character" = "counts or picks cards by a list of keywords, haste being one"
+
+# ===================================================================== anthem
+
+[[family]]
+id = "anthem"
+label = "Anthem"
+about = "Buffs for a whole team: +N/+N, bigger base stats, doubled power or combat keywords for all your creatures or all of one kind."
+probe = '\bget (?:an additional |twice )?(?:(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|\b(?:each|every) (?:(?!\bthis\b|\bCARDNAME\b|\bit\b|\btarget\b|\benchanted\b|\bthat (?:creature|sliver)\b|\bequipped creature gets\b)[^.])*\bgets (?:an additional |twice )?(?:(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|\bcreatures\b[^.]*\bhave base power\b|\byou control\b[^.]*\bbase power\b|\bbase power\b[^.]*\bcreatures? you control\b|\bdouble the power\b[^.]*\beach\b|(?<!for )\beach (?:other )?(?:[a-z-]+ )?creature (?:you control|named)\b[^.,]*\b(?:gets|gains|has)\b[^.]*(?:(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)(?! counter)|\b(?:first strike|double strike|vigilance|deathtouch|reach)\b)|\bcreatures? you control\b[^\n]*\nThe same is true for [^\n]*\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\beach [a-z]+ attacking creature gains\b[^.]*\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\bbattle cry\b|\beach (?:(?!\bthis\b|\bCARDNAME\b|\bit\b|\btarget\b)[^.])*\byou control gains\b[^.]*\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\b(?:you control|creatures|they|tokens)\b(?:(?!,)[^.])*\b(?:have|gain)\b[^.]*\b(?:first strike|double strike|vigilance|deathtouch|reach)\b'
+ignore = [
+  { scope = "sentence", pattern = '\btarget (?!player)[^.]*\b(?:get|gets|gain|have)\b|\btarget creatures?\b', example = "Swashbuckler Extraordinaire", reason = "pumps the creatures you target, not a team" },
+  { scope = "text", pattern = '\b(?:choose|untap|up to|two|on) [^\n]*\btarget creatures?\b[^\n]*(?:\n[^\n]*){0,3}?\n[^\n]*\b(?:they|those creatures|each of (?:them|those creatures)) (?:each |also |both )?(?:gains?|gets?|have|has)\b', example = "Ajani, Sleeper Agent", reason = "a follow-up on the creatures you targeted" },
+  { scope = "text", pattern = '\bcreate [^\n]*\btokens?\b[^\n]*(?:\n[^\n]*){0,2}?\b(?:they|those creatures) (?:gain|have|get)\b|\bdifferent powers\.\n[^\n]*\bthose creatures gain\b', example = "Mardu Charm", reason = "buffs only the tokens it just made or the creatures it picked" },
+  { scope = "sentence", pattern = '\bcreatures your opponents control\b|\bcreatures that have\b|\bdoesn.t have\b|\bspells you control\b', example = "Archetype of Courage", reason = "opponents' creatures, or a check on keywords" },
+  { scope = "sentence", pattern = '\bband(?:ed)?\b|\bcreatures get \+[\dx]+/-|\bchosen creatures\b|\buntap those creatures\b|\bblocking that creature\b|\bdifferent powers\b|\band those creatures\b|\beach of them\b', example = "Chatzuk, Mighty Guitarist", reason = "a few creatures picked out by the effect, not a team" },
+  { scope = "sentence", pattern = '\bboth creatures\b|\bpaired with another creature\b|\beach get\b', example = "Trusted Forcemage", reason = "a pair (soulbond, or an Aura and its creature), not a team" },
+  { scope = "sentence", pattern = '^(?!.*\bcreatures? you control\b[^.]*\b(?:have|has) base power\b)(?!.*\bbase power\b[^.]*\bcreatures? you control become\b).*\bbase power\b|\btarget [^.]*\bbase power\b', example = "Humility", reason = "sets one creature's, everyone's or an opponent's base power" },
+  { scope = "sentence", pattern = '\b(?:this creature|CARDNAME|it|he|she) (?:gets?|gains|has)\b[^.]*(?:\+|strike|vigilance|deathtouch|reach)|\bhave total power\b', example = "Sabertooth Outrider", reason = "only the card itself, or a check on your creatures" },
+]
+
+[[function]]
+id = "anthem.static"
+label = "Lasting team buff"
+role = "group"
+about = "Your creatures get +N/+N for as long as the card is around."
+pairs_with = ["tokens.create.creature"]
+
+[[function]]
+id = "anthem.static.all"
+label = "Your creatures get +N/+N"
+role = "payoff"
+about = "All your creatures (or all your other ones) are bigger while it's in play (Glorious Anthem, Benalish Marshal)."
+match = [
+  { scope = "sentence", pattern = '^(?!.*\buntil ).*?(?:(?:^|[^a-z0-9®\s-] ?|\b(?:and|then|have|until end of turn|also|instead) )(?:all )?(?:other )?(?:creatures|permanents) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|\beach (?:other )?(?:creature|permanent) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)))' },
+]
+scryfall = ['o:/creatures? (you control|your team controls)[^.]*gets? /']
+tagger = ["anthem"]
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Glorious Anthem"]
+must_not = []
+
+[[function]]
+id = "anthem.static.kind"
+label = "One kind of your creatures gets +N/+N"
+role = "payoff"
+about = "A lord: your creatures of a type, colour or other kind (attacking, legendary, with flying) are bigger while it's in play (Goblin Chieftain, Favorable Winds)."
+match = [
+  { scope = "sentence", pattern = '^(?!.*\buntil ).*?(?:\b(?<!target )(?:(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+) (?:creatures?|permanents?|commanders?)(?: tokens?)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |creature tokens? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |(?!creatures?\b|permanents?\b|opponents\b|players\b|tokens\b|spells\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:other than this creature )?|creatures attacking your opponents\b(?:(?!\bget)[^.])*? |(?:creatures?|permanents?|commanders?|tokens?|[a-z]+s) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,(?! (?:and/or |deathtouch)))[^.])*? |(?:other |each )*attacking (?:(?!you control|and\b)[a-z]+ )*?|tokens (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) )(?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|\beach (?:other )?(?:\b(?<!target )(?:(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+) (?:creatures?|permanents?|commanders?)(?: tokens?)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |creature tokens? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |(?!creatures?\b|permanents?\b|opponents\b|players\b|tokens\b|spells\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:other than this creature )?|creatures attacking your opponents\b(?:(?!\bget)[^.])*? |(?:creatures?|permanents?|commanders?|tokens?|[a-z]+s) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,(?! (?:and/or |deathtouch)))[^.])*? |(?:other |each )*attacking (?:(?!you control|and\b)[a-z]+ )*?|tokens (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) )|\b(?:(?!creature\b|permanent\b|player\b|opponent\b)[a-z]+(?:, [a-z]+)*(?:,? and [a-z]+)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,)[^.])*? )?|creature (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) that.s an? [^.]*? |equipped creature and equipment (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |[\d/]+ creature (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |attacking creature ))(?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)))' },
+]
+scryfall = ['o:/(you control|your team controls|you own|attacking)[^.]*gets? /']
+tagger = ["anthem"]
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Goblin Chieftain", "Favorable Winds"]
+must_not = []
+
+[[function]]
+id = "anthem.turn"
+label = "Team buff until end of turn"
+role = "group"
+about = "Your creatures get +N/+N for a turn."
+pairs_with = ["tokens.create.creature"]
+
+[[function]]
+id = "anthem.turn.all"
+label = "Your creatures get +N/+N until end of turn"
+role = "payoff"
+about = "All your creatures are bigger for a turn, once or whenever it triggers (Overrun, Great Oak Guardian)."
+match = [
+  { scope = "sentence", pattern = '^(?=.*\buntil ).*?(?:(?:^|[^a-z0-9®\s-] ?|\b(?:and|then|have|until end of turn|also|instead) )(?:all )?(?:other )?(?:creatures|permanents) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|\beach (?:other )?(?:creature|permanent) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)))' },
+  { scope = "text", pattern = '(?:\buntap all attacking creatures\.\n|\bdouble the power (?:and toughness )?of each (?:other )?creature you control\b[^\n]*\n|\b(?:untap all|on each of|choose|untap each|attack with|attack while) (?:any number of )?(?:other )?creatures? you control\b[^\n]*\n(?:[^\n]*[:,—] )?|\bon each (?:legendary |of those )?creatures?(?: you control)?\b(?: and |[^\n]*\n(?:[^\n]*[:,—] )?)|\bcreatures you control (?:of the chosen type )?(?:gain|get|have)\b[^\n]*\n(?:[^\n]*[:,—] )?)(?:(?:they|those creatures) (?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|each of (?:those creatures|them) (?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)))' },
+  { scope = "text", pattern = '\btarget creature you control gets (?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)[^\n]*(?:\n[^\n]*)*?\noverload\b' },
+]
+scryfall = ['(o:/target creature you control gets/ kw:overload)', 'o:/(those creatures|they|them)[^.]*gets? /', 'o:/creatures? (you control|your team controls|target player controls|target player.s team controls)[^.]*gets? /']
+tagger = ["anthem"]
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Overrun", "Starlight Spectacular", "Mizzium Skin"]
+must_not = []
+
+[[function]]
+id = "anthem.turn.kind"
+label = "One kind of your creatures gets +N/+N until end of turn"
+role = "payoff"
+about = "Your creatures of a type, colour or other kind are bigger for a turn, including attacking creatures and battle cry (Trumpet Blast, Signal Pest)."
+match = [
+  { scope = "sentence", pattern = '^(?=.*\buntil ).*?(?:\b(?<!target )(?:(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+) (?:creatures?|permanents?|commanders?)(?: tokens?)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |creature tokens? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |(?!creatures?\b|permanents?\b|opponents\b|players\b|tokens\b|spells\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:other than this creature )?|creatures attacking your opponents\b(?:(?!\bget)[^.])*? |(?:creatures?|permanents?|commanders?|tokens?|[a-z]+s) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,(?! (?:and/or |deathtouch)))[^.])*? |(?:other |each )*attacking (?:(?!you control|and\b)[a-z]+ )*?|tokens (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) )(?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|\beach (?:other )?(?:\b(?<!target )(?:(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+) (?:creatures?|permanents?|commanders?)(?: tokens?)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |creature tokens? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |(?!creatures?\b|permanents?\b|opponents\b|players\b|tokens\b|spells\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:other than this creature )?|creatures attacking your opponents\b(?:(?!\bget)[^.])*? |(?:creatures?|permanents?|commanders?|tokens?|[a-z]+s) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,(?! (?:and/or |deathtouch)))[^.])*? |(?:other |each )*attacking (?:(?!you control|and\b)[a-z]+ )*?|tokens (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) )|\b(?:(?!creature\b|permanent\b|player\b|opponent\b)[a-z]+(?:, [a-z]+)*(?:,? and [a-z]+)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,)[^.])*? )?|creature (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) that.s an? [^.]*? |equipped creature and equipment (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |[\d/]+ creature (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |attacking creature ))(?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)))' },
+  { scope = "sentence", pattern = '\beach (?:other )?creature that.s attacking one of your opponents (?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))' },
+  { scope = "sentence", pattern = '\bbattle cry\b' },
+  { scope = "sentence", pattern = '\bwhenever (?:you attack|one or more)[^,]*, (?:they|those creatures) (?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))' },
+]
+scryfall = ['o:/(you control|your team controls|you own|attacking)[^.]*gets? /', 'o:/battle cry/', 'o:/those creatures get /']
+tagger = ["anthem"]
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Trumpet Blast", "Signal Pest", "Martial Impetus", "Champions from Beyond"]
+must_not = ["Bold Defense"]
+
+[[function]]
+id = "anthem.shared"
+label = "Buffs opponents' creatures too"
+role = "payoff"
+about = "All creatures, or all of one kind, get +N/+N no matter who controls them (Crusade, Muscle Sliver)."
+match = [
+  { scope = "sentence", pattern = '\beach (?:other )?(?!creature\b|player\b|attacking\b)[a-z]+ gets (?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)|\beach creature that.s (?:(?!\byou control\b|,? gets)[^.])*? gets (?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)' },
+  { scope = "text", pattern = '\bcreature that shares a color with it\.\nThose creatures (?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))' },
+  { scope = "sentence", pattern = '(?:^|[^a-z0-9®\s-] ?|\b(?:and|then|have|until end of turn|also|instead) )(?:all )?(?:other )?(?:(?:(?!attacking\b|target\b|those\b|enchanted\b|equipped\b|this\b|that\b)(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+)) )*?(?:creatures|(?!creatures?\b|opponents\b|players\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft)) (?:(?:with|without|of|that|named|controlled|on|to)\b (?:(?!\byou control\b|\btarget\b|,)[^.])*? )?(?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))' },
+  { scope = "sentence", pattern = '\beach (?:other )?(?:(?:(?!attacking\b|target\b|those\b|enchanted\b|equipped\b|this\b|that\b)(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+)) )*?creature (?:(?:with|without|of|that|named|controlled|on|to)\b (?:(?!\byou control\b|\btarget\b|,)[^.])*? )?(?:(?:(?:also |each |both )?(?:(?:gains|has|is|loses) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?gets (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))|(?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+)))' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\b(?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls)\b[^.:,]*? (?:(?:also |each |both )?(?:(?:gain|have|are|lose) (?:(?!\bgets?\b)[^.])*?,? and )?(?:also |each )?get (?:an additional |twice )?(?!\+0/\+0)(?:[+-][\dx]+/\+[\dx]+|\+[\dx]+/[+-][\dx]+))', reason = "only creatures you control — anthem.static or anthem.turn" },
+  { scope = "sentence", pattern = '\b(?:all|white) creatures get \+[\dx]+/-', reason = "shrinks toughness for everyone — removal.wipe.shrink" },
+]
+scryfall = ['o:/(creatures?|all|each|other)[^.]*gets? /']
+tagger = ["anthem"]
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Crusade", "Muscle Sliver", "Earth Surge", "Lovisa Coldeyes", "Rally the Righteous", "Coat of Arms"]
+must_not = ["On Wings of Gold", "Flowstone Slide"]
+
+[[function]]
+id = "anthem.base"
+label = "Sets your creatures' base power"
+role = "payoff"
+about = "Your creatures' base power and toughness become something bigger (Mirror Entity, Biomass Mutation)."
+match = [
+  { scope = "sentence", pattern = '^(?!.*\btarget\b).*(?:\b(?!enchantments\b|artifacts\b|lands\b|as\b)[a-z]+s|\beach (?:[a-z]+ )?creature) you (?:control|own)\b[^.]*\b(?:have|has) (?:[^.]*\b)?base power\b|\bbase power and toughness of (?:each )?(?:other )?creatures? you control become\b' },
+  { scope = "text", pattern = '\btarget creature you control [^\n]*\bbase power\b[^\n]*(?:\n[^\n]*)*?\noverload\b' },
+]
+scryfall = ['o:/base power/']
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Mirror Entity", "Biomass Mutation", "Oko, the Trickster", "Sita Varma, Masked Racer", "Scale Up"]
+must_not = ["Starfield of Nyx"]
+
+[[function]]
+id = "anthem.double"
+label = "Doubles your creatures' power"
+role = "payoff"
+about = "Doubles the power (and sometimes toughness) of all your creatures (Unnatural Growth, Double Trouble)."
+match = [
+  { scope = "sentence", pattern = '\b(?:double|triple) the power(?: and toughness)? of (?:each|all)\b[^.]*\byou control\b' },
+]
+scryfall = ['o:/(double|triple) the power/']
+tagger = ["anthem"]
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Unnatural Growth", "Double Trouble"]
+must_not = []
+
+[[function]]
+id = "anthem.keyword"
+label = "Gives your team a combat keyword"
+role = "payoff"
+about = "All your creatures, or all of one kind, have or gain first strike, double strike, vigilance, deathtouch or reach (Serra's Blessing, True Conviction)."
+match = [
+  { scope = "sentence", pattern = '(?:(?:^|[^a-z0-9®\s-] ?|\b(?:and|then|have|until end of turn|also|instead) )(?:all )?(?:other )?(?:creatures|permanents) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\beach (?:other )?(?:creature|permanent) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:also |each |both )?(?:gets (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gains|has) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b)' },
+  { scope = "sentence", pattern = '^.*?(?:\b(?<!target )(?:(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+) (?:creatures?|permanents?|commanders?)(?: tokens?)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |creature tokens? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |(?!creatures?\b|permanents?\b|opponents\b|players\b|tokens\b|spells\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:other than this creature )?|creatures attacking your opponents\b(?:(?!\bget)[^.])*? |(?:creatures?|permanents?|commanders?|tokens?|[a-z]+s) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,(?! (?:and/or |deathtouch)))[^.])*? |(?:other |each )*attacking (?:(?!you control|and\b)[a-z]+ )*?|tokens (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) )(?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\beach (?:other )?(?:\b(?<!target )(?:(?:(?!(?:other|each|all|and|then|have|also|instead|target|those|these|number|of|turn|if|the|that|as|with|more)\b)[a-z0-9®’.-]+) (?:creatures?|permanents?|commanders?)(?: tokens?)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |creature tokens? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |(?!creatures?\b|permanents?\b|opponents\b|players\b|tokens\b|spells\b)[a-z]*(?:s|fish|folk|kin|men|mice|samurai|oxen|nephilim|eldrazi|born|craft) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:other than this creature )?|creatures attacking your opponents\b(?:(?!\bget)[^.])*? |(?:creatures?|permanents?|commanders?|tokens?|[a-z]+s) (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,(?! (?:and/or |deathtouch)))[^.])*? |(?:other |each )*attacking (?:(?!you control|and\b)[a-z]+ )*?|tokens (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) )|\b(?:(?!creature\b|permanent\b|player\b|opponent\b)[a-z]+(?:, [a-z]+)*(?:,? and [a-z]+)? (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) (?:(?:but don.t own|with|without|that|that.s|that.re|of|named|which|attacking|other than|also named)\b(?:(?!\bget|\btarget\b|,)[^.])*? )?|creature (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) that.s an? [^.]*? |equipped creature and equipment (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |[\d/]+ creature (?:you (?:both )?(?:control|own)|(?:your|target player.s) team controls|target player controls) |attacking creature ))(?:also |each |both )?(?:gets (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gains|has) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b)' },
+  { scope = "text", pattern = '\bcreatures you control (?:gain|have)\b[^\n]*\nThe same is true for [^\n]*\b(?:first strike|double strike|vigilance|deathtouch|reach)\b' },
+  { scope = "text", pattern = '\btarget creature you control [^\n]*\bgains [^\n]*\b(?:first strike|double strike|vigilance|deathtouch|reach)\b[^\n]*(?:\n[^\n]*)*?\noverload\b' },
+  { scope = "sentence", pattern = '\beach (?:other )?[a-z]+ attacking creature (?:also |each |both )?(?:gets (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gains|has) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\b(?:creatures that share a creature type with it|adjacent creatures to the left and right of CARDNAME) (?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b' },
+  { scope = "text", pattern = '(?:\buntap all attacking creatures\.\n|\bdouble the power (?:and toughness )?of each (?:other )?creature you control\b[^\n]*\n|\b(?:untap all|on each of|choose|untap each|attack with|attack while) (?:any number of )?(?:other )?creatures? you control\b[^\n]*\n(?:[^\n]*[:,—] )?|\bon each (?:legendary |of those )?creatures?(?: you control)?\b(?: and |[^\n]*\n(?:[^\n]*[:,—] )?)|\bcreatures you control (?:of the chosen type )?(?:gain|get|have)\b[^\n]*\n(?:[^\n]*[:,—] )?)(?:(?:they|those creatures) (?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|each of (?:those creatures|them) (?:also |each |both )?(?:gets (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gains|has) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b)' },
+  { scope = "sentence", pattern = '(?:^|[^a-z0-9®\s-] ?|\b(?:and|then|have|until end of turn|also|instead) )(?:all |other |each |non-[a-z]+ |attacking |blocking )*(?:(?!each|both|those|these|target|two|enchanted|equipped|your|that)[a-z]+ )?creatures (?:with(?:out)? flying )?(?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\bwhenever one or more [^.,]* you control attack, they (?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b|\bwhenever (?:you attack|one or more)[^,]*, those creatures (?:also |each |both )?(?:get (?:(?!\b(?:have|has|gains?)\b)[^.])*?(?:,|\band) )?(?:gain|have) (?:(?!\bfor each\b|\bas long as\b|\bcreatures?\b)[^.])*?\b(?:first strike|double strike|vigilance|deathtouch|reach)\b' },
+]
+scryfall = ['o:/(first strike|double strike|vigilance|deathtouch|reach)/']
+pairs_with = ["tokens.create.creature"]
+[function.examples]
+must = ["Serra's Blessing", "True Conviction", "God-Eternal Rhonas", "Concerted Effort", "Weapon Surge", "Crown of Fury", "Ohran Frostfang", "Dáin Ironfoot", "Avatar of Slaughter", "Tyvar the Bellicose", "Love on the Battlefield"]
+must_not = []
+
+# ---- anthem: Tagger misses reviewed 2026-12
+[tagger_known_misses."anthem.static.all"]
+"Assquatch" = "an Un-card with +1½/+1½"
+"Euru, Acorn Scrounger" = "conjures a Chitterspitter, which has the anthem"
+"Metallic Mimic" = "each creature enters with an extra +1/+1 counter — counters"

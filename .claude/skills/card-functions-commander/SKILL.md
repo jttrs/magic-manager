@@ -5,7 +5,7 @@ description: "Card-function catalog: cards of interest for a commander, by what 
 
 # Card functions — a commander's cards of interest
 
-Deterministic, script-driven. Offline: Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers eighteen families so far (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp, counterspells, protection, tutors, blink, discard, mill, lifegain, evasion, haste); a commander outside them reports no catalogued function.
+Deterministic, script-driven. Offline: Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers nineteen families (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp, counterspells, protection, tutors, blink, discard, mill, lifegain, evasion, haste, anthems); a commander outside them reports no catalogued function.
 
 ## When to use
 

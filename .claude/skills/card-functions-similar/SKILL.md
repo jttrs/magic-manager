@@ -5,7 +5,7 @@ description: "Card-function catalog: cards that do the same things as a given ca
 
 # Card functions — similar cards
 
-Deterministic, script-driven. Offline: Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers eighteen families so far (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp, counterspells, protection, tutors, blink, discard, mill, lifegain, evasion, haste); a card outside them has no similar cards.
+Deterministic, script-driven. Offline: Scryfall's daily-cached `oracle_cards` bulk file. The catalog covers nineteen families (sacrifice, dies, graveyard, land, tokens, +1/+1 counters, removal, card draw, ramp, counterspells, protection, tutors, blink, discard, mill, lifegain, evasion, haste, anthems); a card outside them has no similar cards.
 
 ## When to use
 
