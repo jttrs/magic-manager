@@ -137,7 +137,7 @@ def classify(title: str) -> Kind:
         set_name = _single_parts(t)[2]
         if _set_code_for(set_name) or (set_name and not _SEALED_WORD.search(t)):
             return "single"
-    if re.search(r"secret lair", t, re.I) and not re.search(r"commander deck|countdown kit|bundle", t, re.I):
+    if re.search(r"secret lair", t, re.I) and not re.search(r"commander deck|secret lair\s*[:|-]\s*commander\s*[:|-]|countdown kit|bundle", t, re.I):
         return "sld"
     return "sealed"
 

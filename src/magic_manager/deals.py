@@ -265,7 +265,7 @@ def _earmark_choice(set_code: str, name: str, subtype: str | None, *, kind: str 
     if kind == "single":
         return {"kind": "single", "set_code": set_code, "name": name, "scryfall_id": scryfall_id,
                 "finish": finish or "nonfoil", "price": None}
-    if set_code == "sld":
+    if set_code == "sld" and not sld.is_commander_deck(name):
         return {"kind": "sld", "set_code": "sld", "name": sld.strip_foil_edition(name.replace(" (Foil Edition)", "")),
                 "finish": subtype or "nonfoil"}
     return {"kind": "sealed", "set_code": set_code, "name": name}

@@ -74,6 +74,12 @@ def is_nonfoil_marked(text: str | None) -> bool:
     return bool(NONFOIL_RE.search(text or ""))
 
 
+def is_commander_deck(name: str | None) -> bool:
+    """A Secret Lair Commander Deck: sold under ``sld`` but a sealed product with
+    its own decklist, not a drop (``identify_drop`` doesn't know them)."""
+    return normalize_name(name or "").startswith("secret lair commander deck")
+
+
 def edition_from_name(name: str) -> str:
     """Infer a Secret Lair listing's finish from its (raw, un-normalized) name.
 

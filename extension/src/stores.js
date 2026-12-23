@@ -165,6 +165,15 @@ export const STORES = [
     "product_path": "^/itm/\\d+"
   },
   {
+    "key": "zulus",
+    "name": "Zulu's Games",
+    "mode": "rendered",
+    "hosts": [
+      "zulusgames.com"
+    ],
+    "product_path": "/products/[^/?#]+"
+  },
+  {
     "key": "amazon",
     "name": "Amazon",
     "mode": "rendered",

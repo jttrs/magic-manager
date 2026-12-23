@@ -305,6 +305,23 @@ def test_sld_sealed_market_marvels_storm_x_scaffold_apostrophe(monkeypatch):
     assert valuation.sld_sealed_market("Marvel's Storm", "auto", market="stub")[0] == 90.0
 
 
+def test_sld_sealed_product_same_name_drops_settled_by_release_date(monkeypatch):
+    # "Marvel's Deadpool" (2025) is contained in both products; the 2026 one is listed first.
+    from magic_manager import mtgjson, sld
+    products = [
+        {"name": "Secret Lair Drop Marvel's Deadpool I Fixed It (You're Welcome)", "releaseDate": "2026-04-06"},
+        {"name": "Secret Lair Drop Marvel's Deadpool I Fixed It (You're Welcome) Foil", "releaseDate": "2026-04-06"},
+        {"name": "Secret Lair Drop Secret Lair x Marvel's Deadpool April Pools Day", "releaseDate": "2025-04-02"},
+        {"name": "Secret Lair Drop Secret Lair x Marvel's Deadpool April Pools Day Rainbow Foil", "releaseDate": "2025-04-02"},
+    ]
+    monkeypatch.setattr(mtgjson, "sealed_products", lambda code: products)
+    monkeypatch.setattr(sld, "all_drops", lambda: {"d": {"name": "Marvel's Deadpool", "release_date": "2025-04-02"}})
+    assert valuation.sld_sealed_product("Marvel's Deadpool", "nonfoil") is products[2]
+    assert valuation.sld_sealed_product("Marvel's Deadpool", "foil", strict=True) is products[3]
+    monkeypatch.setattr(sld, "all_drops", dict)                # unknown drop: the first match, as before
+    assert valuation.sld_sealed_product("Marvel's Deadpool", "foil") is products[1]
+
+
 def test_sld_sealed_market_beholder_amp_and(monkeypatch):
     # "Dungeons & Dragons" (drop) vs "Dungeons and Dragons" (product).
     products = [
