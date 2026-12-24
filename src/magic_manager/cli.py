@@ -6121,6 +6121,47 @@ _function_relay("coverage", "function_coverage.py", "Check a family's coverage, 
 _function_relay("drift", "function_drift.py", "Compare today's card data with the baseline: new cards, errata, new wording.")
 
 
+@functions_app.command("sync")
+def functions_sync_cmd(
+    refresh: bool = typer.Option(False, "--refresh", help="Check Scryfall for a newer card file and rebuild even if nothing changed."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable result."),
+):
+    """Tag every card and store the result (skipped when it's already current)."""
+    import json
+    from dataclasses import asdict
+    from . import card_function_store, card_functions
+    try:
+        res = card_function_store.sync(refresh=refresh, progress=lambda m: typer.echo(m, err=True))
+    except card_functions.CatalogError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2)
+    except (*card_functions.SOURCE_ERRORS, ValueError) as e:
+        typer.echo(f"error: couldn't read the card data: {e}", err=True)
+        raise typer.Exit(card_functions.EXIT_SOURCE)
+    if as_json:
+        typer.echo(json.dumps(asdict(res)))
+        return
+    typer.echo(f"Card functions {'already current' if res.skipped else 'stored'}: "
+               f"{res.cards} cards · {res.tags} tags · {res.source}")
+
+
+@functions_app.command("status")
+def functions_status_cmd(as_json: bool = typer.Option(False, "--json", help="Machine-readable result.")):
+    """What the stored tags were built from, and whether the rules changed since."""
+    import json
+    from dataclasses import asdict
+    from . import card_function_store
+    st = card_function_store.status()
+    if as_json:
+        typer.echo(json.dumps(asdict(st)))
+    elif st.source is None:
+        typer.echo("No card functions stored — run `uv run mm functions sync`.")
+    else:
+        typer.echo(f"{st.cards} cards · {st.tags} tags · {st.source}")
+        if not st.rules_current:
+            typer.echo("The rules changed since — run `uv run mm functions sync`.")
+
+
 @edhrec_app.command("commander")
 def edhrec_commander_cmd(
     card: str = typer.Argument(..., help="Commander card — name (\"Atraxa, Praetors' Voice\") or printing (\"SET CN\")."),

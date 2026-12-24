@@ -30,6 +30,7 @@ that must run once against your live DB after you pull them:
   V38  cards.tcgplayer_id(+etched) → sets.backfill_tcgplayer_ids() (mm set backfill-tcgplayer-ids)
                                     plus card_price_history / price_history_days (catalog; `mm prices backfill`, opt-in)
   V39  cards.layout/back_image_uri → sets.backfill_layouts() (mm set backfill-layouts)
+  V40  card_function_tags         → card_function_store.sync()    (mm functions sync)
   —    'built' follows pledges     → decks.backfill_built_state()  (mm deck backfill-built)
                                     data-only: imported / hand-built decks with nothing pledged → not built;
                                     precons keep ONE built copy (extra unpledged built copies → not built)
@@ -207,7 +208,7 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     print(f"  · schema at V{version}")
     if allowed is None:  # pre-V11 DB: predict after the migrations, before any backfill
         allowed = decks.built_state_correction_ids()
-    from magic_manager import scryfall_art, scryfall_tags, sets
+    from magic_manager import card_function_store, scryfall_art, scryfall_tags, sets
     _step("V27 backfill release dates", lambda: f"{sets.backfill_released_at()} card rows filled")
     _step("V28 + V30 sync Scryfall oracle + art tags", lambda: scryfall_tags.sync_kinds())
     # Classification hits MTGJSON per precon (~3.5 min); skip when every precon row is already classified.
@@ -221,6 +222,7 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     _step("V39 backfill card layouts",
           lambda: (f"{sets.backfill_layouts()} card rows filled"
                    if not sets.layouts_backfilled() else "already filled — skipped"))
+    _step("V40 store card-function tags", lambda: card_function_store.sync())
     _step("built follows pledges (unpledged imports → not built)",
           lambda: decks.backfill_built_state() if (decks.unpledged_built_count() or decks.extra_built_precon_count()) else "nothing to correct — skipped")
 

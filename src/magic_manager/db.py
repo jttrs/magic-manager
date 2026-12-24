@@ -1303,6 +1303,20 @@ ALTER TABLE cards ADD COLUMN layout TEXT;
 ALTER TABLE cards ADD COLUMN back_image_uri TEXT;
 """
 
+# V40 — stored card-function tags (catalog target): which functions of
+# ``config/card_functions.toml`` a card's text performs, per oracle id. Parent
+# and implied functions are rows too (``direct`` = 0). A rebuildable cache,
+# filled by ``card_function_store.sync`` (`mm functions sync`).
+SCHEMA_V40 = """
+CREATE TABLE IF NOT EXISTS card_function_tags (
+    function_id TEXT NOT NULL,
+    oracle_id   TEXT NOT NULL,
+    direct      INTEGER NOT NULL CHECK (direct IN (0, 1)),
+    PRIMARY KEY (function_id, oracle_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS card_function_tags_oracle_idx ON card_function_tags (oracle_id);
+"""
+
 # ---------- migration-authoring convention ----------
 #
 # Always-safe ops in a migration: CREATE TABLE, ALTER TABLE ADD COLUMN,
@@ -1355,6 +1369,7 @@ ALTER TABLE cards ADD COLUMN back_image_uri TEXT;
 #                       cards.illustration_id by `mm set backfill-illustrations`
 #   - card_price_history / price_history_days   (V38) re-loaded by `mm prices
 #                       backfill`; cards.tcgplayer_id by `mm set backfill-tcgplayer-ids`
+#   - card_function_tags   (V40) rebuilt by `mm functions sync`
 #
 # Copy-rebuild dance for destructive changes:
 #   BEGIN;
@@ -1411,6 +1426,7 @@ MIGRATIONS: list[str] = [
     SCHEMA_V37,
     SCHEMA_V38,
     SCHEMA_V39,
+    SCHEMA_V40,
 ]
 CURRENT_VERSION = len(MIGRATIONS)
 
@@ -1421,7 +1437,7 @@ CURRENT_VERSION = len(MIGRATIONS)
 # The single layout runs every entry. Add ``<version>: 'catalog'|'user'`` here
 # with each new MIGRATIONS entry.
 SPLIT_BASE_VERSION = 36
-MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog"}
+MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog", 40: "catalog"}
 SPLIT_TARGETS = ("catalog", "user")
 
 

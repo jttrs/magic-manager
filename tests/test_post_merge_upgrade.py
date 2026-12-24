@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from magic_manager import db, decks, inventory, scryfall_art, scryfall_tags, sets
+from magic_manager import card_function_store, db, decks, inventory, scryfall_art, scryfall_tags, sets
 
 ROOT = Path(__file__).resolve().parent.parent
 A = "00000000-0000-0000-0000-00000000000a"
@@ -48,6 +48,7 @@ def upgrade_db(tmp_db, seed_cards, make_card, monkeypatch):
     monkeypatch.setattr(scryfall_art, "backfill_illustration_ids", lambda: 0)
     monkeypatch.setattr(sets, "backfill_tcgplayer_ids", lambda: 0)
     monkeypatch.setattr(sets, "backfill_layouts", lambda: 0)
+    monkeypatch.setattr(card_function_store, "sync", lambda: "stubbed")
     return tmp_db
 
 

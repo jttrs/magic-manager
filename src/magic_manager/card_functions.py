@@ -1262,7 +1262,7 @@ class Tagged:
 
 def load_tagged(path: Path | None = None, *, catalog: Catalog | None = None) -> Tagged:
     """Read the corpus (``path`` or the cached bulk file) and tag every card
-    (~8 s on the full corpus)."""
+    (about a minute on the full corpus)."""
     catalog = catalog or load_catalog()
     cards = corpus(path)
     return Tagged(catalog, cards, {c.oracle_id: c for c in cards}, tag_all(cards, catalog))

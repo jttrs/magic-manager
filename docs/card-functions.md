@@ -511,6 +511,16 @@ in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
   colour identity and Commander-legal (plus `--mv-max` / `--type`). A card in
   several sections is listed first, a group and its member counting once.
 
+### Stored tags
+
+`uv run mm functions sync` tags every card and stores the result in the catalog
+table `card_function_tags` (V40): one row per card and function, with parent and
+implied functions as `direct = 0`. It takes about a minute, and does nothing when
+the same card file and rules already built the table. `mm functions status` shows
+what is stored and says when the rules have changed since. Run a sync after
+editing the catalog. The scripts above don't read the table: they tag the card
+file themselves, so authoring never sees stale tags.
+
 ## 7. Drift: new sets and errata
 
 A committed baseline, `reference/card-functions/baseline.json.gz`, records what
