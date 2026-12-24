@@ -172,3 +172,29 @@ def read_tabs(browser: str = "chrome", *, runner: Callable[[str], str] | None = 
             f"Only {read.windows_read} of {read.windows} windows returned tabs. Click into the window with your "
             "shopping tabs to bring it to the front, then read again.")
     return read
+
+
+_CLOSE_SCRIPT = '''
+tell application "Google Chrome"
+  set wanted to {{{urls}}}
+  set n to 0
+  repeat with wi from (count windows) to 1 by -1
+    set w to window wi
+    repeat with i from (count tabs of w) to 1 by -1
+      if wanted contains (URL of tab i of w) then
+        close tab i of w
+        set n to n + 1
+      end if
+    end repeat
+  end repeat
+  return n as text
+end tell
+'''
+
+
+def close_tabs(urls: list[str], *, runner: Callable[[str], str] | None = None) -> int:
+    """Close the Chrome tabs showing exactly these addresses; how many closed."""
+    if not urls:
+        return 0
+    quoted = ", ".join('"' + u.replace("\\", "\\\\").replace('"', '\\"') + '"' for u in urls)
+    return int((runner or _osascript)(_CLOSE_SCRIPT.format(urls=quoted)).strip() or 0)

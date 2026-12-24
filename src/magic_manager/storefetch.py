@@ -168,11 +168,19 @@ def _osascript(script: str) -> str:
 def read_tab(url: str, *, runner: Callable[[str], str] | None = None) -> tuple[str, str]:
     """``(html, text)`` of the open tab showing ``url``: its head tags + JSON-LD
     as HTML (for the tag parsers) and its visible text (for price patterns)."""
+    return page_from_extract(run_in_tab(
+        url, _TAB_JS, runner=runner,
+        gone="This store is read from your open tab — open the page in Chrome, then read again."))
+
+
+def run_in_tab(url: str, js: str, *, gone: str, runner: Callable[[str], str] | None = None) -> dict:
+    """The JSON ``js`` returns from the open Chrome tab at exactly ``url`` (the
+    one tab reader: store pages, articles). Raises :class:`TabGone` with ``gone``."""
     esc = lambda s: s.replace("\\", "\\\\").replace('"', '\\"')  # noqa: E731
-    out = (runner or _osascript)(_TAB_SCRIPT.format(url=esc(url), js=esc(_TAB_JS)))
+    out = (runner or _osascript)(_TAB_SCRIPT.format(url=esc(url), js=esc(js)))
     if out == "__GONE__" or not out:
-        raise TabGone("This store is read from your open tab — open the page in Chrome, then read again.")
-    return page_from_extract(json.loads(out))
+        raise TabGone(gone)
+    return json.loads(out)
 
 
 def page_from_extract(data: dict) -> tuple[str, str]:

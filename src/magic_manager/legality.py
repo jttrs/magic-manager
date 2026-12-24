@@ -128,16 +128,19 @@ def _as_text(v) -> str:
 def is_commander_eligible(card: dict) -> bool:
     """True if a card can legally be a commander.
 
-    A card qualifies if it's a Legendary Creature, its oracle text says
-    "can be your commander" (the planeswalker/other-type commanders), or it's a
-    Background. Reads top-level ``type_line``/``oracle_text`` — for a
+    A card qualifies if it's a Legendary Creature or Vehicle, a legendary
+    Spacecraft with a power (a full Scryfall object omits it when there is none;
+    a partial row that can't say passes), its oracle text says "can be your commander" (the planeswalker/other-type
+    commanders), or it's a Background. Reads top-level ``type_line``/``oracle_text`` — for a
     double-faced card Scryfall puts the front face's values there, which is the
     oracle identity we want. Single source of truth, shared by deck-finalize
     validation (:func:`_validate_commander`) and the EDHREC dual-ingest gate."""
     type_line = _as_text(card.get("type_line")).lower()
     oracle_text = _as_text(card.get("oracle_text")).lower()
     return (
-        ("legendary" in type_line and "creature" in type_line)
+        ("legendary" in type_line and ("creature" in type_line or "vehicle" in type_line))
+        or ("legendary" in type_line and "spacecraft" in type_line
+            and (card.get("power") is not None or "object" not in card))
         or "can be your commander" in oracle_text
         or "background" in type_line
     )

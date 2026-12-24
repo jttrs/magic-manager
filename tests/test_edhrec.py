@@ -422,6 +422,10 @@ def test_lowest_price_by_oracle_min_across_printings(tmp_db, seed_cards, make_ca
     ({"type_line": "Legendary Planeswalker — Teferi",
       "oracle_text": "Teferi can be your commander."}, True),
     ({"type_line": "Enchantment — Background", "oracle_text": ""}, True),
+    ({"type_line": "Legendary Artifact — Vehicle", "oracle_text": ""}, True),
+    ({"type_line": "Legendary Artifact — Spacecraft", "oracle_text": "", "power": "3"}, True),
+    ({"type_line": "Legendary Artifact — Spacecraft", "oracle_text": "", "object": "card"}, False),
+    ({"type_line": "Artifact — Vehicle", "oracle_text": ""}, False),
     ({"type_line": "Instant", "oracle_text": "Draw a card."}, False),
     ({"type_line": "Creature — Human", "oracle_text": ""}, False),   # non-legendary
     ({"type_line": None, "oracle_text": None}, False),               # tolerates None
