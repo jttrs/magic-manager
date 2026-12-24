@@ -10,6 +10,7 @@ import json
 import os
 import shlex
 import sys
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -6121,6 +6122,25 @@ _function_relay("coverage", "function_coverage.py", "Check a family's coverage, 
 _function_relay("drift", "function_drift.py", "Compare today's card data with the baseline: new cards, errata, new wording.")
 
 
+@contextmanager
+def _function_store_errors():
+    """Plain messages for `mm functions sync|status`: 2 = catalog, config or
+    database setup, 3 = card data, 1 = the database itself."""
+    import sqlite3
+    from . import card_functions, config, layout
+    try:
+        yield
+    except (card_functions.CatalogError, config.ConfigError, layout.LayoutError) as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2)
+    except card_functions.SOURCE_ERRORS as e:
+        typer.echo(f"error: couldn't read the card data: {e}", err=True)
+        raise typer.Exit(card_functions.EXIT_SOURCE)
+    except sqlite3.Error as e:
+        typer.echo(f"error: the database couldn't be read or written, stored tags unchanged: {e}", err=True)
+        raise typer.Exit(1)
+
+
 @functions_app.command("sync")
 def functions_sync_cmd(
     refresh: bool = typer.Option(False, "--refresh", help="Check Scryfall for a newer card file and rebuild even if nothing changed."),
@@ -6129,15 +6149,9 @@ def functions_sync_cmd(
     """Tag every card and store the result (skipped when it's already current)."""
     import json
     from dataclasses import asdict
-    from . import card_function_store, card_functions
-    try:
+    from . import card_function_store
+    with _function_store_errors():
         res = card_function_store.sync(refresh=refresh, progress=lambda m: typer.echo(m, err=True))
-    except card_functions.CatalogError as e:
-        typer.echo(f"error: {e}", err=True)
-        raise typer.Exit(2)
-    except (*card_functions.SOURCE_ERRORS, ValueError) as e:
-        typer.echo(f"error: couldn't read the card data: {e}", err=True)
-        raise typer.Exit(card_functions.EXIT_SOURCE)
     if as_json:
         typer.echo(json.dumps(asdict(res)))
         return
@@ -6151,7 +6165,8 @@ def functions_status_cmd(as_json: bool = typer.Option(False, "--json", help="Mac
     import json
     from dataclasses import asdict
     from . import card_function_store
-    st = card_function_store.status()
+    with _function_store_errors():
+        st = card_function_store.status()
     if as_json:
         typer.echo(json.dumps(asdict(st)))
     elif st.source is None:

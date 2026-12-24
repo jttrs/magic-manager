@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,7 @@ from typer.testing import CliRunner
 
 from magic_manager import card_function_store as store
 from magic_manager import card_functions as cf
-from magic_manager import cli, db, scryfall
+from magic_manager import cli, config, db, layout, scryfall, split
 
 FIXTURE = Path(__file__).parent / "fixtures" / "card_functions" / "corpus_sample.jsonl"
 
@@ -88,7 +90,7 @@ def test_an_empty_card_file_keeps_the_stored_tags(bulk):
     store.sync()
     before = _stored()
     bulk("oracle-empty.jsonl", 0)
-    with pytest.raises(ValueError, match="kept the stored tags"):
+    with pytest.raises(scryfall.ScryfallError, match="kept the stored tags"):
         store.sync()
     assert _stored() == before and store.status().source == "oracle-1.jsonl"
 
@@ -107,3 +109,65 @@ def test_cli_sync_and_status(bulk, monkeypatch):
     monkeypatch.setattr(scryfall, "bulk_file", down)
     failed = run(cli.app, ["functions", "sync"])
     assert failed.exit_code == cf.EXIT_SOURCE and "offline" in failed.output
+
+
+@pytest.mark.parametrize("value", ["{bad", "[]"])
+def test_an_unreadable_source_marker_is_rebuilt(bulk, value):
+    store.sync()
+    with db.connect() as conn:
+        db.set_catalog_setting(conn, store.SOURCE_KEY, value)
+    assert store.status().source is None
+    assert not store.sync().skipped and store.status().rules_current
+
+
+def test_an_emptied_table_is_rebuilt(bulk):
+    store.sync()
+    with db.connect() as conn:
+        conn.execute("DELETE FROM card_function_tags")
+    assert not store.sync().skipped and _stored()
+
+
+def test_every_tag_changing_edit_changes_the_fingerprint():
+    catalog = cf.load_catalog()
+    fn = next(f for f in catalog.functions.values() if f.role == "outlet" and f.match)
+    rule = fn.match[0]
+    edits = [replace(fn, role="payoff"), replace(fn, implies=(*fn.implies, "x.y")),
+             replace(fn, match=(replace(rule, type=rule.pattern), *fn.match[1:])),
+             replace(fn, match=fn.match[1:]), replace(fn, exclude=(*fn.exclude, rule))]
+    prints = [store.rules_fingerprint(replace(catalog, functions={**catalog.functions, fn.id: e}))
+              for e in (fn, *edits)]
+    assert len(set(prints)) == len(prints)
+
+
+@pytest.mark.parametrize("error, code", [
+    (cf.CatalogError("bad rule"), 2), (config.ConfigError("bad toml"), 2),
+    (layout.LayoutError("no user file"), 2), (sqlite3.OperationalError("database is locked"), 1)])
+@pytest.mark.parametrize("command", ["sync", "status"])
+def test_cli_failures_are_plain_messages(monkeypatch, command, error, code):
+    def fail(**_k):
+        raise error
+    monkeypatch.setattr(store, command, fail)
+    got = CliRunner().invoke(cli.app, ["functions", command])
+    assert got.exit_code == code and str(error) in got.output and "card data" not in got.output
+
+
+def test_split_layout_upgrades_and_writes_only_the_catalog(bulk, tmp_path, monkeypatch):
+    with db.connect() as conn:
+        source = Path(conn.execute("PRAGMA database_list").fetchone()[2])
+    data = tmp_path / "data"
+    split.split(source, data)
+    catalog, user = data / "catalog.db", data / "users" / "owner.db"
+    for path in (catalog, user):                                   # rewind both files to V39
+        with sqlite3.connect(path) as c:
+            c.execute("DROP TABLE IF EXISTS card_function_tags")
+            c.execute("UPDATE schema_version SET version = 39")
+    assert 40 in db.migrate_split_file(catalog, "catalog")
+    assert 40 not in db.migrate_split_file(user, "user")
+    monkeypatch.delenv("MAGIC_MANAGER_DB")
+    monkeypatch.setenv("MM_LAYOUT", "split")
+    monkeypatch.setenv("MM_DATA_DIR", str(data))
+    before = user.read_bytes()
+    assert store.sync().tags == len(_stored()) > 0
+    assert user.read_bytes() == before
+    with sqlite3.connect(user) as c:
+        assert not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'card_function_tags'").fetchone()

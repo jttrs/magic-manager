@@ -41,13 +41,19 @@ class Status:
 
 def rules_fingerprint(catalog: cf.Catalog | None = None) -> str:
     """Changes with the catalog's rules or the tagging code (a normalizer edit
-    retags cards without touching the catalog)."""
+    retags cards without touching the catalog). ``scryfall.iter_bulk``, which only
+    reads the file, is not covered: rebuild with ``refresh`` after changing it."""
     code = zlib.crc32(Path(cf.__file__).read_bytes())
     return f"{cf.catalog_fingerprint(catalog or cf.load_catalog())}-{code:08x}"
 
 
 def _built_from(conn) -> dict:
-    return json.loads(db.catalog_setting(conn, SOURCE_KEY) or "{}")
+    """What built the table; ``{}`` when never built or unreadable (→ rebuild)."""
+    try:
+        built = json.loads(db.catalog_setting(conn, SOURCE_KEY) or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return built if isinstance(built, dict) else {}
 
 
 def _counts(conn) -> tuple[int, int]:
@@ -74,15 +80,15 @@ def sync(*, refresh: bool = False, progress: Callable[[str], None] | None = None
     built = {"file": path.name, "rules": rules_fingerprint(catalog)}
     if not refresh:
         with db.connect() as conn:
-            if _built_from(conn) == built:
-                cards, tags = _counts(conn)
+            cards, tags = _counts(conn)
+            if tags and _built_from(conn) == built:
                 return SyncResult(path.name, cards, tags, skipped=True)
     say("Tagging every card (about a minute)…")
     rows = [(fn, oid, int(not e.via))
             for oid, found in cf.load_tagged(path, catalog=catalog).tags.items()
             for fn, e in found.items()]
     if not rows:
-        raise ValueError(f"no card in {path.name} has a function — kept the stored tags")
+        raise scryfall.ScryfallError(f"no card in {path.name} has a function — kept the stored tags")
     say(f"Writing {len(rows)} tags…")
     with db.transaction() as conn:
         conn.execute("DELETE FROM card_function_tags")
