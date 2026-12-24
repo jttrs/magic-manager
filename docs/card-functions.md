@@ -457,6 +457,9 @@ sign-off. The wording that caused them:
   legal, restricted or banned. Those rows carry no paper price.
 - Scryfall regex `o:/…/` matches oracle text including reminder text; `~`
   stands for the card's name in `o:"…"` (use a quoted term for that).
+- Scryfall's `~` misses some shorter legend names (`Sacrifice Lander`, `Captain
+  Burnham`) that `normalize` reads as the card. Where a function depends on one, add a
+  `(t:legendary o:/… [a-z]/)` term.
 - Scryfall refuses (HTTP 400) a query with more than **6 regexes**, at any
   length, so parity runs a function's terms in batches of ≤ 6 regexes and ≤ 500
   characters (`scryfall_queries`) and unions the results. One term may hold at
