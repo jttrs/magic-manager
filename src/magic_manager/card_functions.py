@@ -408,7 +408,8 @@ def _names(card: Card) -> list[str]:
         if face:
             names.add(face)
             short = face.split(",")[0].strip()
-            if short != face and len(short) >= 2:
+            # an odd quote mark is half of a quoted name ("Ach! Hans, Run!")
+            if short != face and len(short) >= 2 and short.count('"') % 2 == 0:
                 names.add(short)
     names.discard("")
     return sorted(names, key=len, reverse=True)
@@ -454,15 +455,20 @@ def _own_name_res(card: Card) -> tuple[re.Pattern[str], ...]:
     as a name, since many are creature types or everyday words: not "a Sliver
     card", "red Dragon creature", "Nissa's Chosen", "Marit Lage" or Space
     Beleren's "Space sculptor" (an ability Scryfall doesn't list)."""
-    out = [re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, _names(card)))
-                      + r")(?!\w)(?! target\b)")]    # the card Exile: "Exile target …"
+    out = []
+    names = _names(card)
+    if names:
+        names += ["the " + n[4:] for n in names if n.startswith("The ")]   # mid-sentence
+        out.append(re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, names))
+                              + r")(?!\w)(?! target\b)"))    # the card Exile: "Exile target …"
     short = _legend_names(card)
     if short:
+        # Most of these words guard wording no card has yet; the tests pin them.
         out.append(re.compile(
-            r"(?<![\w'’-])"
+            r"(?<![\w'’-])(?i:"
             r"(?<!\ba )(?<!\ban )(?<!\bX )(?<!\d )(?<!\bnamed )(?<!\bother )(?<!\banother )(?<!\beach )"
             r"(?<!\ball )(?<!\btarget )(?<!\bwhite )(?<!\bblue )(?<!\bblack )(?<!\bred )(?<!\bgreen )"
-            r"(?<!\bcolorless )(?<!\bartifact )(?<!\bnontoken )(?<!\bcreate )"
+            r"(?<!\bcolorless )(?<!\bartifact )(?<!\bnontoken )(?<!\bcreate ))"
             r"(?:" + "|".join(map(re.escape, short)) + r")(?![\w-])(?!['’]s [A-Z])(?! [A-Z])"
             r"(?! (?:tokens?|cards?|creatures?|spells?|permanents?|planeswalkers?|you control|sculptor)\b)"))
     return tuple(out)

@@ -247,6 +247,11 @@ def test_own_name_and_short_name_become_cardname(named):
     ("The Fifteenth Doctor", "The first nonartifact spell you cast each turn has improvise.", None),
     ("Space Beleren", "Space sculptor", None),
     ("King Darien XLVIII", "Destroy target King.", None),
+    ("The Wizardly Barge", "Whenever the Wizardly Barge attacks, draw a card.",
+     "Whenever CARDNAME attacks, draw a card."),
+    *(("Sliver Queen", f"{word} Sliver enters.", None) for word in (
+        "A", "An", "X", "2", "Named", "Other", "Another", "Each", "All", "Target", "White", "Blue",
+        "Black", "Red", "Green", "Colorless", "Artifact", "Nontoken", "Create", "another", "each")),
 ])
 def test_legends_shorter_name_becomes_cardname(name, text, expected):
     card = _card(text, name=name, type_line="Legendary Creature — Human")
@@ -265,6 +270,17 @@ def test_shorter_name_uses_the_legendary_faces_own_type_line():
                    (("Initiate of Blood", "Initiate attacks."), ("Goka the Unjust", "Goka attacks.")),
                    "Creature — Ogre // Legendary Creature — Ogre", (), (), 4.0, True, None, None)
     assert cf.normalize(card).sentences == ("Initiate attacks.", "CARDNAME attacks.")
+
+
+def test_unnamed_card_and_half_quoted_name():
+    assert cf.normalize(_card("Draw a card.", name="")).sentences == ("Draw a card.",)
+    hans = _card('You may say "Ach! Hans, run!" and win.', name='"Ach! Hans, Run!"')
+    assert "Ach! Hans, run!" in " ".join(cf.normalize(hans).sentences)
+
+
+def test_name_ending_in_an_exclamation_mark_does_not_split():
+    card = _card("Kill! Destroy! deals 1 damage to you.\nExile Kill! Destroy!", name="Kill! Destroy!")
+    assert cf.normalize(card).sentences == ("CARDNAME deals 1 damage to you.", "Exile CARDNAME!")
 
 
 def test_name_ending_in_a_full_stop_keeps_the_sentence_break():

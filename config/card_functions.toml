@@ -419,7 +419,7 @@ id = "dies.trigger.self"
 label = "Triggers when it dies"
 about = "When this card dies / is put into a graveyard from the battlefield — wants a sacrifice outlet or a way to die."
 match = [
-  { scope = "clause", pattern = "\\b(?:When|Whenever|when) (?:this [a-z]+|CARDNAME)\\b(?! (?:enters|attacks) or (?:an?|another)\\b)[^,]*?\\b(?:dies|die|is put into (?:a|your|its owner.s) graveyard)\\b" },
+  { scope = "clause", pattern = "\\b(?:When|Whenever|when) (?:this [a-z]+|CARDNAME)\\b(?! (?:enters|attacks) or (?:an?|another|one or more)\\b)[^,]*?\\b(?:dies|die|is put into (?:a|your|its owner.s) graveyard)\\b" },
   { scope = "keyword", pattern = "^(?:modular|undying|persist|soulshift|afterlife|haunt)$" },
   { scope = "sentence", pattern = "(?:^|:\\s*)(?:This [a-z]+|CARDNAME) (?:gains|has)\\b[^.]*\\b(?:undying|persist|modular|afterlife|soulshift)\\b|^(?:[A-Za-z]+ )?(?:Modular|Undying|Persist|Soulshift|Afterlife|Oildying)\\b(?: (?:\\d+|X))?$" },
 ]
@@ -729,7 +729,7 @@ scryfall = ['o:/return (this card|~) to the battlefield/', '(o:/when(ever)? (thi
 tagger = ["reanimate-self", "regrowth-self", "unearth", "activate-from-graveyard", "regrowth", "regrowth-creature", "regrowth-any", "regrowth-permanent"]
 pairs_with = ["graveyard.leave.yours", "sacrifice.outlet", "dies.trigger.self"]
 [function.examples]
-must = ["Nether Spirit", "Ichorid", "Relentless Dead", "Narcomoeba", "Krovikan Rot", "Ashcloud Phoenix", "Dakmor Salvage", "Gallia, Tragic Host", "Gutterbones", "Cauldron Familiar", "Bloodghast", "Prized Amalgam", "Squee, Goblin Nabob", "Haunted Dead", "Akoum Firebird", "Sekki, Seasons' Guide", "Yidaro, Wandering Monster", "Death Spark", "Nether Shadow"]
+must = ["Kill! Destroy!", "Nether Spirit", "Ichorid", "Relentless Dead", "Narcomoeba", "Krovikan Rot", "Ashcloud Phoenix", "Dakmor Salvage", "Gallia, Tragic Host", "Gutterbones", "Cauldron Familiar", "Bloodghast", "Prized Amalgam", "Squee, Goblin Nabob", "Haunted Dead", "Akoum Firebird", "Sekki, Seasons' Guide", "Yidaro, Wandering Monster", "Death Spark", "Nether Shadow"]
 must_not = ["Reanimate", "Raise Dead"]
 
 [[function]]
