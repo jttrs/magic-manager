@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from magic_manager import db, decks, inventory, layout, scryfall_art, scryfall_tags, sets, split
+from magic_manager import card_function_store, db, decks, inventory, layout, scryfall_art, scryfall_tags, sets, split
 from magic_manager.cli import app
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -331,6 +331,7 @@ def no_network(monkeypatch):
     monkeypatch.setattr(scryfall_art, "backfill_illustration_ids", lambda: 0)
     monkeypatch.setattr(sets, "backfill_tcgplayer_ids", lambda: 0)
     monkeypatch.setattr(sets, "backfill_layouts", lambda: 0)
+    monkeypatch.setattr(card_function_store, "sync", lambda: "stubbed")
 
 
 def test_post_merge_split_rehearsal(split_data, post_v36, no_network, capsys):
