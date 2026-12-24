@@ -26,6 +26,7 @@ started this found every one of these traps:
 | Granted abilities live in quotes | Nazgûl Battle-Mace: `has "Whenever an opponent sacrifices…"` | quoted abilities are their own sentences (single quotes inside quotes too: Old-Growth Troll) |
 | One trigger, several events | Syr Konrad: `dies, or … leaves your graveyard, …` | a trigger's condition runs to the first comma outside a list or `, or` chain |
 | The card names itself | `Whenever you sacrifice Kingpin or another creature` | the card's full, face and short name → `CARDNAME` (not before "target": the card Exile says "Exile target …") |
+| Legends use a shorter name | `Zurgo has indestructible`, `Captain Kirk enters`, but Sliver Queen's `Sliver creature token` | a legend's opening words, or its title and surname → `CARDNAME`, only where they stand alone as a name (not `a Sliver card`, `Nissa's Chosen`, a keyword such as Flash Thompson's flash) |
 | Self-only triggers | Ordeal: `When you sacrifice this Aura` | per-function `exclude` with a reason; `this … or another` is kept |
 | Old and new templates | `enters the battlefield` vs `enters` | folded to `enters` |
 | Keyword-only behaviour | evoke, annihilator, casualty | `keyword` scope, plus the keyword word in a sentence (granted: `has casualty 2`) |
