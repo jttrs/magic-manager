@@ -408,10 +408,76 @@ def _names(card: Card) -> list[str]:
         if face:
             names.add(face)
             short = face.split(",")[0].strip()
-            if short != face and len(short) >= 2:
+            # an odd quote mark is half of a quoted name ("Ach! Hans, Run!")
+            if short != face and len(short) >= 2 and short.count('"') % 2 == 0:
                 names.add(short)
     names.discard("")
     return sorted(names, key=len, reverse=True)
+
+
+# A name can't stop on one of these ("Sharuum the", "Starke of", "That Which Was Taken").
+_NAME_LINK = frozenset("a all an and at da de du each from in it of one that the this to von "
+                       "when with you your &".split())
+# Bare, these are a rank, colour or number, not a name; "Captain Kirk" still is one.
+_TITLES = frozenset(
+    "black blue green red white three five seven captain commander doctor dr. ensign general "
+    "grand king lady lieutenant lord marshal master mr. mrs. ms. prince princess queen sir "
+    "the".split())
+
+
+def _legend_names(card: Card) -> list[str]:
+    """The shorter names a legend may call itself by: any opening run of its
+    name (Zurgo Helmsmasher → Zurgo, Tor Wauki the Younger → Tor Wauki), and a
+    title with the surname (Captain James T. Kirk → Captain Kirk)."""
+    types = card.type_line.split(" // ")
+    names: set[str] = set()
+    for i, (face, _) in enumerate(card.faces):
+        if "Legendary" not in types[min(i, len(types) - 1)]:
+            continue
+        words = re.sub(r"\s*\([^()]*\)", "", face).split(",")[0].split()
+        if not words or words[0] == "The":
+            continue
+        for n in range(1, len(words) + 1):
+            if (words[n - 1].lower() not in _NAME_LINK
+                    and not (n == 1 and words[0].lower() in _TITLES)):
+                names.add(" ".join(words[:n]))
+        if words[0].lower() in _TITLES and len(words) > 2:
+            names.add(f"{words[0]} {words[-1]}")
+    # Flash Thompson has flash
+    keywords = [k.lower() + " " for k in card.keywords]
+    return sorted((n for n in names if len(n) >= 2
+                   and not any(k.startswith(n.lower() + " ") for k in keywords)),
+                  key=len, reverse=True)
+
+
+def _own_name_res(card: Card) -> tuple[re.Pattern[str], ...]:
+    """What turns into CARDNAME. A shorter legend name also has to stand alone
+    as a name, since many are creature types or everyday words: not "a Sliver
+    card", "red Dragon creature", "Nissa's Chosen", "Marit Lage" or Space
+    Beleren's "Space sculptor" (an ability Scryfall doesn't list)."""
+    out = []
+    names = _names(card)
+    if names:
+        names += ["the " + n[4:] for n in names if n.startswith("The ")]   # mid-sentence
+        out.append(re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, names))
+                              + r")(?!\w)(?! target\b)"))    # the card Exile: "Exile target …"
+    short = _legend_names(card)
+    if short:
+        # Most of these words guard wording no card has yet; the tests pin them.
+        out.append(re.compile(
+            r"(?<![\w'’-])(?i:"
+            r"(?<!\ba )(?<!\ban )(?<!\bX )(?<!\d )(?<!\bnamed )(?<!\bother )(?<!\banother )(?<!\beach )"
+            r"(?<!\ball )(?<!\btarget )(?<!\bwhite )(?<!\bblue )(?<!\bblack )(?<!\bred )(?<!\bgreen )"
+            r"(?<!\bcolorless )(?<!\bartifact )(?<!\bnontoken )(?<!\bcreate ))"
+            r"(?:" + "|".join(map(re.escape, short)) + r")(?![\w-])(?!['’]s [A-Z])(?! [A-Z])"
+            r"(?! (?:tokens?|cards?|creatures?|spells?|permanents?|planeswalkers?|you control|sculptor)\b)"))
+    return tuple(out)
+
+
+def _as_cardname(m: re.Match[str]) -> str:
+    """A name's own full stop also ends the sentence it closes (S.N.O.T.)."""
+    ends = m.group()[-1] in ".!" and re.match(r"\s*$|\s+[A-Z]", m.string[m.end():])
+    return "CARDNAME" + (m.group()[-1] if ends else "")
 
 
 def _clause_end(s: str, start: int) -> int:
@@ -435,13 +501,12 @@ def _clause_end(s: str, start: int) -> int:
 @functools.lru_cache(maxsize=50_000)      # every family reads the whole corpus again
 def normalize(card: Card) -> Text:
     """The ONE text rule every matcher reads (see docs/card-functions.md §2):
-    reminder text dropped, the card's own name (full, face, short) →
+    reminder text dropped, the card's own name (full, face, short; see
+    :func:`_own_name_res`) →
     ``CARDNAME``, "enters the battlefield" folded to "enters", granted
     abilities in quotes split out as their own sentences, and each trigger's
     condition cut at the first comma outside a list / ``, or`` chain."""
-    names = _names(card)
-    name_re = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names)
-                         + r")\b(?! target\b)") if names else None   # the card Exile: "Exile target …"
+    name_res = _own_name_res(card)
     sentences: list[str] = []
     face_of: list[int] = []
     for fi, (_, raw) in enumerate(card.faces):
@@ -449,8 +514,8 @@ def normalize(card: Card) -> Text:
         prev = None
         while prev != text:
             prev, text = text, _REMINDER.sub("", text)
-        if name_re:
-            text = name_re.sub("CARDNAME", text)
+        for name_re in name_res:
+            text = name_re.sub(_as_cardname, text)
         for pat, repl in _ETB:
             text = pat.sub(repl, text)
         for line in text.split("\n"):

@@ -228,6 +228,66 @@ def test_own_name_and_short_name_become_cardname(named):
             in [c for _, c in kingpin.clauses])
 
 
+@pytest.mark.parametrize("name, text, expected", [
+    ("Zurgo Helmsmasher", "Zurgo attacks each combat if able.", "CARDNAME attacks each combat if able."),
+    ("Tor Wauki the Younger", "Tor Wauki deals 2 damage to any target.",
+     "CARDNAME deals 2 damage to any target."),
+    ("Captain James T. Kirk", "Whenever Captain Kirk enters, draw a card.",
+     "Whenever CARDNAME enters, draw a card."),
+    ("Gandalf the Grey", "Put Gandalf on top of its owner's library.",
+     "Put CARDNAME on top of its owner's library."),
+    ("Loki Laufeyson", "Draw cards equal to Loki's power.", "Draw cards equal to CARDNAME's power."),
+    # the same words as a creature type, another card's name, a rank or a keyword
+    ("Sliver Queen", "{2}: Create a 1/1 colorless Sliver creature token.", None),
+    ("Sliver Overlord", "{3}: Gain control of target Sliver.", None),
+    ("Sliver Legion", "All Sliver creatures get +1/+1 for each other Sliver on the battlefield.", None),
+    ("Nissa Revane", "Search your library for a card named Nissa's Chosen.", None),
+    ("Marit Lage's Slumber", "If you do, create Marit Lage, a legendary token.", None),
+    ("Gideon of the Trials", "As long as you control a Gideon planeswalker, you can't lose.", None),
+    ("The Fifteenth Doctor", "The first nonartifact spell you cast each turn has improvise.", None),
+    ("Space Beleren", "Space sculptor", None),
+    ("King Darien XLVIII", "Destroy target King.", None),
+    ("The Wizardly Barge", "Whenever the Wizardly Barge attacks, draw a card.",
+     "Whenever CARDNAME attacks, draw a card."),
+    *(("Sliver Queen", f"{word} Sliver enters.", None) for word in (
+        "A", "An", "X", "2", "Named", "Other", "Another", "Each", "All", "Target", "White", "Blue",
+        "Black", "Red", "Green", "Colorless", "Artifact", "Nontoken", "Create", "another", "each")),
+])
+def test_legends_shorter_name_becomes_cardname(name, text, expected):
+    card = _card(text, name=name, type_line="Legendary Creature — Human")
+    assert cf.normalize(card).sentences == (expected or text,)
+
+
+def test_shorter_name_needs_a_legend_and_skips_keywords():
+    assert cf.normalize(_card("Goblin attacks.", name="Goblin Lackey")).sentences == ("Goblin attacks.",)
+    flash = _card("Flash\nWhen Flash Thompson enters, draw a card.", name="Flash Thompson, Spider-Fan",
+                  keywords=("Flash",), type_line="Legendary Creature — Human")
+    assert cf.normalize(flash).sentences == ("Flash", "When CARDNAME enters, draw a card.")
+
+
+def test_shorter_name_uses_the_legendary_faces_own_type_line():
+    card = cf.Card("00000000-0000-0000-0000-000000000000", "Initiate of Blood // Goka the Unjust",
+                   (("Initiate of Blood", "Initiate attacks."), ("Goka the Unjust", "Goka attacks.")),
+                   "Creature — Ogre // Legendary Creature — Ogre", (), (), 4.0, True, None, None)
+    assert cf.normalize(card).sentences == ("Initiate attacks.", "CARDNAME attacks.")
+
+
+def test_unnamed_card_and_half_quoted_name():
+    assert cf.normalize(_card("Draw a card.", name="")).sentences == ("Draw a card.",)
+    hans = _card('You may say "Ach! Hans, run!" and win.', name='"Ach! Hans, Run!"')
+    assert "Ach! Hans, run!" in " ".join(cf.normalize(hans).sentences)
+
+
+def test_name_ending_in_an_exclamation_mark_does_not_split():
+    card = _card("Kill! Destroy! deals 1 damage to you.\nExile Kill! Destroy!", name="Kill! Destroy!")
+    assert cf.normalize(card).sentences == ("CARDNAME deals 1 damage to you.", "Exile CARDNAME!")
+
+
+def test_name_ending_in_a_full_stop_keeps_the_sentence_break():
+    card = _card("Stick to a creature named S.N.O.T. S.N.O.T. attacks.", name="S.N.O.T.")
+    assert cf.normalize(card).sentences == ("Stick to a creature named CARDNAME.", "CARDNAME attacks.")
+
+
 def test_or_chain_stays_one_clause(named):
     clause = cf.normalize(named["syr konrad, the grim"]).clauses[0][1]
     assert clause.endswith("or a creature card leaves your graveyard")

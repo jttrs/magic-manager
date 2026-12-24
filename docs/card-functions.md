@@ -26,6 +26,7 @@ started this found every one of these traps:
 | Granted abilities live in quotes | Nazgûl Battle-Mace: `has "Whenever an opponent sacrifices…"` | quoted abilities are their own sentences (single quotes inside quotes too: Old-Growth Troll) |
 | One trigger, several events | Syr Konrad: `dies, or … leaves your graveyard, …` | a trigger's condition runs to the first comma outside a list or `, or` chain |
 | The card names itself | `Whenever you sacrifice Kingpin or another creature` | the card's full, face and short name → `CARDNAME` (not before "target": the card Exile says "Exile target …") |
+| Legends use a shorter name | `Zurgo has indestructible`, `Captain Kirk enters`, but Sliver Queen's `Sliver creature token` | a legend's opening words, or its title and surname → `CARDNAME`, only where they stand alone as a name (not `a Sliver card`, `Nissa's Chosen`, a keyword such as Flash Thompson's flash) |
 | Self-only triggers | Ordeal: `When you sacrifice this Aura` | per-function `exclude` with a reason; `this … or another` is kept |
 | Old and new templates | `enters the battlefield` vs `enters` | folded to `enters` |
 | Keyword-only behaviour | evoke, annihilator, casualty | `keyword` scope, plus the keyword word in a sentence (granted: `has casualty 2`) |
@@ -456,6 +457,9 @@ sign-off. The wording that caused them:
   legal, restricted or banned. Those rows carry no paper price.
 - Scryfall regex `o:/…/` matches oracle text including reminder text; `~`
   stands for the card's name in `o:"…"` (use a quoted term for that).
+- Scryfall's `~` misses some shorter legend names (`Sacrifice Lander`, `Captain
+  Burnham`) that `normalize` reads as the card. Where a function depends on one, add a
+  `(t:legendary o:/… [a-z]/)` term.
 - Scryfall refuses (HTTP 400) a query with more than **6 regexes**, at any
   length, so parity runs a function's terms in batches of ≤ 6 regexes and ≤ 500
   characters (`scryfall_queries`) and unions the results. One term may hold at
