@@ -79,8 +79,39 @@ test('Deck editor: Search by function lists cards that fit the deck, narrows, pa
   await expect.poll(() => bodies.at(-1)?.unused_only).toBe(true);
   await panel.getByRole('button', { name: 'Show more' }).click();
   await expect.poll(() => bodies.at(-1)?.limit).toBe(200);
+  await panel.getByRole('searchbox').fill('damna');                        // a new search starts over
+  await expect.poll(() => [bodies.at(-1)?.q, bodies.at(-1)?.limit]).toEqual(['damna', 100]);
   await panel.getByRole('button', { name: 'Add Damnation' }).click();
   await expect(panel.getByRole('listitem').filter({ hasText: 'Damnation' })).toContainText('in deck');
+});
+
+test('Collection: a function link before the first sync says why nothing shows', async ({ page }) => {
+  await page.route((u) => u.pathname === '/api/card-functions', (r) => r.fulfill({ json: { synced: false, families: [] } }));
+  await page.route((u) => u.pathname === '/api/card-functions/cards', (r) => r.fulfill({ json: { functions: ['removal.wipe'], oracle_ids: [] } }));
+  await page.goto(`${COLLECTION_ALL_URL}&cf=removal.wipe`);
+  await expect(page.getByRole('status').filter({ hasText: 'No card functions stored yet' })).toBeVisible();
+});
+
+test('Deck editor: a very long function list stops at the most the server lists', async ({ page }) => {
+  let limit = 0;
+  await page.route('**/api/decks/*', (r) => r.fulfill({ json: detail }));
+  await page.route('**/api/decks/*/by-function', (r) => {
+    limit = (r.request().postDataJSON() as { limit: number }).limit;
+    return r.fulfill({ json: { functions: ['removal.wipe'], rule: 'Any format', total: 5000, cards: [{ printing: pr('damn', 'Damnation'), owned: 0, free: 0, inclusion_pct: null }] } });
+  });
+  await page.goto(`/decks/${detail.deck.slug}/edit`);
+  await page.getByRole('tab', { name: 'Search' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Search' });
+  await panel.getByRole('button', { name: /^Card functions/ }).click();
+  await page.getByRole('searchbox', { name: 'Search card functions' }).fill('wipe');
+  await page.getByRole('checkbox', { name: /Board wipe/ }).check();
+  await page.keyboard.press('Escape');
+  for (let n = 200; n <= 1000; n += 100) {
+    await panel.getByRole('button', { name: 'Show more' }).click();
+    await expect.poll(() => limit).toBe(n);
+  }
+  await expect(panel.getByText('Showing the first 1,000')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Show more' })).toHaveCount(0);
 });
 
 test('Deck editor: Suggestions narrow to the chosen functions', async ({ page }) => {

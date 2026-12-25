@@ -417,12 +417,17 @@ function SearchTab({ slug, draft, inDeck, wantsCommander, onAdd, onInspect }: { 
 }
 
 const FUNCTION_PAGE = 100;
+/** The most the server lists at once. */
+const FUNCTION_MAX = 1000;
 
 /** Cards that do the chosen functions and fit this deck (its format, its commander's colors),
  *  narrowed by the typed name. */
 function FunctionResults({ slug, draft, choice, name, inDeck, wantsCommander, onAdd, onInspect }: { slug: string; draft: Draft; choice: FunctionChoice; name: string; inDeck: Set<string>; wantsCommander: boolean; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect }) {
   const [unusedOnly, setUnusedOnly] = useState(false);
-  const [limit, setLimit] = useState(FUNCTION_PAGE);
+  // "Show more" counts for one search only; any other search starts at the first page.
+  const scope = JSON.stringify([choice, name, unusedOnly]);
+  const [paged, setPaged] = useState({ scope, limit: FUNCTION_PAGE });
+  const limit = paged.scope === scope ? paged.limit : FUNCTION_PAGE;
   const cards = useDebounced(draftCards(draft), 400);
   const res = useQuery(deckByFunctionQuery(slug, { cards, functions: choice.ids, match: choice.match, q: name.trim(), unused_only: unusedOnly, limit }));
   const found = res.data?.cards ?? [];
@@ -430,14 +435,16 @@ function FunctionResults({ slug, draft, choice, name, inDeck, wantsCommander, on
   return (
     <>
       <div className="mx-sheet mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
-        <span role="status" className="min-w-0">{res.data ? `${fmtCount(res.data.total, 'card')} · ${res.data.rule}` : ''}</span>
+        <span role="status" className="min-w-0">{res.isPlaceholderData ? 'Updating…' : res.data ? `${fmtCount(res.data.total, 'card')} · ${res.data.rule}` : ''}</span>
         <div className="ml-auto"><Check checked={unusedOnly} onChange={setUnusedOnly}>Only unused cards</Check></div>
       </div>
       <ResultList
         empty={res.isPending ? null : 'No cards that fit this deck do that.'}
         loading={res.isPending}
         error={res.isError ? (res.error as Error).message : null}
-        more={res.data && res.data.total > limit ? <Button tone="paper" disabled={res.isFetching} onClick={() => setLimit(limit + FUNCTION_PAGE)}>Show more</Button> : null}
+        more={!res.data || res.data.total <= limit ? null : limit < FUNCTION_MAX
+          ? <Button tone="paper" disabled={res.isFetching} onClick={() => setPaged({ scope, limit: limit + FUNCTION_PAGE })}>Show more</Button>
+          : <span className="text-sm text-ink-muted">Showing the first {fmtInt(FUNCTION_MAX)}. Type part of a name to narrow the list.</span>}
       >
         {found.map((c) => (
           <ResultLine

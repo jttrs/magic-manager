@@ -53,7 +53,8 @@ export function JobsView() {
   const qc = useQueryClient();
   const finished = live?.status === 'succeeded';
   useEffect(() => {
-    if (finished) void qc.invalidateQueries({ queryKey: ['card-functions'] });
+    if (!finished) return;
+    for (const queryKey of [['card-functions'], ['collection', 'card-functions'], ['decks', 'by-function']]) void qc.invalidateQueries({ queryKey });
   }, [finished, qc]);
 
   async function onSyncFunctions() {

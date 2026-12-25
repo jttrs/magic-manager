@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { functionCardsQuery, oracleTagCardsQuery, collectionQuery, familiesQuery } from '../app/queries';
+import { cardFunctionsQuery, functionCardsQuery, oracleTagCardsQuery, collectionQuery, familiesQuery } from '../app/queries';
 import { useSelection } from '../app/selection';
 import { setUnownedFamilies, useUnownedFamilies } from '../app/unownedFamilies';
 import { useJob } from '../app/useJob';
@@ -117,6 +117,7 @@ export function CollectionView() {
   // Card functions resolve the same way, and never fall back to "no filter" either.
   const fnChoice = { ids: search.cf, match: search.cfm };
   const fnCards = useQuery(functionCardsQuery(fnChoice));
+  const fnsStored = useQuery(cardFunctionsQuery()).data?.synced !== false;
   const goneFns = useMemo(() => (fnCards.data ? search.cf.filter((x) => !fnCards.data.functions.includes(x)) : []), [search.cf, fnCards.data]);
   const cfIds = useMemo(() => {
     if (!search.cf.length) return undefined;
@@ -484,12 +485,14 @@ export function CollectionView() {
                   : `No card tag “${missingTags.join('”, “')}” here (the tag may have been renamed, or card tags aren’t loaded) — left out.`}
             </p>
           )}
-          {search.cf.length > 0 && (fnCards.isPending || fnCards.isError || goneFns.length > 0) && (
+          {search.cf.length > 0 && (fnCards.isPending || fnCards.isError || !fnsStored || goneFns.length > 0) && (
             <p role={fnCards.isError ? 'alert' : 'status'} className={`mx-sheet py-2 text-sm ${fnCards.isError ? 'text-danger' : 'text-ink-muted'}`}>
               {fnCards.isPending
                 ? 'Finding the cards that do this…'
                 : fnCards.isError
                   ? `Couldn’t look up the card functions: ${(fnCards.error as Error).message}`
+                  : !fnsStored
+                  ? 'No card functions stored yet, so nothing matches: run “Sync card functions” in Jobs, or reset the filters.'
                   : `No card function “${goneFns.join('”, “')}” (it may have been renamed) — left out.`}
             </p>
           )}

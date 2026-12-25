@@ -150,6 +150,9 @@ Small PRs, one per item.
   Rows are real tags, so nothing wrong is saved. Mark or hide placeholder rows while
   `needle !== text` or the query is placeholder data (`web/src/views/collection/CardTagPicker.tsx`).
 
+- **Deck editor reads count as writes when hosted:** the editor's draft reads are POSTs (check,
+  earmarks, combos, by-function), so typing and editing spend the 120 writes/min/session budget
+  (`web/auth_routes.py` `write_limiter`); heavy use could make a Save return 429. Exempt read-only POSTs.
 - **Card-function catalog, later** (`docs/card-functions.md`). Similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
   Every planned family is in; add another the same way (`card-functions-author`).

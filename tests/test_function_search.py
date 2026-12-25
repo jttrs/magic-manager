@@ -49,8 +49,8 @@ def _edhrec(*rows):
         conn.executemany(
             """INSERT INTO edhrec_commander_cards (commander_oracle_id, commander_slug, commander_name, card_oracle_id,
                card_slug, card_name, list_tag, num_decks, potential_decks, inclusion_pct, fetched_at)
-               VALUES (?, ?, ?, ?, ?, ?, 't', ?, 100, ?, 'now')""",
-            [(c, c, c, o, o, o, n, pct) for c, o, n, pct in rows])
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, 'now')""",
+            [(c, c, c, o, o, o, tag, n, pct) for c, o, tag, n, pct in rows])
 
 
 def test_catalog_counts_all_of_magic_and_your_cards(cards):
@@ -73,13 +73,20 @@ def test_cards_with_any_all_and_unknown_ids(cards):
 
 
 def test_deck_search_keeps_the_deck_rules_and_lists_unused_first(cards):
-    _edhrec(("o-boss", "o-popular", 60, 60.0), ("o-else", "o-alpha", 10, 10.0), ("o-else", "o-popular", 1, 1.0))
+    _edhrec(("o-boss", "o-popular", "t", 60, 60.0), ("o-else", "o-alpha", "t", 10, 10.0), ("o-else", "o-popular", "t", 1, 1.0))
     res = function_search.for_deck("mine", cards, [WIPE])
     # red is off-colour, banned is banned, nowhere has no local printing
     assert _names(res) == ["Unused", "Pledged", "Popular", "Alpha"]
     assert [(c["owned"], c["free"]) for c in res["cards"]] == [(2, 2), (1, 0), (0, 0), (0, 0)]
     assert [c["inclusion_pct"] for c in res["cards"]] == [None, None, 60.0, None]   # only THIS commander's share
     assert res["rule"] == "Legal in Commander · within white" and res["total"] == 4
+
+
+def test_popularity_counts_each_commander_page_once(cards):
+    """A card EDHREC lists under two headings of one page isn't twice as popular."""
+    _edhrec(("o-else", "o-popular", "top", 100, 1.0), ("o-else", "o-popular", "creatures", 100, 1.0),
+            ("o-else", "o-alpha", "top", 150, 1.0))
+    assert _names(function_search.for_deck("mine", cards, [WIPE]))[-2:] == ["Alpha", "Popular"]
 
 
 def test_deck_search_narrows_by_name_unused_and_limit(cards):

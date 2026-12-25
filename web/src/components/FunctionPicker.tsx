@@ -30,7 +30,7 @@ export function FunctionPicker({ value, onChange, tone = 'chrome' }: {
   const labels = useMemo(() => functionLabels(families), [families]);
   const shown = useMemo(() => searchFunctions(families, text), [families, text]);
   const chosen = new Set(value.ids);
-  const gone = q.data ? value.ids.filter((x) => !labels.has(x)) : [];
+  const gone = q.data?.synced ? value.ids.filter((x) => !labels.has(x)) : [];
   const searching = text.trim().length > 0;
   const toggle = (fn: string) => onChange({ ...value, ids: chosen.has(fn) ? value.ids.filter((x) => x !== fn) : [...value.ids, fn] });
   const row = (fn: string, label: string, pad: string, owned: number | null, about?: string) => (

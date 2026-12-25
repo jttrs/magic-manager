@@ -457,9 +457,9 @@ export const oracleTagCardsQuery = (slugs: readonly string[]) =>
 /** Every card function, with how many of your cards do each. */
 export const cardFunctionsQuery = () =>
   queryOptions({
-    queryKey: ['card-functions'],
+    // Under 'collection': the owned counts change whenever cards are added.
+    queryKey: ['collection', 'card-functions'],
     queryFn: async ({ signal }) => unwrap(await cardFunctions({ signal })),
-    staleTime: 5 * 60_000,
   });
 
 /** The cards doing any / all of these functions. */
@@ -468,7 +468,7 @@ export const functionCardsQuery = ({ ids, match }: FunctionChoice) =>
     queryKey: ['card-functions', 'cards', match, [...ids].sort().join(',')],
     queryFn: async ({ signal }) => unwrap(await cardFunctionCards({ query: { ids: ids.join(','), match }, signal })),
     enabled: ids.length > 0,
-    staleTime: 10 * 60_000,
+    staleTime: 60_000,
   });
 
 /** Cards doing these functions that fit a deck's unsaved draft. */
@@ -478,7 +478,11 @@ export const deckByFunctionQuery = (slug: string, body: DeckFunctionsIn) =>
     queryFn: async ({ signal }) => unwrap(await deckByFunction({ path: { slug }, body, signal })),
     enabled: body.functions.length > 0,
     staleTime: 60_000,
-    placeholderData: keepPreviousData,
+    // Keep the list while the name or draft changes, never under a different choice of functions.
+    placeholderData: (prev, query) => {
+      const was = query?.queryKey[3] as DeckFunctionsIn | undefined;
+      return was?.match === body.match && was?.functions.join() === body.functions.join() ? prev : undefined;
+    },
   });
 
 export const artTagsQuery = (q: string) =>

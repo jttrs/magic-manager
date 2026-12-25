@@ -63,14 +63,17 @@ def _popularity(conn, oids: list[str], leaders: set[str]) -> dict[str, tuple[flo
     """``{oracle_id: (share of the commander's decks running it, decks across every
     commander page read so far)}`` from the EDHREC pages already cached; never fetches."""
     lead = sorted(leaders)
-    share = (f"MAX(CASE WHEN commander_oracle_id IN ({','.join('?' * len(lead))}) THEN inclusion_pct END)"
+    # EDHREC lists a card under several headings of one page: count each page once.
+    share = (f"MAX(CASE WHEN commander_oracle_id IN ({','.join('?' * len(lead))}) THEN pct END)"
              if lead else "NULL")
     out: dict[str, tuple[float, int]] = {}
     for i in range(0, len(oids), _CHUNK):
         part = oids[i:i + _CHUNK]
         for oid, pct, decks in conn.execute(
-                f"SELECT card_oracle_id, {share}, SUM(num_decks) FROM edhrec_commander_cards "
-                f"WHERE card_oracle_id IN ({','.join('?' * len(part))}) GROUP BY card_oracle_id", (*lead, *part)):
+                f"SELECT card_oracle_id, {share}, SUM(decks) FROM ("
+                "SELECT card_oracle_id, commander_oracle_id, MAX(inclusion_pct) pct, MAX(num_decks) decks "
+                f"FROM edhrec_commander_cards WHERE card_oracle_id IN ({','.join('?' * len(part))}) "
+                "GROUP BY card_oracle_id, commander_oracle_id) GROUP BY card_oracle_id", (*lead, *part)):
             out[oid] = (pct or 0.0, decks or 0)
     return out
 
