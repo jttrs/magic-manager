@@ -36,7 +36,7 @@ from test_companion_hosted import member  # noqa: F401 — fixture
 from test_user_connections import B_ID, _as, owner_split, two_users  # noqa: F401 — fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG_JOBS = {"scryfall.sync_tags", "edhrec.sync_bulk", "edhrec.rankings", "art.lookup"}
+CATALOG_JOBS = {"scryfall.sync_tags", "edhrec.sync_bulk", "edhrec.rankings", "art.lookup", "functions.sync"}
 
 
 def _all_specs() -> list[jobs_api.JobSpec]:

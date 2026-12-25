@@ -88,6 +88,9 @@ export const collectionSearch = z.object({
   fn: list(z.string()).catch([]).default([]),
   /** Scryfall Tagger oracle-tag slugs to keep (any of; each rolls up its child tags). */
   ot: list(z.string()).catch([]).default([]),
+  /** Card functions to keep (ids of the card-function catalog); `cfm` = a card does any or all of them. */
+  cf: list(z.string()).catch([]).default([]),
+  cfm: z.enum(['any', 'all']).catch('any').default('any'),
   /** Only cards you earmarked (any printing). */
   em: z.boolean().catch(false).default(false),
   sort: z.string().catch(COLLECTION_SORT_DEFAULT).default(COLLECTION_SORT_DEFAULT),

@@ -204,19 +204,20 @@ def _colours(ci) -> str:
     return ", ".join(_COLOR.get(c, c) for c in "WUBRG" if c in set(ci)) or "colorless"
 
 
-def _oracle_facts(conn, oids: list[str]) -> dict[str, dict]:
-    """Per oracle: colour identity + legalities (identical across printings; first
+def oracle_facts(conn, oids: list[str]) -> dict[str, dict]:
+    """Per oracle: name, colour identity + legalities (identical across printings; first
     printing that has legalities wins)."""
     out: dict[str, dict] = {}
     for i in range(0, len(oids), 500):
         part = oids[i:i + 500]
         for r in conn.execute(
-            f"""SELECT oracle_id, color_identity, legalities FROM cards
+            f"""SELECT oracle_id, name, color_identity, legalities FROM cards
                 WHERE oracle_id IN ({','.join('?' * len(part))}) ORDER BY legalities IS NULL""", part,
         ):
             if r["oracle_id"] in out:
                 continue
             out[r["oracle_id"]] = {
+                "name": r["name"],
                 "ci": json.loads(r["color_identity"]) if r["color_identity"] else [],
                 "legalities": json.loads(r["legalities"]) if r["legalities"] else None,
             }
@@ -266,6 +267,30 @@ def _rule(fmt: str, commander_ci: set[str] | None) -> str:
     return " · ".join(parts)
 
 
+@dataclass(frozen=True)
+class DeckRules:
+    """What a card must satisfy to go in a deck being edited."""
+    format: str                       # '' = none set, nothing is filtered
+    commander_ci: set[str] | None     # None = no commander yet, or not a commander format
+    leaders: set[str]                 # the commanders' oracle ids
+    in_draft: set[str]                # oracle ids already in the draft, any board
+    words: str                        # the filter in words
+
+
+def deck_rules(slug: str, draft) -> DeckRules:
+    """The rules of deck ``slug`` for its unsaved ``draft`` (format per
+    ``deck_edit.draft_rows``) — shared by the Earmarked tab and the search by function."""
+    from . import deck_edit
+
+    fmt, rows = deck_edit.draft_rows(slug, draft)
+    leaders = [r for r in rows if r["board"] == "commander"]
+    ci: set[str] | None = None
+    if leaders and fmt in legality._COMMANDER_LIKE_FORMATS:
+        ci = {c for r in leaders for c in r["color_identity"]}
+    return DeckRules(fmt, ci, {r["oracle_id"] for r in leaders if r["oracle_id"]},
+                     {r["oracle_id"] for r in rows}, _rule(fmt, ci))
+
+
 def for_deck(slug: str, draft) -> dict:
     """Earmarked cards for a deck being edited. ``draft`` = the editor's unsaved
     ``deck_edit.DraftCard`` rows (so a commander just added counts); the format
@@ -274,21 +299,14 @@ def for_deck(slug: str, draft) -> dict:
     (always shown, any blockers attached as ``reasons``), ``legal`` = the rest
     that fit, ``hidden`` = the rest that don't, each with ``reasons``. Every entry
     carries ``in_deck`` (the card is already in the draft, any board)."""
-    from . import deck_edit
-
-    fmt, rows = deck_edit.draft_rows(slug, draft)
-    commander_ci: set[str] | None = None
-    if fmt in legality._COMMANDER_LIKE_FORMATS:
-        leaders = [r for r in rows if r["board"] == "commander"]
-        if leaders:
-            commander_ci = {c for r in leaders for c in r["color_identity"]}
-    in_draft = {r["oracle_id"] for r in rows}
+    rules = deck_rules(slug, draft)
+    fmt, commander_ci, in_draft = rules.format, rules.commander_ci, rules.in_draft
     marks_ = listing()
     with db.connect() as conn:
-        facts = _oracle_facts(conn, [e.oracle_id for e in marks_])
+        facts = oracle_facts(conn, [e.oracle_id for e in marks_])
     out: dict = {"format": fmt or None,
                  "commander_colors": sorted(commander_ci, key="WUBRG".index) if commander_ci is not None else None,
-                 "rule": _rule(fmt, commander_ci), "for_deck": [], "legal": [], "hidden": []}
+                 "rule": rules.words, "for_deck": [], "legal": [], "hidden": []}
     for e, entry in zip(marks_, entries(marks_)):
         entry["in_deck"] = e.oracle_id in in_draft
         entry["reasons"] = blockers(fmt or None, commander_ci, facts.get(e.oracle_id))

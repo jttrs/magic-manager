@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { oracleTagCardsQuery, collectionQuery, familiesQuery } from '../app/queries';
+import { functionCardsQuery, oracleTagCardsQuery, collectionQuery, familiesQuery } from '../app/queries';
 import { useSelection } from '../app/selection';
 import { setUnownedFamilies, useUnownedFamilies } from '../app/unownedFamilies';
 import { useJob } from '../app/useJob';
@@ -26,6 +26,7 @@ import { setMissingMeans, useMissingMeans, type MissingMeans } from './collectio
 import { Button } from '../components/Button';
 import { Check } from '../components/controls/Check';
 import type { Tally } from '../components/TallyControls';
+import { FunctionPicker } from '../components/FunctionPicker';
 import { MultiSelect } from '../components/MultiSelect';
 import { Segmented, SegmentedToggles, SideSection, TextField } from '../components/Sidebar';
 import { SortControl, ViewToggle } from '../components/ArrangeControls';
@@ -46,7 +47,7 @@ const route = getRouteApi('/collection');
  *  Show filter except the set families you chose. How cards are arranged (sort,
  *  view type) and what "missing" means (a Settings preference) are not filters,
  *  so they stay put. */
-const RESET: Partial<CollectionSearch> = { show: ['owned'], exclude: [], q: '', fn: [], ot: [], em: false };
+const RESET: Partial<CollectionSearch> = { show: ['owned'], exclude: [], q: '', fn: [], ot: [], cf: [], cfm: 'any', em: false };
 
 export function CollectionView() {
   const search = route.useSearch();
@@ -81,7 +82,7 @@ export function CollectionView() {
   const rules = useMemo(() => activeRules(decodeSort(search.sort, COLLECTION_SORT), hasScenes), [search.sort, hasScenes]);
   const missingMeans = useMissingMeans();
   const gaps = missingMeans === 'card';
-  const filtered = search.exclude.length > 0 || !(search.show.length === 1 && search.show[0] === 'owned') || Boolean(search.q) || search.fn.length > 0 || search.ot.length > 0 || search.em;
+  const filtered = search.exclude.length > 0 || !(search.show.length === 1 && search.show[0] === 'owned') || Boolean(search.q) || search.fn.length > 0 || search.ot.length > 0 || search.cf.length > 0 || search.em;
   const settings = useMemo(() => ({
     id: 'collection',
     title: 'Collection',
@@ -113,11 +114,20 @@ export function CollectionView() {
     if (!tagCards.data) return new Set<string>();
     return tagCards.data.tags.length ? new Set(tagCards.data.oracle_ids) : undefined;
   }, [search.ot, tagCards.data]);
-  const view = useMemo(() => (q.data ? buildView(q.data, { ...search, gaps, otIds }, rules) : null), [q.data, search, gaps, otIds, rules]);
+  // Card functions resolve the same way, and never fall back to "no filter" either.
+  const fnChoice = { ids: search.cf, match: search.cfm };
+  const fnCards = useQuery(functionCardsQuery(fnChoice));
+  const goneFns = useMemo(() => (fnCards.data ? search.cf.filter((x) => !fnCards.data.functions.includes(x)) : []), [search.cf, fnCards.data]);
+  const cfIds = useMemo(() => {
+    if (!search.cf.length) return undefined;
+    if (!fnCards.data) return new Set<string>();
+    return fnCards.data.functions.length ? new Set(fnCards.data.oracle_ids) : undefined;
+  }, [search.cf, fnCards.data]);
+  const view = useMemo(() => (q.data ? buildView(q.data, { ...search, gaps, otIds, cfIds }, rules) : null), [q.data, search, gaps, otIds, cfIds, rules]);
   // Every control's counts: under all the OTHER filters (core/facets), never its own.
   const facetData = useMemo(
-    () => (q.data ? collectionCounts(q.data.cards, { ...search, gaps, otIds }) : null),
-    [q.data, search, gaps, otIds],
+    () => (q.data ? collectionCounts(q.data.cards, { ...search, gaps, otIds, cfIds }) : null),
+    [q.data, search, gaps, otIds, cfIds],
   );
   const counts = facetData?.traits ?? null;
   const included = (g: TraitGroup) => traitsIn(g).map((t) => t.key).filter((k) => !search.exclude.includes(k));
@@ -144,7 +154,7 @@ export function CollectionView() {
 
   // Picking a family you own nothing from while only Owned shows would read as a blank sheet:
   // turn Missing on in the same URL update and say so once (until the next filter change).
-  const filterKey = (x: CollectionSearch) => JSON.stringify([x.families, x.show, x.q, x.exclude, x.fn, x.ot, x.em]);
+  const filterKey = (x: CollectionSearch) => JSON.stringify([x.families, x.show, x.q, x.exclude, x.fn, x.ot, x.cf, x.cfm, x.em]);
   const [missingNote, setMissingNote] = useState<{ name: string; key: string } | null>(null);
   const pickFamilies = (families: string[]) => {
     const fresh = families.find((c) => !search.families.includes(c) && !allCodes.includes(c));
@@ -339,6 +349,7 @@ export function CollectionView() {
           onChange={(mode) => set({ exclude: setGroupIncluded(search.exclude, 'Chase', mode === 'exclude' ? ['chase:no'] : ['chase:yes', 'chase:no']) })}
           options={[{ value: 'include', label: 'Include' }, { value: 'exclude', label: 'Exclude' }]}
         />
+        <FunctionPicker value={fnChoice} onChange={({ ids, match }) => set({ cf: ids, cfm: match })} />
         <CardTagPicker
           functions={fnOptions}
           loading={tagsLoading}
@@ -473,6 +484,15 @@ export function CollectionView() {
                   : `No card tag “${missingTags.join('”, “')}” here (the tag may have been renamed, or card tags aren’t loaded) — left out.`}
             </p>
           )}
+          {search.cf.length > 0 && (fnCards.isPending || fnCards.isError || goneFns.length > 0) && (
+            <p role={fnCards.isError ? 'alert' : 'status'} className={`mx-sheet py-2 text-sm ${fnCards.isError ? 'text-danger' : 'text-ink-muted'}`}>
+              {fnCards.isPending
+                ? 'Finding the cards that do this…'
+                : fnCards.isError
+                  ? `Couldn’t look up the card functions: ${(fnCards.error as Error).message}`
+                  : `No card function “${goneFns.join('”, “')}” (it may have been renamed) — left out.`}
+            </p>
+          )}
           {q.data?.skipped?.length ? (
             <p role="status" className="mx-sheet py-2 text-sm text-ink-muted">
               Couldn’t find a set family for {q.data.skipped.map((c) => c.toUpperCase()).join(', ')}: left out.
@@ -508,7 +528,7 @@ function typesSummary(exclude: readonly string[]): string {
 type Built = { cards: GuideCard[]; shown: CollectionCardOut[]; sections: GuideSection[]; byId: Map<string, CollectionCardOut>; stats: ReturnType<typeof collectionStats> };
 
 /** Filter → map → sort → section (set-family head, then the lead sort key's groups). */
-function buildView(data: CollectionOut, search: CollectionSearch & { gaps: boolean; otIds?: ReadonlySet<string> }, rules: SortRule<CollectionSortKey>[]): Built {
+function buildView(data: CollectionOut, search: CollectionSearch & { gaps: boolean; otIds?: ReadonlySet<string>; cfIds?: ReadonlySet<string> }, rules: SortRule<CollectionSortKey>[]): Built {
   const shown = filterCollection(data.cards, search);
   const fnLabels = Object.fromEntries((data.functions ?? []).map((r) => [r.key, r.label]));
   const ranks = sceneRanks(data.scenes ?? []);
@@ -611,7 +631,8 @@ function controlsSummary(search: CollectionSearch, fams: { code: string; name: s
     !names.length ? 'All families' : names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', '),
     show,
     search.exclude.length ? typesSummary(search.exclude) : '',
-    search.fn.length ? `${search.fn.length} function${search.fn.length > 1 ? 's' : ''}` : '',
+    search.cf.length ? fmtCount(search.cf.length, 'card function') : '',
+    search.fn.length + search.ot.length ? fmtCount(search.fn.length + search.ot.length, 'card tag') : '',
   ];
   return parts.filter(Boolean).join(' · ');
 }

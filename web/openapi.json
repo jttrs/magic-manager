@@ -3920,6 +3920,139 @@
         }
       }
     },
+    "/api/card-functions": {
+      "get": {
+        "tags": [
+          "card-functions"
+        ],
+        "summary": "Card Functions",
+        "operationId": "card_functions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardFunctionsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/card-functions/cards": {
+      "get": {
+        "tags": [
+          "card-functions"
+        ],
+        "summary": "Card Function Cards",
+        "operationId": "card_function_cards",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "Comma-separated function ids.",
+              "default": "",
+              "title": "Ids"
+            },
+            "description": "Comma-separated function ids."
+          },
+          {
+            "name": "match",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "all"
+              ],
+              "type": "string",
+              "default": "any",
+              "title": "Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionCardsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{slug}/by-function": {
+      "post": {
+        "tags": [
+          "card-functions"
+        ],
+        "summary": "Deck By Function",
+        "operationId": "deck_by_function",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckFunctionsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckFunctionsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/art/swaps": {
       "post": {
         "tags": [
@@ -6217,6 +6350,69 @@
           "a"
         ],
         "title": "CardExploreOut"
+      },
+      "CardFunctionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "about": {
+            "type": "string",
+            "title": "About"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth",
+            "description": "How many functions sit above it (0 = top of its family)."
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards",
+            "description": "Cards in all of Magic that do this."
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "description": "Different cards you own that do this."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "about",
+          "depth",
+          "cards",
+          "owned"
+        ],
+        "title": "CardFunctionOut"
+      },
+      "CardFunctionsOut": {
+        "properties": {
+          "synced": {
+            "type": "boolean",
+            "title": "Synced",
+            "description": "False until the tags are stored (job `functions.sync`)."
+          },
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FunctionFamilyOut"
+            },
+            "type": "array",
+            "title": "Families"
+          }
+        },
+        "type": "object",
+        "required": [
+          "synced",
+          "families"
+        ],
+        "title": "CardFunctionsOut"
       },
       "CardOptionOut": {
         "properties": {
@@ -9643,6 +9839,135 @@
         ],
         "title": "DeckFromBrowserIn"
       },
+      "DeckFunctionCardOut": {
+        "properties": {
+          "printing": {
+            "$ref": "#/components/schemas/PrintingOut"
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "description": "Copies owned across every printing of the card."
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free",
+            "description": "Owned copies no built deck has pledged, across printings."
+          },
+          "inclusion_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inclusion Pct",
+            "description": "Share of this commander's decks running it, when known."
+          }
+        },
+        "type": "object",
+        "required": [
+          "printing",
+          "owned",
+          "free",
+          "inclusion_pct"
+        ],
+        "title": "DeckFunctionCardOut"
+      },
+      "DeckFunctionsIn": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/DraftCardIn"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "The unsaved draft."
+          },
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Functions"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "title": "Match",
+            "default": "any"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Q",
+            "description": "Narrow by card name.",
+            "default": ""
+          },
+          "unused_only": {
+            "type": "boolean",
+            "title": "Unused Only",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 100
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards",
+          "functions"
+        ],
+        "title": "DeckFunctionsIn"
+      },
+      "DeckFunctionsOut": {
+        "properties": {
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Functions",
+            "description": "The requested functions that exist."
+          },
+          "rule": {
+            "type": "string",
+            "title": "Rule",
+            "description": "What was filtered on, in words."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Every match, past the limit too."
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/DeckFunctionCardOut"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "functions",
+          "rule",
+          "total",
+          "cards"
+        ],
+        "title": "DeckFunctionsOut"
+      },
       "DeckLineOut": {
         "properties": {
           "scryfall_id": {
@@ -11565,6 +11890,58 @@
           "deleted"
         ],
         "title": "ForgetOut"
+      },
+      "FunctionCardsOut": {
+        "properties": {
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Functions",
+            "description": "The requested functions that exist (unknown ids are left out)."
+          },
+          "oracle_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Oracle Ids",
+            "description": "Cards doing any / all of them, sorted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "functions",
+          "oracle_ids"
+        ],
+        "title": "FunctionCardsOut"
+      },
+      "FunctionFamilyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/CardFunctionOut"
+            },
+            "type": "array",
+            "title": "Functions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "functions"
+        ],
+        "title": "FunctionFamilyOut"
       },
       "FunctionRootOut": {
         "properties": {
