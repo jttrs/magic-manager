@@ -1262,7 +1262,7 @@ class Tagged:
 
 def load_tagged(path: Path | None = None, *, catalog: Catalog | None = None) -> Tagged:
     """Read the corpus (``path`` or the cached bulk file) and tag every card
-    (~8 s on the full corpus)."""
+    (about a minute on the full corpus)."""
     catalog = catalog or load_catalog()
     cards = corpus(path)
     return Tagged(catalog, cards, {c.oracle_id: c for c in cards}, tag_all(cards, catalog))
@@ -1530,13 +1530,14 @@ def text_hash(card: Card) -> str:
 
 
 def catalog_fingerprint(catalog: Catalog) -> str:
-    """Changes whenever a function, a rule, a family probe or ignore changes."""
+    """Changes whenever a function, its role, a rule, a family probe or ignore changes."""
     parts = []
     for fam in sorted(catalog.families.values(), key=lambda f: f.id):
         parts.append(f"F {fam.id} {fam.probe.pattern} "
                      + " ".join(r.key for r in fam.ignore))
     for fn in sorted(catalog.functions.values(), key=lambda f: f.id):
-        parts.append(f"f {fn.id} " + " ".join(
+        # the role decides whether wording inside a condition counts (_effect_matches)
+        parts.append(f"f {fn.id} {fn.role} " + " ".join(
             r.key for r in (*fn.match, *fn.exclude))
             + " > " + ",".join(fn.implies))
     return f"{zlib.crc32(chr(10).join(parts).encode()):08x}"

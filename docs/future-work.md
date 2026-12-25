@@ -150,8 +150,9 @@ Small PRs, one per item.
   Rows are real tags, so nothing wrong is saved. Mark or hide placeholder rows while
   `needle !== text` or the query is placeholder data (`web/src/views/collection/CardTagPicker.tsx`).
 
-- **Card-function catalog, later** (`docs/card-functions.md`). Store tags in a catalog table and
-  filter Collection / the deck editor by them; similar-cards and commander views in the web app;
+- **Card-function catalog, later** (`docs/card-functions.md`). Filter Collection / the deck
+  editor by the stored tags (`card_function_tags`, V40) and give the web app a way to refresh
+  them (today only `mm functions sync` and the upgrade script do); similar-cards and commander views in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
   Every planned family is in; add another the same way (`card-functions-author`).
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit

@@ -247,7 +247,8 @@ def test_v37_migration_single_and_split(tmp_path, monkeypatch):
         con.close()
         _at_v36(dst)
     assert db.MIGRATION_TARGETS[37] == "user"
-    assert db.migrate_split_file(catalog, "catalog") == [38, 39]       # no user entry (V37) for the catalog
+    catalog_versions = [v for v, target in db.MIGRATION_TARGETS.items() if target == "catalog"]
+    assert db.migrate_split_file(catalog, "catalog") == catalog_versions   # no user entry (V37) for the catalog
     assert db.migrate_split_file(user, "user") == [37]
     with sqlite3.connect(user) as u:
         assert u.execute("SELECT COUNT(*) FROM card_earmarks").fetchone()[0] == 0

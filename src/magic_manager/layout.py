@@ -52,6 +52,7 @@ CATALOG_TABLES: frozenset[str] = frozenset({
     "front_cards",
     "catalog_settings",
     "card_price_history", "price_history_days", "price_series",
+    "card_function_tags",
 })
 
 # SQLite/bookkeeping tables every file carries for itself. Unqualified names
