@@ -158,8 +158,7 @@ Small PRs, one per item.
   earmarks, combos, by-function), so typing and editing spend the 120 writes/min/session budget
   (`web/auth_routes.py` `write_limiter`); heavy use could make a Save return 429. Exempt read-only POSTs.
 - **Card-function catalog, later** (`docs/card-functions.md`).
-  `ramp`'s fetchland ignore misses lands that sacrifice themselves on entering (Cabaretti Courtyard and
-  its cycle), so they count as Land ramp while Evolving Wilds doesn't. Cards newer than the last
+  Cards newer than the last
   `mm functions sync` are in few function groups even when Tagger's tags are fresh: run both syncs together.
   Every planned family is in; add another the same way (`card-functions-author`).
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit

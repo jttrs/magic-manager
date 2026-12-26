@@ -279,6 +279,10 @@ EXPECTED_ROOTS: dict[str, set[str]] = {
     "Sol Ring": {"ramp", "mana-rock"},
     "Llanowar Elves": {"ramp", "mana-creature"},
     "Cultivate": {"ramp", "land-ramp", "tutor"},
+    "Evolving Wilds": {"tutor"},       # trades itself for the land: not ramp
+    "Cabaretti Courtyard": {"tutor", "lifegain"},
+    "Field of Ruin": {"tutor", "removal"},
+    "Demolition Field": {"tutor", "removal"},
     "Path to Exile": {"removal"},
     "Wrath of God": {"removal", "board-wipe"},
     "Diabolic Edict": {"removal"},
