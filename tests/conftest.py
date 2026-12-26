@@ -15,13 +15,85 @@ The whole suite is offline + deterministic:
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+
+
+# ---------- speed: do the two expensive, repeated setups once per worker ----------
+
+@pytest.fixture(scope="session", autouse=True)
+def _schema_template():
+    """A brand-new DB is copied from a template instead of replaying every migration
+    (~100 ms → ~1 ms, over a thousand times a run). The template is built by the real
+    ``_ensure_schema``, one per migration list, so a test that patches ``db.MIGRATIONS``
+    gets its own; a DB that already holds tables always takes the real path. As on the
+    real path, the version row is still uncommitted when a first ``connect()`` yields
+    (tests/test_test_setup.py). Yields the real function."""
+    from magic_manager import db
+
+    real, templates, lock = db._ensure_schema, {}, threading.Lock()
+
+    def ensure(conn):
+        key = (db.CURRENT_VERSION, tuple(db.MIGRATIONS))
+        with lock:  # web tests connect from server threads; backup() replaces the whole file
+            new = not (conn.in_transaction
+                       or conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone())
+            if new and key not in templates:
+                t = sqlite3.connect(":memory:", factory=db.Connection, check_same_thread=False)
+                t.row_factory = sqlite3.Row
+                t.execute("PRAGMA foreign_keys = ON")
+                real(t)
+                t.execute("DELETE FROM schema_version")
+                t.commit()
+                templates[key] = t
+            if new:
+                templates[key].backup(conn)
+        if new:
+            db._set_version(conn)
+        else:
+            real(conn)
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(db, "_ensure_schema", ensure)
+        yield real
+    for t in templates.values():
+        t.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _tag_cache():
+    """``card_functions.tag`` remembers its answer per (card, matching rules): many tests
+    tag the same fixture corpus with the same catalog (seconds each time). The key holds
+    the rules themselves, so a catalog with any rule changed is tagged afresh."""
+    from magic_manager import card_functions as cf
+
+    real, tags, rules = cf.tag, {}, {}
+
+    def rules_of(catalog):
+        if id(catalog) not in rules:  # keeps the catalog alive, so its id is never reused
+            key = tuple((f.id, f.role, f.match, f.exclude, f.implies)
+                        for f in catalog.functions.values())
+            rules[id(catalog)] = (catalog, tags.setdefault(key, {}))
+        return rules[id(catalog)][1]
+
+    def tag(card, catalog, *, text=None):
+        if text is not None:
+            return real(card, catalog, text=text)
+        known = rules_of(catalog)
+        if card not in known:
+            known[card] = real(card, catalog)
+        return dict(known[card])
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(cf, "tag", tag)
+        yield
 
 
 # ---------- throwaway DB ----------
