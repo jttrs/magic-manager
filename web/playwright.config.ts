@@ -6,7 +6,8 @@ const port = Number(process.env.MM_E2E_PORT ?? 5174);
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } };
 // CI tests the built app: the dev server hands every page hundreds of separate modules, which
 // made each test about twice as slow. Locally the dev server stays (no build step, live edits);
-// CI=1 or MM_E2E_BUILT=1 runs what CI runs.
+// CI=1 or MM_E2E_BUILT=1 runs what CI runs. React's development-only checks (StrictMode's double
+// effects) therefore run only against the dev server.
 const built = Boolean(process.env.CI || process.env.MM_E2E_BUILT);
 const dist = `node_modules/.e2e-dist-${port}`; // per port, so parallel runs don't share it
 const EXTENSION_SPECS = /companion-(extension|watched)\.spec\.ts$/;
