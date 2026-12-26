@@ -633,6 +633,16 @@ def _judge(fn: Function, units: Units) -> tuple[Rule, str, Rule | None] | None:
     return excluded
 
 
+def _evidence(fn: Function, rule: Rule, unit: str) -> str:
+    """What to show for a match: the unit, or for a whole-face rule just the
+    lines the match covers (one mana ability, not the whole card)."""
+    m = next(_effect_matches(fn, rule, unit), None) if rule.scope == "text" else None
+    if m is None or not m.group(0):
+        return unit
+    end = unit.find("\n", m.end())
+    return unit[unit.rfind("\n", 0, m.start()) + 1:end if end >= 0 else len(unit)]
+
+
 def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, Evidence]:
     """Every function the card performs, with evidence; a tag also tags what
     it implies — declared ancestors and ``implies`` targets (``via`` names the
@@ -645,7 +655,7 @@ def tag(card: Card, catalog: Catalog, *, text: Text | None = None) -> dict[str, 
             for units in faces:
                 j = _judge(fn, units)
                 if j and j[2] is None:
-                    out[fn.id] = Evidence(fn.id, j[0].scope, j[1], j[0].source)
+                    out[fn.id] = Evidence(fn.id, j[0].scope, _evidence(fn, j[0], j[1]), j[0].source)
                     break
     for fid in list(out):
         for anc in catalog.implied(fid):
