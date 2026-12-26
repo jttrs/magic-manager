@@ -3,7 +3,7 @@
 import { expect, fixtures, test } from './support';
 
 const NOTE = 'Only an admin can fetch this on this server. You see what it has already fetched.';
-const DENIED = { 'edhrec.sync_bulk': false, 'scryfall.sync_tags': false, 'edhrec.rankings': false, 'art.lookup': false };
+const DENIED = { 'edhrec.sync_bulk': false, 'scryfall.sync_tags': false, 'edhrec.rankings': false, 'art.lookup': false, 'functions.sync': false };
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/features', (r) => r.fulfill({ json: { flags: { cart_check: false }, jobs: DENIED } }));
@@ -15,7 +15,8 @@ test('the Jobs page offers neither catalog job to a member', async ({ page }) =>
   await page.goto('/jobs');
   await expect(page.getByRole('button', { name: 'Start warm-up' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Sync tags' })).toBeDisabled();
-  await expect(page.getByText(NOTE)).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Sync functions' })).toBeDisabled();
+  await expect(page.getByText(NOTE)).toHaveCount(3);
   expect(posted).toBe(false);
 });
 

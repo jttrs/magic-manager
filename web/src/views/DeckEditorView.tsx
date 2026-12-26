@@ -5,7 +5,7 @@ import { getRouteApi, Link, useBlocker, useNavigate } from '@tanstack/react-rout
 import { DropdownMenu, Popover, Tabs } from 'radix-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
-import { deckCheckQuery, deckEarmarksQuery, deckQuery, draftCombosQuery, printingSearchQuery, suggestionsQuery, unwrap } from '../app/queries';
+import { deckByFunctionQuery, deckCheckQuery, functionCardsQuery, deckEarmarksQuery, deckQuery, draftCombosQuery, printingSearchQuery, suggestionsQuery, unwrap } from '../app/queries';
 import { useDebounced } from '../app/useDebounced';
 import { useMediaQuery } from '../app/useMediaQuery';
 import { Button } from '../components/Button';
@@ -17,6 +17,7 @@ import { useInspect } from '../app/inspect';
 import { Chevron } from '../components/icons/Chevron';
 import { DeckCombosBody } from '../components/Combos';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FunctionPicker } from '../components/FunctionPicker';
 import { EmptyNote, ErrorNote, GridSkeleton } from '../components/States';
 import { deckPreview, deckSave, type ArtTagRefOut, type CheckOut, type DeckDetailOut, type PreviewOut, type PrintingOut, type SuggestionOut, type SwapLineOut } from '../core/api';
 import {
@@ -24,7 +25,8 @@ import {
   moveCard, restorePrinting, setCount, setFinish, type Board, type BulkState, type Draft, type DraftFinish, type DraftRow,
 } from '../core/deckDraft';
 import { earmarkLine, hiddenSummary, reasonsText } from '../core/cardEarmarks';
-import { fmtInt, fmtUsd } from '../core/format';
+import { doesFunctions, NO_CHOICE, type FunctionChoice } from '../core/cardFunctions';
+import { fmtCount, fmtInt, fmtUsd } from '../core/format';
 import { fromPrinting } from '../core/guideCard';
 import { ArtSwapTab } from './decks/ArtSwapTab';
 import { BulkAddTab } from './decks/BulkAddTab';
@@ -337,7 +339,7 @@ function FindCards({ slug, draft, format, onAdd, onEdit, onInspect, bulk, onBulk
         <PaneTab value="art">Art</PaneTab>
       </Tabs.List>
       <Tabs.Content value="search" className="flex min-h-0 flex-1 flex-col">
-        <SearchTab inDeck={inDeck} wantsCommander={wantsCommander} onAdd={onAdd} onInspect={onInspect} />
+        <SearchTab slug={slug} draft={draft} inDeck={inDeck} wantsCommander={wantsCommander} onAdd={onAdd} onInspect={onInspect} />
       </Tabs.Content>
       <Tabs.Content value="bulk" className="flex min-h-0 flex-1 flex-col">
         <BulkAddTab state={bulk} onState={onBulk} onEdit={onEdit} />
@@ -371,14 +373,16 @@ function CombosTab({ draft, onAdd }: { draft: Draft; onAdd: (p: PrintingOut, boa
   );
 }
 
-function SearchTab({ inDeck, wantsCommander, onAdd, onInspect }: { inDeck: Set<string>; wantsCommander: boolean; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect }) {
+function SearchTab({ slug, draft, inDeck, wantsCommander, onAdd, onInspect }: { slug: string; draft: Draft; inDeck: Set<string>; wantsCommander: boolean; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setQ(text), 220);
     return () => clearTimeout(t);
   }, [text]);
-  const res = useQuery(printingSearchQuery(q));
+  const [fns, setFns] = useState<FunctionChoice>(NO_CHOICE);
+  const byFunction = fns.ids.length > 0;
+  const res = useQuery({ ...printingSearchQuery(q), enabled: !byFunction && q.trim().length >= 2 });
   const hits = useMemo(() => collectionFirst(res.data?.printings ?? []), [res.data]);
   const inspectIn: Inspect = (p) => onInspect(p, hits);
   return (
@@ -395,14 +399,63 @@ function SearchTab({ inDeck, wantsCommander, onAdd, onInspect }: { inDeck: Set<s
           spellCheck={false}
         />
       </label>
+      <div className="mx-sheet mt-3"><FunctionPicker tone="paper" value={fns} onChange={setFns} /></div>
+      {byFunction ? <FunctionResults slug={slug} draft={draft} choice={fns} name={q} inDeck={inDeck} wantsCommander={wantsCommander} onAdd={onAdd} onInspect={onInspect} /> : <>
       <p className="mx-sheet mt-1 text-xs text-ink-muted">Your unused cards are listed first.</p>
       <ResultList
-        empty={q.trim().length < 2 ? 'Type at least two letters.' : res.isPending ? null : 'No cards match.'}
+        empty={q.trim().length < 2 ? 'Type at least two letters, or pick a card function.' : res.isPending ? null : 'No cards match.'}
         loading={q.trim().length >= 2 && res.isFetching && !res.data}
         error={res.isError ? (res.error as Error).message : null}
       >
         {hits.map((p) => (
           <ResultLine key={p.scryfall_id} p={p} inDeck={!!p.oracle_id && inDeck.has(p.oracle_id)} note={freeNote(p.free ?? 0, owned(p))} onAdd={onAdd} onInspect={inspectIn} offerCommander={wantsCommander && canCommand(p)} />
+        ))}
+      </ResultList>
+      </>}
+    </>
+  );
+}
+
+const FUNCTION_PAGE = 100;
+/** The most the server lists at once. */
+const FUNCTION_MAX = 1000;
+
+/** Cards that do the chosen functions and fit this deck (its format, its commander's colors),
+ *  narrowed by the typed name. */
+function FunctionResults({ slug, draft, choice, name, inDeck, wantsCommander, onAdd, onInspect }: { slug: string; draft: Draft; choice: FunctionChoice; name: string; inDeck: Set<string>; wantsCommander: boolean; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect }) {
+  const [unusedOnly, setUnusedOnly] = useState(false);
+  // "Show more" counts for one search only; any other search starts at the first page.
+  const scope = JSON.stringify([choice, name, unusedOnly]);
+  const [paged, setPaged] = useState({ scope, limit: FUNCTION_PAGE });
+  const limit = paged.scope === scope ? paged.limit : FUNCTION_PAGE;
+  const cards = useDebounced(draftCards(draft), 400);
+  const res = useQuery(deckByFunctionQuery(slug, { cards, functions: choice.ids, match: choice.match, q: name.trim(), unused_only: unusedOnly, limit }));
+  const found = res.data?.cards ?? [];
+  const inspectIn: Inspect = (p) => onInspect(p, found.map((c) => c.printing));
+  return (
+    <>
+      <div className="mx-sheet mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+        <span role="status" className="min-w-0">{res.isPlaceholderData ? 'Updating…' : res.data ? `${fmtCount(res.data.total, 'card')} · ${res.data.rule}` : ''}</span>
+        <div className="ml-auto"><Check checked={unusedOnly} onChange={setUnusedOnly}>Only unused cards</Check></div>
+      </div>
+      <ResultList
+        empty={res.isPending ? null : 'No cards that fit this deck do that.'}
+        loading={res.isPending}
+        error={res.isError ? (res.error as Error).message : null}
+        more={!res.data || res.data.total <= limit ? null : limit < FUNCTION_MAX
+          ? <Button tone="paper" disabled={res.isFetching} onClick={() => setPaged({ scope, limit: limit + FUNCTION_PAGE })}>Show more</Button>
+          : <span className="text-sm text-ink-muted">Showing the first {fmtInt(FUNCTION_MAX)}. Type part of a name to narrow the list.</span>}
+      >
+        {found.map((c) => (
+          <ResultLine
+            key={c.printing.scryfall_id}
+            p={c.printing}
+            inDeck={!!c.printing.oracle_id && inDeck.has(c.printing.oracle_id)}
+            note={[c.inclusion_pct != null ? `in ${Math.round(c.inclusion_pct)}% of decks` : null, freeNote(c.free, c.owned)].filter(Boolean).join(' · ') || null}
+            onAdd={onAdd}
+            onInspect={inspectIn}
+            offerCommander={wantsCommander && canCommand(c.printing)}
+          />
         ))}
       </ResultList>
     </>
@@ -415,10 +468,13 @@ const freeNote = (free: number, own: number) => (free > 0 ? `${free} unused` : o
 function SuggestTab({ commander, inDeck, onAdd, onInspect }: { commander: string | null; inDeck: Set<string>; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect }) {
   const [freeOnly, setFreeOnly] = useState(false);
   const [hideInDeck, setHideInDeck] = useState(true);
+  const [fns, setFns] = useState<FunctionChoice>(NO_CHOICE);
+  const fnCards = useQuery(functionCardsQuery(fns));
+  const fnIds = useMemo(() => (fns.ids.length ? new Set(fnCards.data?.oracle_ids) : undefined), [fns.ids, fnCards.data]);
   const res = useQuery(suggestionsQuery(commander));
   const cards = useMemo(
-    () => (res.data?.cards ?? []).filter((c: SuggestionOut) => (!freeOnly || c.free > 0) && (!hideInDeck || !c.printing.oracle_id || !inDeck.has(c.printing.oracle_id))),
-    [res.data, freeOnly, hideInDeck, inDeck],
+    () => (res.data?.cards ?? []).filter((c: SuggestionOut) => (!freeOnly || c.free > 0) && (!hideInDeck || !c.printing.oracle_id || !inDeck.has(c.printing.oracle_id)) && doesFunctions(c.printing.oracle_id, fnIds)),
+    [res.data, freeOnly, hideInDeck, inDeck, fnIds],
   );
   const inspectIn: Inspect = (p) => onInspect(p, cards.map((c) => c.printing));
   if (!commander) return <EmptyNote title="No commander yet">Add a commander from Search to see what EDHREC players run with it.</EmptyNote>;
@@ -429,7 +485,12 @@ function SuggestTab({ commander, inDeck, onAdd, onInspect }: { commander: string
         <div className="ml-auto"><Check checked={freeOnly} onChange={setFreeOnly}>Only unused cards</Check></div>
         <Check checked={hideInDeck} onChange={setHideInDeck}>Hide cards in deck</Check>
       </div>
-      <ResultList empty={res.isPending ? null : 'No suggestions match.'} loading={res.isPending} error={res.isError ? (res.error as Error).message : null}>
+      <div className="mx-sheet mt-3"><FunctionPicker tone="paper" value={fns} onChange={setFns} /></div>
+      <ResultList
+        empty={res.isPending ? null : 'No suggestions match.'}
+        loading={res.isPending || (fns.ids.length > 0 && fnCards.isPending)}
+        error={res.isError ? (res.error as Error).message : fnCards.isError ? (fnCards.error as Error).message : null}
+      >
         {cards.map((c) => (
           <ResultLine
             key={c.printing.scryfall_id}
@@ -506,11 +567,11 @@ function EarmarkTab({ slug, draft, onAdd, onInspect }: { slug: string; draft: Dr
   );
 }
 
-function ResultList({ children, empty, loading, error }: { children: ReactNode[]; empty: string | null; loading: boolean; error: string | null }) {
+function ResultList({ children, empty, loading, error, more }: { children: ReactNode[]; empty: string | null; loading: boolean; error: string | null; more?: ReactNode }) {
   if (error) return <p role="alert" className="mx-sheet mt-4 text-sm text-danger">{error}</p>;
   if (loading) return <p role="status" className="mx-sheet mt-4 text-sm text-ink-muted">Looking…</p>;
   if (!children.length) return empty ? <p className="mx-sheet mt-4 text-sm text-ink-muted">{empty}</p> : null;
-  return <ul className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-sheet pb-8 [scrollbar-gutter:stable]">{children}</ul>;
+  return <ul className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-sheet pb-8 [scrollbar-gutter:stable]">{children}{more && <li className="py-3">{more}</li>}</ul>;
 }
 
 function ResultLine({ p, inDeck, lead, note, warn, onAdd, onInspect, offerCommander = false }: { p: PrintingOut; inDeck: boolean; lead?: string; note: string | null; warn?: string | null; onAdd: (p: PrintingOut, board: Board) => void; onInspect: Inspect; offerCommander?: boolean }) {

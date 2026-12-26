@@ -1,9 +1,10 @@
 // Server state via TanStack Query over the generated, typed API client.
 import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query';
-import type { CountIn, DraftCardIn } from '../core/api';
+import type { CountIn, DeckFunctionsIn, DraftCardIn } from '../core/api';
 import { apiErrorFrom } from '../core/apiError';
+import type { FunctionChoice } from '../core/cardFunctions';
 import type { RankingPageRequest } from '../core/rankings';
-import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
+import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
 
 export function unwrap<T>(r: { data?: T; error?: unknown; response?: Response }): T {
   if (r.error !== undefined || r.data === undefined) throw apiErrorFrom(r.error, r.response);
@@ -451,6 +452,37 @@ export const oracleTagCardsQuery = (slugs: readonly string[]) =>
     queryKey: ['oracle-tags', 'cards', [...slugs].sort().join(',')],
     queryFn: async ({ signal }) => unwrap(await oracleTagCards({ query: { tags: slugs.join(',') }, signal })),
     staleTime: 10 * 60_000,
+  });
+
+/** Every card function, with how many of your cards do each. */
+export const cardFunctionsQuery = () =>
+  queryOptions({
+    // Under 'collection': the owned counts change whenever cards are added.
+    queryKey: ['collection', 'card-functions'],
+    queryFn: async ({ signal }) => unwrap(await cardFunctions({ signal })),
+  });
+
+/** The cards doing any / all of these functions. */
+export const functionCardsQuery = ({ ids, match }: FunctionChoice) =>
+  queryOptions({
+    queryKey: ['card-functions', 'cards', match, [...ids].sort().join(',')],
+    queryFn: async ({ signal }) => unwrap(await cardFunctionCards({ query: { ids: ids.join(','), match }, signal })),
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+  });
+
+/** Cards doing these functions that fit a deck's unsaved draft. */
+export const deckByFunctionQuery = (slug: string, body: DeckFunctionsIn) =>
+  queryOptions({
+    queryKey: ['decks', 'by-function', slug, body],
+    queryFn: async ({ signal }) => unwrap(await deckByFunction({ path: { slug }, body, signal })),
+    enabled: body.functions.length > 0,
+    staleTime: 60_000,
+    // Keep the list while the name or draft changes, never under a different choice of functions.
+    placeholderData: (prev, query) => {
+      const was = query?.queryKey[3] as DeckFunctionsIn | undefined;
+      return was?.match === body.match && was?.functions.join() === body.functions.join() ? prev : undefined;
+    },
   });
 
 export const artTagsQuery = (q: string) =>

@@ -1,6 +1,7 @@
 // Collection view derivations: which printings show under the active filters,
 // what counts as "missing", and which finish a buy-list line should name.
 import type { CollectionCardOut } from './api';
+import { doesFunctions } from './cardFunctions';
 import { facetCounts, passes, type Facets } from './facets';
 
 export type CollectionFilters = {
@@ -19,6 +20,8 @@ export type CollectionFilters = {
   /** Cards carrying the chosen oracle tags (resolved server-side to oracle ids); absent = no tag
    *  filter. A card shows when it matches ANY chosen function or tag. */
   otIds?: ReadonlySet<string>;
+  /** Cards doing the chosen card functions (resolved server-side); absent = no function filter. */
+  cfIds?: ReadonlySet<string>;
 };
 
 /** `fn` key for printings no function root covers. */
@@ -91,7 +94,7 @@ function ownedCopies(c: CollectionCardOut, exclude: readonly string[]): number {
   return ownedIn(c, allowedFinishes(c, new Set(exclude)));
 }
 
-type CollectionFacet = 'em' | 'q' | 'tags' | 'rarity' | 'treatment' | 'chase' | 'finish' | 'show';
+type CollectionFacet = 'em' | 'q' | 'tags' | 'functions' | 'rarity' | 'treatment' | 'chase' | 'finish' | 'show';
 
 const FACET_GROUP: Record<'rarity' | 'treatment' | 'chase', TraitGroup> = { rarity: 'Rarity', treatment: 'Treatment', chase: 'Chase' };
 
@@ -125,6 +128,7 @@ function collectionFacets(f: CollectionFilters): Facets<CollectionCardOut, Colle
     tags: (c) => (!fn.size && !f.otIds)
       || (fn.size > 0 && fnKeys(c).some((k) => fn.has(k)))
       || (!!f.otIds && c.oracle_id != null && f.otIds.has(c.oracle_id)),
+    functions: (c) => doesFunctions(c.oracle_id, f.cfIds),
     rarity, treatment, chase,
     finish: (c) => allowedFinishes(c, excluded).length > 0,
     show: (c) => {

@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useJobAllowed } from '../app/jobAccess';
 import { jobsQuery } from '../app/queries';
 import { useJob } from '../app/useJob';
@@ -21,9 +21,11 @@ export function JobsView() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [tagError, setTagError] = useState('');
+  const [functionError, setFunctionError] = useState('');
   const { live, start, follow } = useJob();
   const warmOk = useJobAllowed('edhrec.sync_bulk');
   const tagsOk = useJobAllowed('scryfall.sync_tags');
+  const functionsOk = useJobAllowed('functions.sync');
 
   async function onSubmit(ev: FormEvent) {
     ev.preventDefault();
@@ -45,6 +47,22 @@ export function JobsView() {
     const err = await start('scryfall.sync_tags', { refresh: false });
     setSubmitting(false);
     if (err) setTagError(err);
+  }
+
+  // A finished sync changes what every Card functions filter lists.
+  const qc = useQueryClient();
+  const finished = live?.status === 'succeeded';
+  useEffect(() => {
+    if (!finished) return;
+    for (const queryKey of [['card-functions'], ['collection', 'card-functions'], ['decks', 'by-function']]) void qc.invalidateQueries({ queryKey });
+  }, [finished, qc]);
+
+  async function onSyncFunctions() {
+    setFunctionError('');
+    setSubmitting(true);
+    const err = await start('functions.sync', { refresh: false });
+    setSubmitting(false);
+    if (err) setFunctionError(err);
   }
 
   const pct = live?.total ? Math.round((live.done / live.total) * 100) : null;
@@ -69,6 +87,12 @@ export function JobsView() {
       <Button type="button" disabled={submitting || !tagsOk} onClick={onSyncTags}>Sync tags</Button>
       {!tagsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
       {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}
+    </SideSection>
+    <SideSection title="Sync card functions">
+      <p className="text-sm leading-relaxed text-on-chrome-muted">Work out what every card does from its rules text, for the Card functions filter. Run it after a new set comes out; it takes about a minute.</p>
+      <Button type="button" disabled={submitting || !functionsOk} onClick={onSyncFunctions}>Sync functions</Button>
+      {!functionsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
+      {functionError && <p role="alert" className="text-sm text-danger">{functionError}</p>}
     </SideSection>
     </div>
   );

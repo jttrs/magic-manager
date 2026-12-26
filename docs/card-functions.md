@@ -521,6 +521,15 @@ what is stored and says when the rules have changed since. Run a sync after
 editing the catalog. The scripts above don't read the table: they tag the card
 file themselves, so authoring never sees stale tags.
 
+### In the web app
+
+The *Card functions* picker (`components/FunctionPicker.tsx`) reads the stored
+tags. In Collection it filters the sheet (`cf` = function ids, `cfm` = any | all).
+In the deck editor's Search it lists every card that does the chosen functions and
+fits the deck (its format, its commander's colours), your unused cards first; in
+Suggestions it narrows the EDHREC picks. Jobs → *Sync card functions* refreshes
+the tags. It is separate from *Card tags*, which are Scryfall Tagger's.
+
 ## 7. Drift: new sets and errata
 
 A committed baseline, `reference/card-functions/baseline.json.gz`, records what

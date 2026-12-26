@@ -91,6 +91,7 @@ export async function mockApi(
       const slug = decodeURIComponent(url.pathname.slice('/api/decks/'.length));
       return slug === deckDetail.deck.slug ? route.fulfill({ json: deckDetail }) : route.fulfill({ status: 404, json: { detail: `deck with slug '${slug}' not found` } });
     }
+    if (url.pathname === '/api/card-functions') return route.fulfill({ json: { synced: false, families: [] } });
     if (url.pathname === '/api/earmarks/cards') return route.fulfill({ json: [] });
     if (url.pathname === '/api/cards/floors') return route.fulfill({ json: { live: false, floors: [] } });
     if (url.pathname === '/api/jobs') return route.fulfill({ json: [] });

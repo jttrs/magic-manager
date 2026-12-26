@@ -655,6 +655,58 @@ export type CardExploreOut = {
 };
 
 /**
+ * CardFunctionOut
+ */
+export type CardFunctionOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * About
+     */
+    about: string;
+    /**
+     * Depth
+     *
+     * How many functions sit above it (0 = top of its family).
+     */
+    depth: number;
+    /**
+     * Cards
+     *
+     * Cards in all of Magic that do this.
+     */
+    cards: number;
+    /**
+     * Owned
+     *
+     * Different cards you own that do this.
+     */
+    owned: number;
+};
+
+/**
+ * CardFunctionsOut
+ */
+export type CardFunctionsOut = {
+    /**
+     * Synced
+     *
+     * False until the tags are stored (job `functions.sync`).
+     */
+    synced: boolean;
+    /**
+     * Families
+     */
+    families: Array<FunctionFamilyOut>;
+};
+
+/**
  * CardOptionOut
  */
 export type CardOptionOut = {
@@ -2625,6 +2677,93 @@ export type DeckFromBrowserIn = {
 };
 
 /**
+ * DeckFunctionCardOut
+ */
+export type DeckFunctionCardOut = {
+    printing: PrintingOut;
+    /**
+     * Owned
+     *
+     * Copies owned across every printing of the card.
+     */
+    owned: number;
+    /**
+     * Free
+     *
+     * Owned copies no built deck has pledged, across printings.
+     */
+    free: number;
+    /**
+     * Inclusion Pct
+     *
+     * Share of this commander's decks running it, when known.
+     */
+    inclusion_pct: number | null;
+};
+
+/**
+ * DeckFunctionsIn
+ */
+export type DeckFunctionsIn = {
+    /**
+     * Cards
+     *
+     * The unsaved draft.
+     */
+    cards: Array<DraftCardIn>;
+    /**
+     * Functions
+     */
+    functions: Array<string>;
+    /**
+     * Match
+     */
+    match?: 'any' | 'all';
+    /**
+     * Q
+     *
+     * Narrow by card name.
+     */
+    q?: string;
+    /**
+     * Unused Only
+     */
+    unused_only?: boolean;
+    /**
+     * Limit
+     */
+    limit?: number;
+};
+
+/**
+ * DeckFunctionsOut
+ */
+export type DeckFunctionsOut = {
+    /**
+     * Functions
+     *
+     * The requested functions that exist.
+     */
+    functions: Array<string>;
+    /**
+     * Rule
+     *
+     * What was filtered on, in words.
+     */
+    rule: string;
+    /**
+     * Total
+     *
+     * Every match, past the limit too.
+     */
+    total: number;
+    /**
+     * Cards
+     */
+    cards: Array<DeckFunctionCardOut>;
+};
+
+/**
  * DeckLineOut
  */
 export type DeckLineOut = {
@@ -3772,6 +3911,42 @@ export type ForgetOut = {
      * Raw events removed. Daily counts carry no user key and stay.
      */
     deleted: number;
+};
+
+/**
+ * FunctionCardsOut
+ */
+export type FunctionCardsOut = {
+    /**
+     * Functions
+     *
+     * The requested functions that exist (unknown ids are left out).
+     */
+    functions: Array<string>;
+    /**
+     * Oracle Ids
+     *
+     * Cards doing any / all of them, sorted.
+     */
+    oracle_ids: Array<string>;
+};
+
+/**
+ * FunctionFamilyOut
+ */
+export type FunctionFamilyOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Functions
+     */
+    functions: Array<CardFunctionOut>;
 };
 
 /**
@@ -10837,6 +11012,88 @@ export type OracleTagCardsResponses = {
 };
 
 export type OracleTagCardsResponse = OracleTagCardsResponses[keyof OracleTagCardsResponses];
+
+export type CardFunctionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/card-functions';
+};
+
+export type CardFunctionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CardFunctionsOut;
+};
+
+export type CardFunctionsResponse = CardFunctionsResponses[keyof CardFunctionsResponses];
+
+export type CardFunctionCardsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Ids
+         *
+         * Comma-separated function ids.
+         */
+        ids?: string;
+        /**
+         * Match
+         */
+        match?: 'any' | 'all';
+    };
+    url: '/api/card-functions/cards';
+};
+
+export type CardFunctionCardsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CardFunctionCardsError = CardFunctionCardsErrors[keyof CardFunctionCardsErrors];
+
+export type CardFunctionCardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: FunctionCardsOut;
+};
+
+export type CardFunctionCardsResponse = CardFunctionCardsResponses[keyof CardFunctionCardsResponses];
+
+export type DeckByFunctionData = {
+    body: DeckFunctionsIn;
+    path: {
+        /**
+         * Slug
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/decks/{slug}/by-function';
+};
+
+export type DeckByFunctionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeckByFunctionError = DeckByFunctionErrors[keyof DeckByFunctionErrors];
+
+export type DeckByFunctionResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeckFunctionsOut;
+};
+
+export type DeckByFunctionResponse = DeckByFunctionResponses[keyof DeckByFunctionResponses];
 
 export type ArtSwapsData = {
     body: ArtSwapsIn;
