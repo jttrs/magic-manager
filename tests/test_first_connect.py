@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -76,4 +77,64 @@ def test_cli_command_can_fail_twice_on_a_new_db(tmp_path):
             capture_output=True, text=True, timeout=60)
         assert "deck with slug 'nope' not found" in out.stdout + out.stderr, out.stderr
         assert out.returncode != 0
+    assert _stored_versions(path) == [db.CURRENT_VERSION]
+
+
+@pytest.mark.parametrize("start_version", [0, db.CURRENT_VERSION - 1], ids=["new", "upgrade"])
+def test_two_first_connects_at_once_migrate_once(start_version, tmp_path, monkeypatch, _schema_template):
+    """The second connect arrives while the first is mid-migration: it waits, then finds
+    the work done instead of replaying it."""
+    path = tmp_path / "shared.db"
+    monkeypatch.setenv("MAGIC_MANAGER_DB", str(path))  # the pre-migration snapshot copies db_path()
+    monkeypatch.setattr(db, "_ensure_schema", _schema_template)
+    if start_version:
+        with monkeypatch.context() as m:
+            m.setattr(db, "CURRENT_VERSION", start_version)
+            with db.connect(path):
+                pass
+
+    applied, errors = [], []
+    first_is_migrating, second_has_started = threading.Event(), threading.Event()
+    apply = db._apply_migration
+
+    def slow_apply(conn, i):
+        applied.append(i)
+        if not first_is_migrating.is_set():
+            first_is_migrating.set()
+            second_has_started.wait(10)
+            second.join(0.5)  # time enough for an unguarded second connect to run into this one
+        apply(conn, i)
+
+    def run(started=None):
+        try:
+            if started:
+                started.set()
+            with db.connect(path):
+                pass
+        except Exception as e:  # noqa: BLE001 - reported by the assertion below
+            errors.append(e)
+
+    monkeypatch.setattr(db, "_apply_migration", slow_apply)
+    first = threading.Thread(target=run)
+    second = threading.Thread(target=run, args=(second_has_started,))
+    first.start()
+    assert first_is_migrating.wait(10)
+    second.start()
+    first.join(30)
+    second.join(30)
+
+    assert errors == []
+    assert applied == list(range(max(start_version, 1) + 1, db.CURRENT_VERSION + 1))
+    assert _stored_versions(path) == [db.CURRENT_VERSION]
+    assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == ["shared.db"]
+
+
+def test_processes_creating_one_db_at_once_all_succeed(tmp_path):
+    path = tmp_path / "shared.db"
+    procs = [subprocess.Popen(
+        [sys.executable, "-c", "from magic_manager import db\nwith db.connect(): pass"],
+        env={**os.environ, "MAGIC_MANAGER_DB": str(path)}, stderr=subprocess.PIPE, text=True)
+        for _ in range(4)]
+    errors = [p.communicate(timeout=60)[1] for p in procs]
+    assert [p.returncode for p in procs] == [0] * 4, errors
     assert _stored_versions(path) == [db.CURRENT_VERSION]
