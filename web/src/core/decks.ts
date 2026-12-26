@@ -9,7 +9,7 @@ import { TYPE_GROUPS, typeGroup } from './cardFacts';
 import { facetCounts, passes, type Facets } from './facets';
 import { fmtInt } from './format';
 import { treatmentLabels, type GuideCard, type GuideGroup } from './guideCard';
-import { matchesColors } from './mana';
+import { colorName, matchesColors } from './mana';
 import { DECK_STATUS, RECIPE_ORIGINS, type DeckStatus, type DecksSearch } from './search';
 
 export const DECK_GROUPS = ['set', 'year', 'kind', 'type', 'color', 'state'] as const;
@@ -111,11 +111,10 @@ export function optionCounts(rs: readonly RecipeOut[], f: RecipeFilters, thresho
   };
 }
 
-const COLOR_NAME: Record<string, string> = { C: 'Colorless', W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const MULTI = 'Multicolor';
 const COLOR_ORDER = ['Colorless', 'White', 'Blue', 'Black', 'Red', 'Green', MULTI];
 /** "White" for mono, the letters ("WU") for multicolor recipes. */
-export const colorLabel = (code: string): string => COLOR_NAME[code] ?? code;
+export const colorLabel = (code: string): string => colorName(code) ?? code;
 
 export type DeckGroup = { key: string; label: string; decks: RecipeOut[]; ready: number };
 
@@ -143,7 +142,7 @@ export function groupRecipes(rs: readonly RecipeOut[], by: DeckGroupBy, threshol
         return [r.deck_type, r.deck_type, ''];
       case 'color': {
         if (!r.color) return ['~', 'Not read yet', ''];
-        const g = COLOR_NAME[r.color] ?? MULTI;
+        const g = colorName(r.color) ?? MULTI;
         return [g, g, String(9 - COLOR_ORDER.indexOf(g))];
       }
     }

@@ -107,26 +107,24 @@ export function DecksView() {
             options={counts.status.map((o) => ({ value: o.value as DeckStatus, label: o.label, count: o.count }))}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <ColorToggles
-            label="Colors"
-            value={colors}
-            onChange={(colors) => set({ colors })}
-            labelExtra={
-              <InfoTip label="How do colors match?">
-                A deck’s colors are the color identities of all its cards. <b>Includes</b>: has every color you pick, maybe more. <b>Exactly</b>: those colors and no others. <b>Within</b>: no color you didn’t pick. Recipes not read yet have no known colors, so they’re left out.
-              </InfoTip>
-            }
+        <ColorToggles
+          label="Colors"
+          value={colors}
+          onChange={(colors) => set({ colors })}
+          labelExtra={
+            <InfoTip label="How do colors match?">
+              A deck’s colors are the color identities of all its cards. <b>Includes</b>: has every color you pick, maybe more. <b>Exactly</b>: those colors and no others. <b>Within</b>: no color you didn’t pick. Recipes not read yet have no known colors, so they’re left out.
+            </InfoTip>
+          }
+        />
+        {colors && colors !== 'c' && (
+          <Segmented
+            label="Color match"
+            value={match}
+            onChange={(match) => set({ match })}
+            options={[{ value: 'includes', label: 'Includes' }, { value: 'exact', label: 'Exactly' }, { value: 'within', label: 'Within' }]}
           />
-          {colors && colors !== 'c' && (
-            <Segmented
-              label="Color match"
-              value={match}
-              onChange={(match) => set({ match })}
-              options={[{ value: 'includes', label: 'Includes' }, { value: 'exact', label: 'Exactly' }, { value: 'within', label: 'Within' }]}
-            />
-          )}
-        </div>
+        )}
         <MultiSelect
           label="Source"
           noun="sources"

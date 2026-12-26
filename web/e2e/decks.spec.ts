@@ -74,6 +74,7 @@ test('the mana symbols filter by colour, and search finds a deck by its commande
   await colors.getByRole('button', { name: 'Colorless' }).click();
   await expect(colors.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('radio', { name: 'Exactly' })).toHaveCount(0);
+  await expect(list.getByRole('button')).toHaveCount(0); // no colourless deck here, and unread ones don't count
   await colors.getByRole('button', { name: 'Colorless' }).click();
   await page.getByRole('searchbox', { name: 'Deck, commander, set or author' }).fill('latveria');
   await expect(list.getByRole('button')).toHaveCount(1);

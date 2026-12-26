@@ -35,6 +35,9 @@ export function identitySymbols(colors: readonly string[]): string[] {
 export const COLORS = ['w', 'u', 'b', 'r', 'g', 'c'] as const;
 export const COLOR_NAME: Record<(typeof COLORS)[number], string> = { w: 'White', u: 'Blue', b: 'Black', r: 'Red', g: 'Green', c: 'Colorless' };
 
+/** One colour letter in words (`W` or `w` → "White"); undefined for anything else (`WU`). */
+export const colorName = (letter: string): string | undefined => COLOR_NAME[letter.toLowerCase() as keyof typeof COLOR_NAME];
+
 /** Colour letters from a URL: known ones only, in WUBRG order; colourless only on its own. */
 export function colorLetters(raw: string): string {
   const v = raw.toLowerCase();
