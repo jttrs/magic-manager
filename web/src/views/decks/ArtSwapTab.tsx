@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { artSwapsQuery, artTagsQuery } from '../../app/queries';
+import { artSwapsQuery, artTagsQuery, invalidateCardTags } from '../../app/queries';
 import { useJobAllowed } from '../../app/jobAccess';
 import { useDebounced } from '../../app/useDebounced';
 import { useJob } from '../../app/useJob';
@@ -274,9 +274,9 @@ function SyncTags() {
   const { live, start } = useJob();
   const [err, setErr] = useState<string | null>(null);
   const running = Boolean(live && live.status !== 'succeeded' && live.status !== 'failed');
-  const allowed = useJobAllowed('scryfall.sync_tags');
+  const allowed = useJobAllowed('cards.sync_tags');
   useEffect(() => {
-    if (live?.status === 'succeeded') void qc.invalidateQueries({ queryKey: ['art'] });
+    if (live?.status === 'succeeded') void invalidateCardTags(qc);
   }, [live?.status, qc]);
   if (!allowed) {
     return <EmptyNote title="Art themes aren’t loaded yet">Art themes come from Scryfall’s tags. {ADMIN_JOB_NOTE}</EmptyNote>;
@@ -285,7 +285,7 @@ function SyncTags() {
     <EmptyNote title="Art themes aren’t loaded yet">
       <span className="flex flex-col items-start gap-3">
         <span>Art themes come from Scryfall’s tags. Load them once (a few minutes) to find on-theme printings.</span>
-        <Button tone="paper" emphasis="primary" disabled={running} onClick={async () => setErr(await start('scryfall.sync_tags', { refresh: false }))}>
+        <Button tone="paper" emphasis="primary" disabled={running} onClick={async () => setErr(await start('cards.sync_tags', { refresh: false }))}>
           {running ? 'Loading art themes…' : 'Load art themes'}
         </Button>
         {live && running && <ProgressRule label="Loading art tags" done={live.done} total={live.total} message={live.log.at(-1)?.msg} verb="Loading" />}

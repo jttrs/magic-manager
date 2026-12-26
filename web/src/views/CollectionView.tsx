@@ -492,7 +492,7 @@ export function CollectionView() {
                 : fnCards.isError
                   ? `Couldn’t look up the card functions: ${(fnCards.error as Error).message}`
                   : !fnsStored
-                  ? 'No card functions stored yet, so nothing matches: run “Sync card functions” in Jobs, or reset the filters.'
+                  ? 'No card functions stored yet, so nothing matches: run “Sync card tags” in Jobs, or reset the filters.'
                   : `No card function “${goneFns.join('”, “')}” (it may have been renamed) — left out.`}
             </p>
           )}

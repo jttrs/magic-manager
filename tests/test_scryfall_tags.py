@@ -369,16 +369,6 @@ def test_cli_tags_sync_and_show(tmp_db, bulk, seed_cards, make_card):
     assert "functions: ramp" in r.output
 
 
-def test_sync_tags_job_spec(tmp_db, bulk):
-    from magic_manager.api import jobs
-
-    spec = jobs.get("scryfall.sync_tags")
-    events = []
-    res = spec.run(spec.input_model(), events.append)
-    assert "12 tags" in res.summary and events
-    assert res.artifacts[0].data["taggings"] == 9
-
-
 def test_preview_keeps_functional_tag_even_under_meta_root(tmp_db, monkeypatch):
     rows = [
         {"id": "fn", "slug": "fn", "label": "fn", "child_ids": ["x"], "taggings": []},

@@ -92,7 +92,7 @@ export function FunctionPicker({ value, onChange, tone = 'chrome' }: {
             <div className="min-h-0 overflow-y-auto overscroll-contain py-1">
               {q.isPending && <p role="status" className="px-3 py-1.5 text-sm text-on-chrome-muted">Loading…</p>}
               {q.isError && <p role="alert" className="px-3 py-1.5 text-sm text-danger">Couldn’t load the functions: {(q.error as Error).message}</p>}
-              {q.data?.synced === false && <p className="px-3 py-1.5 text-sm text-on-chrome-muted">No card functions stored yet: run “Sync card functions” in Jobs.</p>}
+              {q.data?.synced === false && <p className="px-3 py-1.5 text-sm text-on-chrome-muted">No card functions stored yet: run “Sync card tags” in Jobs.</p>}
               {q.data?.synced && shown.length === 0 && <p role="status" className="px-3 py-1.5 text-sm text-on-chrome-muted">No function matches “{text.trim()}”.</p>}
               {gone.map((x) => row(x, `${x} (no longer exists)`, INDENT[0], null))}
               {shown.map((fam) => {

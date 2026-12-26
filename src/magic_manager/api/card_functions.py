@@ -3,16 +3,14 @@ choice, the ones that fit a deck being edited, the cards similar to one,
 the cards that suit a commander, and the job that refreshes the stored tags. Adapts ``function_search`` / ``card_function_store`` — no logic here."""
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import card_function_store, function_search
+from .. import function_search
 from ..deck_edit import DraftCard
 from .decks import DraftCardIn
 from .ingest import PrintingOut
-from .jobs import Artifact, JobResult, JobSpec, ProgressEvent, ProgressFn, register
 
 MatchIn = Literal["any", "all"]
 OwnIn = Literal["all", "owned", "unused"]
@@ -34,7 +32,7 @@ class FunctionFamilyOut(BaseModel):
 
 
 class CardFunctionsOut(BaseModel):
-    synced: bool = Field(description="False until the tags are stored (job `functions.sync`).")
+    synced: bool = Field(description="False until the tags are stored (job `cards.sync_tags`).")
     families: list[FunctionFamilyOut]
 
 
@@ -90,7 +88,7 @@ class SimilarCardOut(BaseModel):
 
 
 class SimilarCardsOut(BaseModel):
-    synced: bool = Field(description="False until the tags are stored (job `functions.sync`).")
+    synced: bool = Field(description="False until the tags are stored (job `cards.sync_tags`).")
     functions: list[str] = Field(description="What the card does (labels); empty when no catalogued function covers it.")
     more: bool = Field(description="There are more than were asked for.")
     cards: list[SimilarCardOut]
@@ -128,7 +126,7 @@ class CommanderSectionOut(CommanderPageOut):
 
 
 class CommanderCardsOut(BaseModel):
-    synced: bool = Field(description="False until the tags are stored (job `functions.sync`).")
+    synced: bool = Field(description="False until the tags are stored (job `cards.sync_tags`).")
     name: str
     rule: str = Field(description="The deck rule the cards follow, in words.")
     functions: list[CommanderFunctionOut] = Field(description="What the commander does; empty when no function covers it.")
@@ -140,31 +138,3 @@ class CommanderCardsOut(BaseModel):
 def for_commander(name: str, skip: list[str], only: list[str], own: OwnIn, q: str, limit: int) -> CommanderCardsOut:
     return CommanderCardsOut.model_validate(
         function_search.for_commander(name, skip=skip, only=only, own=own, q=q, limit=limit))
-
-
-class SyncFunctionsInput(BaseModel):
-    """Tag every card by what its text does and store the result."""
-    refresh: bool = Field(False, description="Check for a newer card file and rebuild even if nothing changed.")
-
-
-def _run_sync(inp: SyncFunctionsInput, progress: ProgressFn) -> JobResult:
-    steps = 0
-
-    def _say(msg: str) -> None:
-        nonlocal steps
-        steps += 1
-        progress(ProgressEvent(steps, None, msg))
-
-    r = card_function_store.sync(refresh=inp.refresh, progress=_say)
-    return JobResult(summary=f"{r.cards:,} cards · {r.tags:,} functions {'already current' if r.skipped else 'stored'}",
-                     artifacts=[Artifact(kind="json", label="result", data=asdict(r))])
-
-
-SYNC_FUNCTIONS = register(JobSpec(
-    name="functions.sync",
-    title="Sync card functions",
-    description="Read every card's text from Scryfall's daily card file and store what each card does.",
-    input_model=SyncFunctionsInput,
-    run=_run_sync,
-    scope="catalog",
-))

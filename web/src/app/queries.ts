@@ -607,6 +607,12 @@ export const deckEarmarksQuery = (slug: string, cards: DraftCardIn[]) =>
     placeholderData: keepPreviousData,
   });
 
+/** Everything read from the stored card tags and functions: re-read it after a sync. */
+export const invalidateCardTags = (qc: QueryClient) => Promise.all(
+  [['collection'], ['decks'], ['compare'], ['explore'], ['card-functions'], ['oracle-tags'], ['art'], ['surf']]
+    .map((k) => qc.invalidateQueries({ queryKey: k })),
+);
+
 /** Everything a preference, variant-kind or family-rule change can alter: re-read it all. */
 export const invalidateCounting = (qc: QueryClient) => Promise.all(
   [['collection'], ['market'], ['jumpstart'], ['preferences', 'collection', 'families'], variantKindsQuery().queryKey]

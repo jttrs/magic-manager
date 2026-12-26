@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 from magic_manager import card_function_store as store
 from magic_manager import card_functions as cf
-from magic_manager import cli, config, db, layout, scryfall, split
+from magic_manager import cli, config, db, layout, scryfall, scryfall_tags, split
 
 FIXTURE = Path(__file__).parent / "fixtures" / "card_functions" / "corpus_sample.jsonl"
 
@@ -96,11 +96,12 @@ def test_an_empty_card_file_keeps_the_stored_tags(bulk):
 
 
 def test_cli_sync_and_status(bulk, monkeypatch):
+    monkeypatch.setattr(scryfall_tags, "sync_kinds", lambda **_kw: {})      # its own tests
     run = CliRunner().invoke
     assert "No card functions stored" in run(cli.app, ["functions", "status"]).output
     synced = run(cli.app, ["functions", "sync", "--json"])
     assert synced.exit_code == 0
-    assert json.loads(synced.stdout.splitlines()[-1])["skipped"] is False
+    assert json.loads(synced.stdout.splitlines()[-1])["functions"]["skipped"] is False
     assert "already current" in run(cli.app, ["functions", "sync"]).output
     assert json.loads(run(cli.app, ["functions", "status", "--json"]).stdout)["rules_current"] is True
 

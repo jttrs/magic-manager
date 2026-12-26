@@ -68,7 +68,7 @@ export function CardTagPicker({ functions, value, onChange, loading }: {
       <legend className={`flex w-full ${head}`}>{searching ? 'All Scryfall tags' : 'Tags you picked'}</legend>
       <div aria-live="polite">
         {searching && hits.data?.synced === false && (
-          <p className="px-3 py-1.5 text-sm text-on-chrome-muted">No card tags loaded yet: run “Sync card and art tags” in Jobs.</p>
+          <p className="px-3 py-1.5 text-sm text-on-chrome-muted">No card tags loaded yet: run “Sync card tags” in Jobs.</p>
         )}
         {searching && hits.data?.synced !== false && tagRows.length === 0 && (
           <p className="px-3 py-1.5 text-sm text-on-chrome-muted">{tagsPending ? 'Searching…' : `No card tag matches “${text.trim()}”.`}</p>
@@ -90,7 +90,7 @@ export function CardTagPicker({ functions, value, onChange, loading }: {
       labelId={`${id}-l`}
       extra={
         <InfoTip label="Where do card tags come from?">
-          <b>Functions</b> are common deck roles, read mostly from each card’s rules text. Search to pick any other tag from <b>Scryfall Tagger</b>, where Scryfall’s community tags what each card does. Both load from Jobs: “Sync card functions” and “Sync card and art tags”. A tag includes its more specific tags, and a card shows when it has <b>any</b> tag you pick.
+          <b>Functions</b> are common deck roles, read mostly from each card’s rules text. Search to pick any other tag from <b>Scryfall Tagger</b>, where Scryfall’s community tags what each card does. “Sync card tags” in Jobs loads both. A tag includes its more specific tags, and a card shows when it has <b>any</b> tag you pick.
         </InfoTip>
       }
     >
