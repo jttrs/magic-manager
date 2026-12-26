@@ -43,7 +43,7 @@ jobs:
       - run: uv sync --frozen
       # xdist: every test gets its own tmp DB/config (tests/conftest.py), so workers share nothing.
       # worksteal: an idle worker takes over tests queued behind another worker's slow ones.
-      - run: uv run pytest -q -p no:warnings -n auto --dist worksteal -rs --shard ${{ matrix.shard }}/2
+      - run: uv run pytest -q -p no:warnings -n auto --dist worksteal -rs --durations=10 --shard ${{ matrix.shard }}/2
 
   pytest:
     needs: pytest-shard
@@ -106,12 +106,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      # No --with-deps (9-23 s a runner): the runner image already has every library Chromium
+      # needs; all it added was fallback fonts (CJK, Thai, Cyrillic, FreeFont, Unifont) and a
+      # pango patch update, and no spec compares screenshots. If an image update ever drops a
+      # library, Chromium won't start and names it: add `playwright install-deps chromium`.
       - name: Install Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx --prefix web playwright install --with-deps chromium
-      - name: Install Chromium's system deps
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx --prefix web playwright install-deps chromium
+        run: npx --prefix web playwright install chromium
       # The suite mocks the API with recorded fixtures (no `mm serve`); the companion-extension
       # specs launch their own headless Chromium with the unpacked extension.
       - run: npm --prefix web run e2e -- ${{ matrix.args }} --reporter=list,html

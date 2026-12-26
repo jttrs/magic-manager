@@ -93,32 +93,59 @@ def _schema_template():
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _tag_cache():
-    """``card_functions.tag`` remembers its answer per (card, matching rules): many tests
-    tag the same fixture corpus with the same catalog (seconds each time). The key holds
-    the rules themselves, so a catalog with any rule changed is tagged afresh."""
+def _card_function_cache():
+    """``card_functions``' three slow pure steps (``tag``, ``explain``, ``overlaps``) remember
+    their answer per (card, catalog rules), and a regex is compiled once: many tests run the
+    same fixture corpus through the same catalog (seconds each time). The key holds the rules
+    themselves, so a catalog with any rule changed is worked out afresh. Yields the real
+    functions (tests/test_test_setup.py)."""
     from magic_manager import card_functions as cf
 
-    real, tags, rules = cf.tag, {}, {}
+    real = {name: getattr(cf, name) for name in ("tag", "explain", "overlaps", "_compile")}
+    answers, by_id, patterns = {}, {}, {}
 
-    def rules_of(catalog):
-        if id(catalog) not in rules:  # keeps the catalog alive, so its id is never reused
-            key = tuple((f.id, f.role, f.match, f.exclude, f.implies)
-                        for f in catalog.functions.values())
-            rules[id(catalog)] = (catalog, tags.setdefault(key, {}))
-        return rules[id(catalog)][1]
+    def known(catalog):
+        if id(catalog) not in by_id:  # keeps the catalog alive, so its id is never reused
+            key = (tuple((f.id, f.family, f.role, f.match, f.exclude, f.implies)
+                         for f in catalog.functions.values()),
+                   tuple((f.id, f.probe, f.ignore) for f in catalog.families.values()))
+            by_id[id(catalog)] = (catalog, answers.setdefault(key, {}))
+        return by_id[id(catalog)][1]
 
     def tag(card, catalog, *, text=None):
         if text is not None:
-            return real(card, catalog, text=text)
-        known = rules_of(catalog)
-        if card not in known:
-            known[card] = real(card, catalog)
-        return dict(known[card])
+            return real["tag"](card, catalog, text=text)
+        memo, key = known(catalog), ("tag", card)
+        if key not in memo:
+            memo[key] = real["tag"](card, catalog)
+        return dict(memo[key])
+
+    def explain(card, catalog, family, *, text=None):
+        if text is not None:
+            return real["explain"](card, catalog, family, text=text)
+        memo, key = known(catalog), ("explain", family, card)
+        if key not in memo:
+            memo[key] = real["explain"](card, catalog, family)
+        return list(memo[key])
+
+    def overlaps(card, catalog, *, text=None, tags=None):
+        if text is not None:
+            return real["overlaps"](card, catalog, text=text, tags=tags)
+        given = None if tags is None else tuple((f, e.via) for f, e in tags.items())
+        memo, key = known(catalog), ("overlaps", given, card)
+        if key not in memo:
+            memo[key] = real["overlaps"](card, catalog, tags=tags)
+        return list(memo[key])
+
+    def _compile(pattern, where):
+        if pattern not in patterns:
+            patterns[pattern] = real["_compile"](pattern, where)
+        return patterns[pattern]
 
     with pytest.MonkeyPatch.context() as m:
-        m.setattr(cf, "tag", tag)
-        yield
+        for f in (tag, explain, overlaps, _compile):
+            m.setattr(cf, f.__name__, f)
+        yield real
 
 
 # ---------- throwaway DB ----------
