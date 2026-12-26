@@ -1706,6 +1706,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         _run_python_hook(conn, i)
     if have < CURRENT_VERSION:
         _set_version(conn)
+        # executescript already committed the tables: commit their version too, or a
+        # caller that fails would roll it back and the next connect replay every migration.
+        conn.commit()
 
 
 def _set_version(conn: sqlite3.Connection) -> None:

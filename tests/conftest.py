@@ -34,7 +34,7 @@ def _schema_template():
     (~100 ms → ~1 ms, over a thousand times a run). The template is built by the real
     ``_ensure_schema``, one per migration list, so a test that patches ``db.MIGRATIONS``
     gets its own; a DB that already holds tables always takes the real path. As on the
-    real path, the version row is still uncommitted when a first ``connect()`` yields
+    real path, the version row is committed before a first ``connect()`` yields
     (tests/test_test_setup.py). Yields the real function."""
     from magic_manager import db
 
@@ -57,6 +57,7 @@ def _schema_template():
                 templates[key].backup(conn)
         if new:
             db._set_version(conn)
+            conn.commit()
         else:
             real(conn)
 
