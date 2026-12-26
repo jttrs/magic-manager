@@ -127,7 +127,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | counters | place (enabler) | `self` (+ adapt, evolve, outlast, explore, connive, endure, undying …), `others` (+ bolster, backup, mentor, support, amass, incubate, Mutagen tokens …) |
 | | payoff | `trigger` (counters are put on), `matters` (with counters on it, for each counter) |
 | | outlet / other | `remove` (a cost), `move` (counters of any kind, incl. a leaving creature's counters onto another), `double`, `proliferate` (+ "another counter of each kind") |
-| removal | target (enabler) | `destroy`, `exile` (not blink, which returns it), `damage` (burn that can hit a creature, incl. "choose target …, then … damage to that creature"), `shrink` (-N/-N, +N/-N, -1/-1 counters), `bounce` (to hand, or tuck onto or into a library; airbend), `lock` (an Aura, or a lasting effect, that leaves it in play but useless — can't attack or block, doesn't untap, loses its abilities: Pacifism, Claustrophobia, Darksteel Mutation), `fight` (fight and bite), `combat` (kills what it blocks or is blocked by — Basilisks, Cockatrice, Wall of Tears) — each incl. auras that act on the creature they enchant and "each opponent exiles/returns one they control" |
+| removal | target (enabler) | `destroy`, `exile` (not blink, which returns it), `damage` (burn that can hit a creature, incl. "choose target …, then … damage to that creature"), `shrink` (-N/-N, +N/-N, -1/-1 counters), `bounce` (to hand, or tuck onto or into a library; airbend), `lock` (an Aura, or a lasting effect, that leaves it in play but useless — can't attack or block, doesn't untap, loses its abilities: Pacifism, Claustrophobia, Darksteel Mutation; Dungeon Geists while it stays in play), `fight` (fight and bite), `combat` (kills what it blocks or is blocked by — Basilisks, Cockatrice, Wall of Tears) — each incl. auras that act on the creature they enchant and "each opponent exiles/returns one they control" |
 | | wipe (enabler) | `destroy`, `exile`, `damage`, `shrink`, `bounce` — all or each (or each one an opponent controls), incl. overload |
 | draw | you (enabler) | `one` (a card, incl. cycling, blitz, "target/each player draws a card"), `many` (two or more, X, that many, a card for each), `engine` (a recurring trigger or an ability that doesn't use the card up), `clue` (investigate, Clue tokens), `monarch` (you become the monarch) |
 | | other enablers | `loot` (draw then discard, discard then draw — incl. across two sentences and an additional-cost discard —, connive, learn, recruit, Blood tokens), `wheel` (a hand discarded, shuffled or exiled — or any number of cards from it — then a new one drawn), `others` (another player draws: target/each opponent, a controller or owner, gift a card, an opponent becomes the monarch) |
@@ -177,7 +177,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | | other (payoff) | `shared` (all creatures, or all of a kind, whoever controls them: Crusade), `base` (sets your creatures' base power: Mirror Entity), `double` (doubles their power: Unnatural Growth), `keyword` (your team has first strike, double strike, vigilance, deathtouch or reach: Serra's Blessing) |
 | burn | damage (enabler) | `damage.target` (any target, or a player you choose: Lightning Bolt, Lava Spike), `damage.each` (each opponent or every player: Guttersnipe, Earthquake), `damage.that` (a player it names — the defending player, "that player", a permanent's controller: Sulfuric Vortex, Smash to Smithereens) |
 | | lose life (enabler) | `lose.target` (Sign in Blood), `lose.each` (Corpse Knight, Gray Merchant, extort, Wicked Roles), `lose.that` (Bitter Downfall, afflict) |
-| | enablers | `engine` (any of these on a recurring trigger, or an ability that doesn't use the card up: Prodigal Sorcerer), `more` (extra, double or triple damage or life loss: Torbran, Fiery Emancipation, Wound Reflection) |
+| | enablers | `engine` (any of these on a recurring trigger, or an ability that doesn't use the card up: Prodigal Sorcerer; not a trigger that lasts one turn, an exhaust or power-up ability, or one that sacrifices the card), `more` (extra, double or triple damage or life loss: Torbran, Fiery Emancipation, Wound Reflection) |
 | | matters (payoff) | `matters` (an opponent loses life or is dealt damage, or did this turn; bloodthirst, spectacle, speed: Exquisite Blood) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
@@ -214,7 +214,8 @@ Burn: a card that can hit a creature or a player ("any target") is both
 to you, and damage that is prevented, redirected or replaced are family
 `ignore`s. Known gaps, listed as Tagger misses: a permanent handed to an
 opponent that damages its controller (Jinxed Idol), a life payment ("unless
-that player pays 3 life"), and cards that name another card. Tagger's
+that player pays 3 life"), cards that name another card, and effects that set a
+player's life total (Magister Sphinx). Tagger's
 `burn-player`, `burn-player-each`, `burn-any` and `opponent-loses-life` overlap, so
 all four sit on every `burn.damage` function and the last also on `burn.lose`.
 
@@ -465,6 +466,11 @@ sign-off. The wording that caused them:
 - **"Targets" is a verb too.** "A spell that targets this creature, each
   opponent loses 1 life" isn't a target opponent (Tormented Hero): match
   `target`, not `targets?`, before a player.
+- **A new function needs its wording in the family's `probe`.** Otherwise
+  mining and drift can't see what it misses (lockdown wording, at first).
+- **An effect can sit sentences after its trigger.** "Whenever …, put a counter
+  on it. Then it deals 2 damage to each opponent" repeats just the same
+  (Thundering Raiju): read it with a text rule.
 - **"Exile target" may be a spell.** "Exile target spell" is a counterspell,
   not removal (Spell Queller).
 - **An ability granted to a land isn't the card's.** "Target land gains
