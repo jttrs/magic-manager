@@ -155,6 +155,16 @@ def test_archidekt_tokens_category_only_holds_tokens_that_are_tokens(tmp_db, fak
     assert {r.scryfall_id: r.board for r in decks_mod.deck_show("toks")} == {"1": "main", "2": "token", "3": "maybe"}
 
 
+def test_archidekt_categories_left_out_of_the_deck_are_maybes():
+    def item(name, cats):
+        return {"quantity": 1, "categories": cats, "card": {"uid": name, "oracleCard": {"name": name, "layout": "normal"}}}
+
+    data = {"categories": [{"name": "Extras", "includedInDeck": False}, {"name": "Ramp", "includedInDeck": True},
+                           {"name": "Commander", "includedInDeck": True}],
+            "cards": [item("a", ["Extras"]), item("b", ["Ramp", "Extras"]), item("c", ["Commander"]), item("d", [])]}
+    assert [c["board"] for c in decksource.parse_archidekt(data)] == ["maybe", "main", "commander", "main"]
+
+
 def test_parse_mtggoldfish_delegates_to_parse_text():
     text = "\n".join([
         "1 Sol Ring (tst) 1",
@@ -525,7 +535,7 @@ def mythichub_tab(monkeypatch):
     import import_deck
     from magic_manager import browser_launch, storefetch, tabs
     url = f"https://mythichub.com/decks/{_MH['deck']['id']}?utm_medium=qr"
-    state = {"answers": [], "wakes": [], "tabs": [(url, "Deck", 1, 1)]}
+    state = {"answers": [], "wakes": [], "tabs": [("https://mythichub.com/", "Home", 1, 1), ("https://mythichub.com/decks", "Decks", 1, 2), (url, "Deck", 1, 3)]}
     monkeypatch.setattr(browser_launch, "refused", lambda: False)
     monkeypatch.setattr(tabs, "read_tabs", lambda *_a, **_k: tabs.collect(state["tabs"], browser="chrome"))
     monkeypatch.setattr(storefetch, "wake_tab", lambda u, *, gone, reload=False: state["wakes"].append((u, reload)))
@@ -556,6 +566,10 @@ def test_fetch_mythichub_failures_say_what_to_do(mythichub_tab, monkeypatch):
     with pytest.raises(RuntimeError, match="finish the check in the tab") as e:
         script.fetch_mythichub(did)
     assert scraper_health.classify_error(str(e.value)) == ("unverified", "scrape.blocked")
+    state["answers"] = [{"title": "Not found", "deck": None, "absent": True}] * 2
+    with pytest.raises(RuntimeError, match="private or removed") as e:
+        script.fetch_mythichub(did)
+    assert scraper_health.classify_error(str(e.value))[0] == "unverified"  # never flags the importer down
     state["answers"] = [{"title": "Deck", "deck": None}] * 2  # changed page → "no cards parsed" → flagged
     assert script.fetch_mythichub(did)[0] == []
     state["tabs"] = []

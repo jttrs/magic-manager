@@ -189,15 +189,23 @@ def fetch_moxfield(deck_id: str, *, fresh: bool) -> tuple[list[dict], str | None
 # address's deck counts: after in-page navigation the embedded data is the old deck.
 _MYTHICHUB_JS = (
     "(function(id){"
-    "var el = document.getElementById('__NEXT_DATA__'), d = null;"
+    "var el = document.getElementById('__NEXT_DATA__'), d = null, read = false;"
     "try { d = JSON.parse(el.textContent).props.pageProps.trpcState.json.queries"
-    ".map(function(q){return q.state.data}).filter(function(x){return x && x.id === id && Array.isArray(x.cards)})[0] } catch (e) {}"
-    "return JSON.stringify({title: document.title, deck: d ? {id: d.id, name: d.name, owner: {username: (d.owner || {}).username},"
+    ".map(function(q){return q.state.data}).filter(function(x){return x && x.id === id})[0]; read = !d; } catch (e) {}"
+    "if (d && !Array.isArray(d.cards)) d = null;"
+    "return JSON.stringify({title: document.title, absent: read, deck: d ? {id: d.id, name: d.name, owner: {username: (d.owner || {}).username},"
     "cards: d.cards.map(function(c){var m = c.multiverseCard || {};"
     "return {amount: c.amount, finish: c.finish, role: c.role, multiverseCard: {scryfallId: m.scryfallId, name: m.name,"
     "setCode: m.setCode, collectorNumberStr: m.collectorNumberStr}}})} : null})"
     "})('%s')"
 )
+
+
+def _is_mythichub(url: str) -> bool:
+    try:
+        return decksource.source_of(url) == "mythichub"
+    except ValueError:
+        return False
 
 
 def fetch_mythichub(deck_id: str) -> tuple[list[dict], str | None, str | None]:
@@ -208,7 +216,7 @@ def fetch_mythichub(deck_id: str) -> tuple[list[dict], str | None, str | None]:
                            "reach. Use the deck's Export on MythicHub and paste the list instead.")
     uuid.UUID(deck_id)  # goes into the page script: never anything but a uuid
     read = tabs.read_tabs("chrome")
-    url = next((t.url for t in read.tabs if t.host.endswith("mythichub.com") and decksource.deck_id_from_url(t.url) == deck_id), None)
+    url = next((t.url for t in read.tabs if f"/decks/{deck_id}" in t.url.lower() and _is_mythichub(t.url)), None)
     gone = "Open the MythicHub deck in Chrome, then import it again: it's read from the open tab."
     if url is None:
         raise RuntimeError(" ".join([gone, *read.warnings]))
@@ -220,6 +228,8 @@ def fetch_mythichub(deck_id: str) -> tuple[list[dict], str | None, str | None]:
     if not data["deck"]:
         if "just a moment" in str(data.get("title")).lower():
             raise RuntimeError("MythicHub blocked the page behind its browser check: finish the check in the tab, then import again.")
+        if data.get("absent"):  # the page reads fine, it just holds no such deck
+            raise RuntimeError("MythicHub's page doesn't show this deck: it may be private or removed.")
         return [], None, None  # → "no cards parsed": the page's data changed shape
     p = decksource.payload_from_mythichub(data["deck"])
     return _cards_or_empty(p["cards"], data["deck"]["cards"] == []), p["name"], p["author"]

@@ -68,6 +68,10 @@ Small PRs, one per item.
   when the owned-family set changes (local files only, ~5 min). If that gets annoying, top up
   only the new roots (`mm prices backfill --families <new>`) automatically instead.
 
+- **Archidekt decks via the companion — categories left out of the deck:** the server import files
+  a category marked "not in the deck" as Maybe; the companion's reader
+  (`extension/src/readers/archidekt-deck.js`) doesn't send that mark, so those cards still land in
+  the main deck. Send the excluded category names (strict model + golden + version bump).
 - **Collection's all-families payload:** Collection now opens on every family you own, which
   sends every catalogued printing of ~37 families (~19 MB uncompressed, ~1.5 s on the owner's
   data) even though Missing is off by default. Let `GET /api/collection` skip unowned printings

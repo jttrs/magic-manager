@@ -244,6 +244,8 @@ def parse_archidekt(data: dict) -> list[dict]:
     ``oracleCard.name``.
     """
     out: list[dict] = []
+    excluded = {str(c.get("name")).lower() for c in data.get("categories") or []
+                if isinstance(c, dict) and c.get("includedInDeck") is False}
     for item in data.get("cards") or []:
         card = item.get("card") or {}
         edition = card.get("edition") or {}
@@ -251,7 +253,8 @@ def parse_archidekt(data: dict) -> list[dict]:
         qty = _first(item, "quantity", "qty", default=1)
         modifier = str(item.get("modifier") or "").lower()
         finish = "foil" if modifier in _FOIL_MODIFIERS else "nonfoil"
-        board, category = _archidekt_board(item.get("categories") or [], _first(oracle, "layout") or _first(card, "layout"))
+        board, category = _archidekt_board(item.get("categories") or [], _first(oracle, "layout") or _first(card, "layout"),
+                                          excluded)
         out.append(_norm(
             qty, board, finish,
             scryfall_id=_first(card, "uid", "scryfallId", "scryfall_id"),
@@ -263,7 +266,8 @@ def parse_archidekt(data: dict) -> list[dict]:
     return out
 
 
-def _archidekt_board(categories: list, layout: str | None = None) -> tuple[str, str | None]:
+def _archidekt_board(categories: list, layout: str | None = None,
+                     excluded: frozenset[str] | set[str] = frozenset()) -> tuple[str, str | None]:
     """Map an Archidekt category list to (board, preserved_category_string).
 
     A reserved category (Commander/Sideboard/Maybeboard/…) picks the board;
@@ -271,6 +275,8 @@ def _archidekt_board(categories: list, layout: str | None = None) -> tuple[str, 
     reference. The first reserved match wins. A card in a "Tokens" category goes
     on the token board only when its ``layout`` is a token's; without a layout
     (the companion's payload) it stays main and :func:`import_deck` settles it.
+    ``excluded`` = the deck's own categories marked "not in the deck": a card whose
+    primary (first) category is one of them is a maybe, like the Maybeboard.
     """
     cats = [str(c) for c in categories if c]
     if util.is_token_layout(layout):
@@ -279,6 +285,8 @@ def _archidekt_board(categories: list, layout: str | None = None) -> tuple[str, 
         board = ARCHIDEKT_CATEGORY_BOARD_MAP.get(c.lower())
         if board is not None:
             return board, c
+    if cats and cats[0].lower() in excluded:
+        return "maybe", cats[0]
     return "main", (cats[0] if cats else None)
 
 
