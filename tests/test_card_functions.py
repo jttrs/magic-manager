@@ -965,3 +965,28 @@ def test_tokens_in_any_layout_are_not_deck_cards():
             "card_faces": [{"name": "Wicked", "oracle_text": "Enchant creature"},
                            {"name": "Cursed", "oracle_text": "Enchant creature"}]}
     assert cf.card_from_scryfall(role) is None
+
+
+BASIC = "search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
+
+
+@pytest.mark.parametrize("text, ramp, fetch", [
+    # Trades itself for one land: a fetch land, not ramp.
+    (f"When this land enters, sacrifice it. When you do, {BASIC}", False, True),
+    (f"When this land enters, you may sacrifice it. If you do, {BASIC}", False, True),
+    (f"{{2}}, {{T}}, Sacrifice this land: Destroy target nonbasic land. {BASIC.capitalize()}", False, True),
+    # Sacrifices itself for two: both.
+    ("When this land enters, sacrifice it. When you do, search your library for a basic Forest card and a "
+     "basic Plains card, put them onto the battlefield tapped, then shuffle.", True, True),
+    # Stays on the battlefield: ramp.
+    (f"When this land enters, you may pay {{2}}. When you do, {BASIC}", True, False),
+    (f"{{4}}, {{T}}: Scry 1. You may {BASIC}", True, False),
+])
+def test_a_land_that_trades_itself_for_one_land_is_not_ramp(catalog, text, ramp, fetch):
+    tags = cf.tag(_card(text, name="Test Land", type_line="Land"), catalog)
+    assert ("ramp.land.put" in tags, "land.put.search.fetch" in tags) == (ramp, fetch)
+
+
+def test_two_abilities_are_not_read_as_one_fetch(catalog):
+    text = f"{{T}}, Sacrifice this land: Draw a card.\n{{5}}, {{T}}: Scry 1. You may {BASIC}"
+    assert "land.put.search.fetch" not in cf.tag(_card(text, name="Test Land", type_line="Land"), catalog)
