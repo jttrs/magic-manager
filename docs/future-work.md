@@ -77,6 +77,11 @@ Small PRs, one per item.
   (the web route does) — a restore in flight could race the delete.
 - **Split paths with spaces/symlinks:** `db._open_split` opens through `file:` URIs; no test covers
   a data dir whose path has spaces or symlinks.
+- **A failed first command breaks a brand-new DB:** `db._ensure_schema` leaves its version row
+  uncommitted, so when the first command on a new file fails (`mm deck show nope`), the rollback
+  drops the version but keeps the tables, and every later command replays the migrations and dies
+  with `duplicate column name: flavor_name`. Commit right after `_set_version`, with a test
+  (`tests/test_test_setup.py` pins that the test template behaves like the real path).
 - **Flaky earmark migration test:** confirm
   `tests/test_card_earmarks.py::test_v37_migration_single_and_split` is stable in CI history
   (reported order-dependent before #196).

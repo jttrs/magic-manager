@@ -33,28 +33,36 @@ def _schema_template():
     """A brand-new DB is copied from a template instead of replaying every migration
     (~100 ms → ~1 ms, over a thousand times a run). The template is built by the real
     ``_ensure_schema``, one per migration list, so a test that patches ``db.MIGRATIONS``
-    gets its own; a DB that already holds tables always takes the real path."""
+    gets its own; a DB that already holds tables always takes the real path. As on the
+    real path, the version row is still uncommitted when a first ``connect()`` yields
+    (tests/test_test_setup.py). Yields the real function."""
     from magic_manager import db
 
     real, templates, lock = db._ensure_schema, {}, threading.Lock()
 
     def ensure(conn):
-        if conn.in_transaction or conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
-            return real(conn)
         key = (db.CURRENT_VERSION, tuple(db.MIGRATIONS))
-        with lock:  # web tests connect from server threads
-            if key not in templates:
+        with lock:  # web tests connect from server threads; backup() replaces the whole file
+            new = not (conn.in_transaction
+                       or conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone())
+            if new and key not in templates:
                 t = sqlite3.connect(":memory:", factory=db.Connection, check_same_thread=False)
                 t.row_factory = sqlite3.Row
                 t.execute("PRAGMA foreign_keys = ON")
                 real(t)
+                t.execute("DELETE FROM schema_version")
                 t.commit()
                 templates[key] = t
-            templates[key].backup(conn)
+            if new:
+                templates[key].backup(conn)
+        if new:
+            db._set_version(conn)
+        else:
+            real(conn)
 
     with pytest.MonkeyPatch.context() as m:
         m.setattr(db, "_ensure_schema", ensure)
-        yield
+        yield real
     for t in templates.values():
         t.close()
 
