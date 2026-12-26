@@ -242,11 +242,11 @@ export function ExploreView() {
           {!byText && role === 'commander' && search.groupBy === 'function' && cmdView && (
             cmdView.tagged ? (
               <p className="mx-sheet mb-2 text-sm leading-relaxed text-ink-muted">
-                Deck roles from each card’s rules text, plus Scryfall Tagger. A card with several roles is listed under each; column totals count it once.
+                Deck roles from each card’s rules text and Scryfall Tagger. A card with several roles is listed under each; column totals count it once.
               </p>
             ) : (
               <p role="note" className="mx-sheet mb-2 text-sm leading-relaxed text-ink-muted">
-                No Scryfall function tags yet — run <Link to="/jobs" className="text-ink underline">Sync card and art tags</Link>, then reload.
+                No card functions yet — run <Link to="/jobs" className="text-ink underline">Sync card functions</Link> and <Link to="/jobs" className="text-ink underline">Sync card and art tags</Link>, then reload.
               </p>
             )
           )}

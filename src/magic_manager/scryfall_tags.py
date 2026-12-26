@@ -78,7 +78,7 @@ class FunctionRoot:
     """A curated function root resolved against the local tag hierarchy:
     ``tag_ids`` is the root tag(s) PLUS every descendant. With ``function_ids``
     (card functions) the root is those plus ``keep_ids`` (the subtrees of its
-    ``keep`` tags) once the card functions are synced; without, its tags alone."""
+    ``keep`` tags) once the stored card functions have them; without, its tags alone."""
     key: str
     label: str
     tag_ids: frozenset[str]
@@ -289,13 +289,16 @@ def _groups(c: sqlite3.Connection, roots: Sequence[FunctionRoot], oracle_ids: Se
     """``{oracle_id: [root_key…]}`` in config order — the ONE rule for which
     function roots a card is in. A root with card functions: any of them (their
     parents are stored rows, so a group id matches everything below it) or any
-    ``keep`` tag. Any other root — and every root until the card functions are
-    synced — is its tags. Cards in no root are absent."""
-    wanted = sorted({f for r in roots for f in r.function_ids})
-    synced = bool(wanted) and c.execute("SELECT 1 FROM card_function_tags LIMIT 1").fetchone() is not None
+    ``keep`` tag. Any other root is its tags; so is one naming an id the table has
+    no card for (never synced, or synced before the catalog had that function —
+    every function has cards). Cards in no root are absent."""
+    stored = {f for f in {f for r in roots for f in r.function_ids}
+              if c.execute("SELECT 1 FROM card_function_tags WHERE function_id = ? LIMIT 1", (f,)).fetchone()}
+    by_function = {r.key for r in roots if r.function_ids and r.function_ids <= stored}
+    wanted = sorted({f for r in roots if r.key in by_function for f in r.function_ids})
     ids = list(dict.fromkeys(o for o in oracle_ids if o))
     fns: dict[str, set[str]] = {}
-    if synced:
+    if wanted:
         size = _CHUNK - len(wanted)
         for i in range(0, len(ids), size):
             chunk = ids[i:i + size]
@@ -307,7 +310,7 @@ def _groups(c: sqlite3.Connection, roots: Sequence[FunctionRoot], oracle_ids: Se
     for oid in ids:
         tids, fids = {t for t, _ in raw.get(oid, ())}, fns.get(oid, set())
         keys = [r.key for r in roots
-                if (r.function_ids & fids or r.keep_ids & tids if synced and r.function_ids else r.tag_ids & tids)]
+                if ((r.function_ids & fids or r.keep_ids & tids) if r.key in by_function else r.tag_ids & tids)]
         if keys:
             out[oid] = keys
     return out

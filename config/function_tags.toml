@@ -11,8 +11,8 @@
 #   - it has any of the group's `functions`, or any tag marked `keep = true`;
 #   - a group with no `functions` is its tags alone (Cantrip, Combat trick, Extra
 #     combat, Mana sink, Utility land: the catalog has no equivalent);
-#   - until the card functions are synced (`mm functions sync`), every group is its
-#     tags alone — so `tags` stays filled in for each one.
+#   - until the stored card functions (`mm functions sync`) have every id the group
+#     names, it is its tags alone — so `tags` stays filled in for each one.
 #
 # This file is OPTIONAL — config.py ships the same defaults baked in.
 #
@@ -21,18 +21,25 @@
 #     Mana creatures (Arbor Elf untaps a land), Board wipe (Slaughter the Strong),
 #     Recursion and Reanimation (escape, cast from the graveyard), Graveyard hate
 #     (Endurance, Dryad Militant), +1/+1 counters (Opal Palace).
-#   - Ramp keeps `mana-dork` and Removal keeps `sweeper`, so a narrower group always
+#   - Ramp keeps `mana-dork`, Card draw `cantrip` and Removal `sweeper`, so a narrower group always
 #     sits inside its umbrella: Ramp ⊃ Mana rocks, Mana creatures, Land ramp;
-#     Removal ⊃ Board wipe; Recursion ⊃ Reanimation.
+#     Card draw ⊃ Cantrip; Removal ⊃ Board wipe; Recursion ⊃ Reanimation.
+#   - Card draw is you drawing: `draw.others` is mostly removal that hands an opponent
+#     a card.
 #   - Ramp has no plain lands (Urza's Tower) and no removal that gives an opponent a
 #     land (Path to Exile); Land ramp has no "put any permanent into play".
 #   - Burn = damage to players or to creatures, so it overlaps Removal; fighting and
-#     biting are Removal only. Life loss is Lifegain's drain, not Burn.
-#   - Removal counts edicts (`sacrifice.forces`); Board wipe doesn't.
+#     biting are Removal only. Life loss isn't Burn; it has a group only when it
+#     also gains you life (Lifegain).
+#   - Removal counts edicts (`sacrifice.forces`); Board wipe has only
+#     the mass edicts Tagger calls sweepers (Killing Wave).
 #   - Token maker = makes any token (one is enough; Treasure, Food and Clues too).
 #   - +1/+1 counters leaves out creatures that only grow themselves
-#     (`counters.place.self`): a keyword, not a deck role. The same goes for Evasion
-#     and Haste enabler (given to others) and Protection (not the card's own hexproof).
+#     (`counters.place.self`) unless Tagger lists them: a keyword, not a deck role. The
+#     same goes for Evasion and Haste enabler (given to others) and Protection (not the
+#     card's own hexproof or `protect.prevent.self`).
+#   - Death trigger leaves out `dies.trigger.this_turn` (morbid): a condition, not a
+#     trigger. Recursion leaves out `graveyard.return.search`: Surgical Extraction hates.
 #   - Discard = makes players discard, not your own discard outlets. Mill includes
 #     surveil and digging, which fill your own graveyard.
 #
@@ -81,7 +88,10 @@ tags = [
 key = "draw"
 label = "Card draw"
 functions = ["draw.you", "draw.loot", "draw.wheel"]
-tags = [{ id = "b6448c45-ce65-4848-aa98-2151e4e07437", slug = "draw" }]
+tags = [
+  { id = "b6448c45-ce65-4848-aa98-2151e4e07437", slug = "draw" },
+  { id = "42313c19-8be2-47d9-9d3a-99c39725b87d", slug = "cantrip", keep = true },
+]
 
 [[roots]]
 key = "cantrip"
@@ -130,7 +140,14 @@ tags = [{ id = "c768d2ec-3264-4a90-a98f-bea8467857d3", slug = "tutor" }]
 [[roots]]
 key = "recursion"
 label = "Recursion"
-functions = ["graveyard.return", "graveyard.self.return", "graveyard.cast_from", "land.play.from_graveyard"]
+functions = [
+  "graveyard.return.battlefield",
+  "graveyard.return.hand",
+  "graveyard.return.library",
+  "graveyard.self.return",
+  "graveyard.cast_from",
+  "land.play.from_graveyard",
+]
 tags = [{ id = "82b824ad-648f-467f-a190-2e0fa9a795d2", slug = "recursion", keep = true }]
 
 [[roots]]
@@ -154,7 +171,14 @@ tags = [{ id = "486b89e1-bd1c-4cbc-8aaf-5e9249478650", slug = "hate-graveyard", 
 [[roots]]
 key = "protection"
 label = "Protection"
-functions = ["protect.give", "protect.you", "protect.prevent"]
+functions = [
+  "protect.give",
+  "protect.you",
+  "protect.prevent.fog",
+  "protect.prevent.shield",
+  "protect.prevent.source",
+  "protect.prevent.redirect",
+]
 tags = [{ id = "6e2cdc7c-b02c-4b59-a171-f93723721b79", slug = "protection" }]
 
 [[roots]]
@@ -224,7 +248,16 @@ tags = [{ id = "c7bd55a7-1ea0-49da-b25e-0be470fbe8ec", slug = "sacrifice-outlet"
 [[roots]]
 key = "death-trigger"
 label = "Death trigger"
-functions = ["dies.trigger"]
+functions = [
+  "dies.trigger.yours",
+  "dies.trigger.opponent",
+  "dies.trigger.any",
+  "dies.trigger.self",
+  "dies.trigger.attached",
+  "dies.trigger.damaged",
+  "dies.trigger.delayed",
+  "dies.trigger.doubler",
+]
 tags = [{ id = "3bcd7cdd-61ca-42dd-adc5-1a695eaec2d2", slug = "death-trigger" }]
 
 [[roots]]
