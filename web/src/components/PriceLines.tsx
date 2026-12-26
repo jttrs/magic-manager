@@ -8,8 +8,8 @@ import { ChartFrame, LineSwatch, lineProps } from './ChartFrame';
 export function PriceLines({ chart, what }: { chart: PriceChart; what: string }) {
   const [at, setAt] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-  // A new window can have fewer days than the one the pointer was on.
-  const stop = at == null ? undefined : chart.days[at];
+  // Kept as a position, so new data under a still pointer reads the day now there.
+  const stop = at == null ? undefined : chart.days[nearestDay(chart, at)];
   const one = chart.lines.length === 1;
   return (
     <div className="flex flex-col gap-2">
@@ -28,7 +28,7 @@ export function PriceLines({ chart, what }: { chart: PriceChart; what: string })
         from={fmtPriceDay(chart.from)}
         to={fmtPriceDay(chart.to)}
         summary={chart.summary}
-        onPoint={(x) => setAt(x == null ? null : nearestDay(chart, x))}
+        onPoint={setAt}
         overlay={stop && (
           <>
             <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-rule-strong" style={{ left: `${stop.x}%` }} />
@@ -45,7 +45,7 @@ export function PriceLines({ chart, what }: { chart: PriceChart; what: string })
         <thead>
           <tr className="border-b border-rule-strong text-left text-xs voice-semi text-ink-muted">
             <th scope="col" className="py-1 pr-2 font-medium">{what}</th>
-            {['First', 'Low', 'High', 'Now'].map((h) => <th key={h} scope="col" className="py-1 pl-2 text-right font-medium">{h}</th>)}
+            {['First', 'Low', 'High', 'Latest'].map((h) => <th key={h} scope="col" className="py-1 pl-2 text-right font-medium">{h}</th>)}
           </tr>
         </thead>
         <tbody>

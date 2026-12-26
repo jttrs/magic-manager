@@ -11,6 +11,7 @@ const FINISH = { nonfoil: 'Nonfoil', foil: '✦ Foil' };
 /** The inspector's Price history section: this exact printing, one line per finish. */
 export function CardPriceHistory({ scryfallId }: { scryfallId: string }) {
   const id = useId();
+  const period = useId();
   const [window, setWindow] = useState<PriceWindow>('1y');
   const q = useQuery(cardPricesQuery(scryfallId));
   const series = useMemo(() => (q.data?.series ?? []).map((s) => ({ key: s.finish, label: FINISH[s.finish], points: s.points })), [q.data]);
@@ -19,7 +20,12 @@ export function CardPriceHistory({ scryfallId }: { scryfallId: string }) {
     <section aria-labelledby={id} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-1">
         <h3 id={id} className="text-sm voice-semi font-medium text-ink">Price history</h3>
-        {series.length > 0 && <SettingsChoice<PriceWindow> labelId={id} value={window} onChange={setWindow} options={PRICE_WINDOWS} />}
+        {series.length > 0 && (
+          <>
+            <span id={period} className="sr-only">Period</span>
+            <SettingsChoice<PriceWindow> labelId={period} value={window} onChange={setWindow} options={PRICE_WINDOWS} />
+          </>
+        )}
       </div>
       {q.isPending ? (
         <p role="status" className="text-sm text-ink-muted">Loading prices…</p>

@@ -560,12 +560,9 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
         return collection_api.family_view(families)
 
     @app.get("/api/collection/price-trend", response_model=price_trends_api.CollectionTrendOut, tags=["collection"])
-    def collection_price_trend(families: Annotated[list[str] | None, Query(max_length=200)] = None,
+    def collection_price_trend(families: Annotated[list[str] | None, Query()] = None,
                                window: price_trends_api.WindowIn = "1y"):
-        try:
-            return price_trends_api.collection(families or [], window)
-        except LookupError as e:
-            raise HTTPException(404, str(e)) from e
+        return price_trends_api.collection(families or [], window)
 
     @app.post("/api/collection/buy-list", response_model=collection_api.BuyListOut, tags=["collection"])
     def collection_buy_list(body: collection_api.BuyListIn):

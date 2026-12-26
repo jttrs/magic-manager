@@ -153,13 +153,16 @@ def basket(selector: str, *, owned: bool) -> list[Item]:
 def family_basket(families: Iterable[str]) -> list[Item]:
     """Every copy you own in these set families (Collection's family rule, promos
     and tokens included), weighted by copies; no families = everything you own.
-    ``LookupError`` for a code no family has."""
+    A code no family has is skipped, as Collection skips it."""
     from . import family_status
     codes: set[str] = set()
     asked = False
     for code in families:
         asked = True
-        parent, _name, related = family_status.resolve_family(code)
+        try:
+            parent, _name, related = family_status.resolve_family(code)
+        except LookupError:
+            continue
         codes |= family_status._family_code_set(parent, related)
     items = basket("inventory", owned=True)
     return [i for i in items if i.set_code.lower() in codes] if asked else items

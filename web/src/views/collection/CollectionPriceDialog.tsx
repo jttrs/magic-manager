@@ -67,7 +67,7 @@ function Change({ t }: { t: CollectionTrendOut }) {
   return (
     <p className="text-sm text-ink-muted">
       <b className="text-xl voice-condensed font-bold tabular text-ink">{changeText(t.change_usd, t.change_pct)}</b>
-      {' '}since {fmtPriceDay(t.start)} · {fmtInt(t.up)} up · {fmtInt(t.down)} down · {fmtInt(t.flat)} about the same
+      {' '}from {fmtPriceDay(t.start)} to {fmtPriceDay(t.end)} · {fmtInt(t.up)} up · {fmtInt(t.down)} down · {fmtInt(t.flat)} about the same
     </p>
   );
 }

@@ -66,3 +66,15 @@ test('a failed read offers another try', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Couldn’t load the price history: unknown set');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
+
+test('on a touch screen a tapped day stays read out', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ hasTouch: true, baseURL });
+  const page = await context.newPage();
+  await mockApi(page, { '/api/collection/price-trend': (url) => ({ json: trend(url.searchParams.get('window')) }) });
+  await page.goto(COLLECTION_URL);
+  await page.getByRole('button', { name: 'Price history' }).click();
+  const box = (await page.getByRole('img', { name: /Total value/ }).boundingBox())!;
+  await page.touchscreen.tap(box.x + 4, box.y + box.height / 2);
+  await expect(page.getByText('Jan 5, 2026 · $100.00')).toBeVisible();
+  await context.close();
+});

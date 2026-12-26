@@ -327,7 +327,7 @@ Views and feature components are assembled from shared controls; nothing is hand
 
 ### Price chart
 - **One look** (`ChartFrame`; `PriceLines` for stored card prices, Deals' `PriceHistory` for store readings): high and low price at the left, first and last date below, lines told apart by ink and dash (solid ink, then muted dashes) — never by colour, no amber except a target's highlighter stroke. The axis fits the prices shown, so it needn't start at $0; both ends are always printed.
-- **Period:** `3 months | 1 year | All` (opens on 1 year). Pointing at or tapping the plot shows the nearest day in a line above it that is always there, so nothing shifts. Below: First · Low · High · Now per line, then `All N dates` as a table.
+- **Period:** `3 months | 1 year | All` (opens on 1 year). Pointing at or tapping the plot shows the nearest day in a line above it that is always there, so nothing shifts. Below: First · Low · High · Latest per line (never *Now*: history ends at its last loaded day), then `All N dates` as a table.
 - **Collection's *Price history*** (a dialog, never header text): the change in display type, then the chart. It states its basis in one line: the copies you own now, how many printings it follows, and why it starts late when it does.
 
 ### Sheet actions + external links

@@ -303,8 +303,8 @@ def test_family_basket_is_what_you_own_in_those_families(env, make_card, seed_ca
     assert ids([]) == {"a1": 3, "a2": 1, "o1": 2}
     assert ids([home]) == {"a1": 3, "a2": 1}
     assert ids(["oth"]) == {"o1": 2}
-    with pytest.raises(LookupError):
-        ids(["zzz"])
+    assert ids(["oth", "zzz"]) == {"o1": 2}   # an unknown code is left out, never widened to everything
+    assert ids(["zzz"]) == {}
 
 
 def test_settle_start_waits_for_half_the_basket_and_ignores_presale(env):
