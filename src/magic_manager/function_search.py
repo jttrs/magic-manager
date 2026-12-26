@@ -170,6 +170,19 @@ def _main_functions(conn, oracle_id: str) -> list[str]:
     return [f for f in cat.functions if f in direct and f not in implied]
 
 
+def _card_of(conn, scryfall_id: str) -> str | None:
+    """The oracle id behind a printing. A reversible printing ("X // X") has none of
+    its own, so it goes by its front's name. Raises ``LookupError`` when unknown."""
+    row = conn.execute("SELECT oracle_id, name FROM cards WHERE scryfall_id = ?", (scryfall_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"unknown printing {scryfall_id!r}")
+    if row["oracle_id"]:
+        return row["oracle_id"]
+    other = conn.execute("SELECT oracle_id FROM cards WHERE name = ? AND oracle_id IS NOT NULL AND is_token = 0 LIMIT 1",
+                         (row["name"].split(" // ")[0],)).fetchone()
+    return other["oracle_id"] if other else None
+
+
 def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) -> dict:
     """Cards that do the same things as this printing's card, closest first. Cards
     tied on functions (many share one) go by card type, then colours, mana value and
@@ -183,11 +196,8 @@ def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) ->
 
     cat = _catalog()
     with db.connect() as conn:
-        row = conn.execute("SELECT oracle_id FROM cards WHERE scryfall_id = ?", (scryfall_id,)).fetchone()
-        if row is None:
-            raise LookupError(f"unknown printing {scryfall_id!r}")
+        target = _card_of(conn, scryfall_id)
         synced = conn.execute("SELECT 1 FROM card_function_tags LIMIT 1").fetchone() is not None
-        target = row["oracle_id"]
         mine = _main_functions(conn, target) if target else []
         scores = {o: s for o, s in _similar_scores(conn, target).items() if s >= SIMILAR_MIN} if mine else {}
         if owned_only and scores:
@@ -217,7 +227,7 @@ def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) ->
                         -popular.get(o, (0, 0))[1], t["name"])
 
             order = sorted(traits, key=closeness)
-            for i in range(0, len(order), limit + 1):  # a card without a paper printing is skipped
+            for i in range(0, len(order), limit + 1):  # a card with no printing to show is skipped
                 p, own, fr = deck_edit.usable_printings(order[i:i + limit + 1])
                 pick |= p
                 owned_by |= own
@@ -228,15 +238,14 @@ def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) ->
             if len(ranked) > limit:
                 break
         page = ranked[:limit]
-        does = {o: set() for o in page}
-        if page:
-            for o, f in conn.execute(
-                    f"SELECT oracle_id, function_id FROM card_function_tags WHERE oracle_id IN ({','.join('?' * len(page))}) "
-                    f"AND function_id IN ({','.join('?' * len(mine))})", (*page, *mine)):
-                does[o].add(f)
+        does: dict[str, set[str]] = {o: set() for o in (*page, target)}
+        for o, f in conn.execute(
+                f"SELECT oracle_id, function_id FROM card_function_tags WHERE oracle_id IN ({','.join('?' * len(does))})",
+                tuple(does)):
+            does[o].add(f)
     printings = addcards.printings_for_ids(pick[o] for o in page)
     return {"synced": synced, "functions": [cat.functions[f].label for f in mine], "more": len(ranked) > limit, "cards": [
         {"printing": printings[pick[o]], "owned": sum(n for _, n in owned_by.get(o, [])),
-         "free": sum(free.get(s, 0) for s, _ in owned_by.get(o, [])), "same": scores[o] >= 1.0,
+         "free": sum(free.get(s, 0) for s, _ in owned_by.get(o, [])), "same": does[o] == does[target],
          "shared": [cat.functions[f].label for f in mine if f in does[o]]}
         for o in page if pick[o] in printings]}

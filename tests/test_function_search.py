@@ -177,3 +177,20 @@ def test_similar_route(cards):
     assert [x["printing"]["name"] for x in got["cards"]] == ["Pledged"] and got["more"] is True
     assert c.get("/api/cards/none/similar").status_code == 404
     assert c.get("/api/cards/alpha/similar", params={"limit": 61}).status_code == 422
+
+
+def test_similar_reversible_printing_goes_by_its_front(cards, seed_cards, make_card):
+    """A reversible printing has no oracle id of its own (Scryfall puts it on the faces)."""
+    seed_cards([make_card(id="rev", oracle_id=None, name="Alpha // Alpha", collector_number="90"),
+                make_card(id="odd", oracle_id=None, name="Unknown // Unknown", collector_number="91")])
+    names, res = _similar("rev")
+    assert res["functions"] == ["Board wipe"] and "Pledged" in names and "Alpha" not in names
+    assert _similar("odd")[1]["functions"] == []
+
+
+def test_similar_same_ignores_how_a_function_is_earned(cards):
+    """Two cards with the same functions do the same, even if one only inherits a parent."""
+    with db.connect() as conn:
+        conn.execute("INSERT INTO card_function_tags VALUES (?, 'o-alpha', 0)", (OUTLET,))
+    res = _similar("alpha")[1]
+    assert {c["printing"]["name"]: c["same"] for c in res["cards"]}["Unused"] is True

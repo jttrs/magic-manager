@@ -33,7 +33,8 @@ export function CardInspector({ card, onClose, nav, back }: { card: GuideCard | 
     if (e.defaultPrevented || !nav || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const t = e.target as HTMLElement;
-    if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+    const typing = t instanceof HTMLInputElement ? t.type !== 'checkbox' : ['TEXTAREA', 'SELECT'].includes(t.tagName);
+    if (t.isContentEditable || typing) return;
     const to = e.key === 'ArrowLeft' ? nav.prev : nav.next;
     if (!to) return;
     e.preventDefault();

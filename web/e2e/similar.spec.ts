@@ -30,9 +30,13 @@ test('the inspector lists similar cards, filters to owned, shows more, and leads
   expect(asked.at(-1)).toBe('true|6');                                       // a new filter starts over
   await similar.getByText('Only cards I own').click();
 
+  await page.setViewportSize({ width: 1200, height: 500 });
+  const scrolled = () => dialog.locator('.overflow-y-auto').first().evaluate((el) => el.scrollTop);
+  await similar.getByRole('button', { name: 'Day of Judgment' }).scrollIntoViewIfNeeded();
+  expect(await scrolled()).toBeGreaterThan(0);
   await similar.getByRole('button', { name: 'Day of Judgment' }).click();
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Day of Judgment');
-  await expect(dialog.getByRole('heading', { level: 2 })).toBeInViewport();   // opened at the top
+  await expect.poll(scrolled).toBe(0);                                       // opened at the top
   await expect(dialog.getByText('1 of 2')).toBeVisible();                    // steps through the similar cards
   await page.keyboard.press('ArrowRight');
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Wreck It');
@@ -44,8 +48,29 @@ test('the inspector lists similar cards, filters to owned, shows more, and leads
 
 test('the inspector says when a card has no known function, or none are stored', async ({ page }) => {
   const first = await openFirst(page);
-  await expect(first.similar).toContainText('Nothing this card’s text does is in the function list yet.');
+  await expect(first.similar).toContainText('No known function for this card.');
   await page.route(/\/api\/cards\/[^/]+\/similar/, (r) => r.fulfill({ json: { synced: false, functions: [], more: false, cards: [] } }));
   const again = await openFirst(page);
   await expect(again.similar).toContainText('run “Sync card functions” in Jobs');
+});
+
+test('a failed filter can be retried or undone, and ←/→ still step after using it', async ({ page }) => {
+  let broken = true;
+  await page.route(/\/api\/cards\/[^/]+\/similar/, (r) => (broken && r.request().url().includes('owned=true')
+    ? r.fulfill({ status: 500, json: { detail: 'boom' } })
+    : r.fulfill({ json: { synced: true, functions: ['Destroys all'], more: true, cards: [like('day', 'Day of Judgment')] } })));
+  const { dialog, name, similar } = await openFirst(page);
+  const owned = similar.getByRole('checkbox', { name: 'Only cards I own' });
+  await owned.click();
+  await expect(similar.getByRole('alert')).toContainText('boom', { timeout: 15_000 });
+  await expect(owned).toBeVisible();
+  broken = false;
+  await similar.getByRole('button', { name: 'Try again' }).click();
+  await expect(similar.getByRole('listitem')).toHaveCount(1);
+  const more = similar.getByRole('button', { name: 'Show more' });
+  await more.press('Enter');
+  await expect(more).toBeFocused();                                          // still there after loading
+  await owned.click();
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('heading', { level: 2 })).not.toHaveText(name);
 });

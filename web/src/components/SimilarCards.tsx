@@ -33,18 +33,21 @@ export function SimilarCards({ scryfallId }: { scryfallId: string }) {
         <InfoTip label="What makes a card similar?" tone="paper">
           Cards whose <b>rules text does the same things</b> as this one, closest first. Ties go to the same card type, then colors, mana value and how often Commander decks play them.
         </InfoTip>
-        {(d?.functions.length ?? 0) > 0 && (
+        {((d?.functions.length ?? 0) > 0 || q.isError) && (
           <span className="ml-auto text-sm"><Check checked={ownedOnly} onChange={setOwnedOnly}>Only cards I own</Check></span>
         )}
       </div>
       {q.isPending ? (
         <p role="status" className="text-sm text-ink-muted">Finding similar cards…</p>
       ) : q.isError ? (
-        <p role="alert" className="text-sm text-danger">Couldn’t find similar cards: {(q.error as Error).message}</p>
+        <p role="alert" className="text-sm text-danger">
+          Couldn’t find similar cards: {(q.error as Error).message}{' '}
+          <Button tone="paper" emphasis="link" onClick={() => void q.refetch()}>Try again</Button>
+        </p>
       ) : !q.data.synced ? (
         <p className="text-sm text-ink-muted">No card functions stored yet: run “Sync card functions” in Jobs.</p>
       ) : !q.data.functions.length ? (
-        <p className="text-sm text-ink-muted">Nothing this card’s text does is in the function list yet.</p>
+        <p className="text-sm text-ink-muted">No known function for this card.</p>
       ) : (
         <>
           <p className="text-sm text-ink-muted">This card: <span className="text-ink">{q.data.functions.join(' · ')}</span></p>
@@ -62,8 +65,9 @@ export function SimilarCards({ scryfallId }: { scryfallId: string }) {
               </li>
             ))}
           </ul>
+          {/* aria-disabled, not disabled: it keeps keyboard focus while more load. */}
           {q.data.more && limit < SIMILAR_MAX && (
-            <Button tone="paper" emphasis="link" disabled={q.isFetching} className="self-start" onClick={() => setPaged({ scope, limit: Math.min(SIMILAR_MAX, limit * 2) })}>Show more</Button>
+            <Button tone="paper" emphasis="link" aria-disabled={q.isFetching} className="self-start" onClick={() => !q.isFetching && setPaged({ scope, limit: Math.min(SIMILAR_MAX, limit * 2) })}>Show more</Button>
           )}
         </>
       )}
