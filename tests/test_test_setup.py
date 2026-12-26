@@ -1,9 +1,10 @@
-"""The test setup itself: conftest's fast path builds the DB the real one builds, and CI's
-e2e jobs run every Playwright project."""
+"""The test setup itself: conftest's shortcuts (template DB, card-function cache) give what
+the real code gives, and CI runs every pytest shard and every Playwright project."""
 from __future__ import annotations
 
 import re
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,6 +12,7 @@ import pytest
 import yaml
 from conftest import shard_items
 
+from magic_manager import card_functions as cf
 from magic_manager import db
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +35,45 @@ def test_template_db_equals_a_migrated_one(_schema_template, tmp_path):
     assert db._ensure_schema is not _schema_template
     fast = _first_connect(tmp_path / "fast.db", db._ensure_schema)
     assert fast == _first_connect(tmp_path / "real.db", _schema_template)
+
+
+def test_cached_card_functions_answer_like_the_real_ones(_card_function_cache):
+    """Same answers as the real functions, asked twice, and never a stale one: a catalog
+    with any one thing changed that they read is worked out afresh."""
+    real = _card_function_cache
+    cards = [c for c in cf.corpus(ROOT / "tests/fixtures/card_functions/corpus_sample.jsonl")
+             if "acrific" in str(c.faces)][:40]
+    base = cf.load_catalog()
+    fid = "sacrifice.outlet.activated"
+    fn, fam = base.functions[fid], base.families["sacrifice"]
+    never = re.compile("(?!)")
+
+    def with_fn(**kw):
+        return replace(base, functions={**base.functions, fid: replace(fn, **kw)})
+
+    def with_family(**kw):
+        return replace(base, families={**base.families, "sacrifice": replace(fam, **kw)})
+
+    everything = cf.Rule("sentence", re.compile("."), "any")
+    catalogs = [base, with_fn(match=(everything,)), with_fn(match=()), with_fn(exclude=(everything,)),
+                with_fn(implies=(next(f for f in base.functions if f != fid),)),
+                with_family(ignore=()), with_family(ignore=(everything,)), with_family(probe=never)]
+    seen = []
+    for catalog in catalogs * 2:
+        answers = []
+        for c in cards:
+            tags = cf.tag(c, catalog)
+            assert tags == real["tag"](c, catalog)
+            hits, over = cf.explain(c, catalog, "sacrifice"), cf.overlaps(c, catalog, tags=tags)
+            assert hits == real["explain"](c, catalog, "sacrifice")
+            assert cf.explain(c, catalog, "dies") == real["explain"](c, catalog, "dies")
+            assert over == real["overlaps"](c, catalog, tags=tags) == cf.overlaps(c, catalog)
+            assert cf.overlaps(c, catalog, tags={}) == []
+            answers.append((dict(tags), list(hits), list(over)))
+            tags.clear(), hits.clear(), over.clear()    # a caller's edit must not reach the cache
+        seen.append(answers)
+    assert seen[:len(catalogs)] == seen[len(catalogs):]
+    assert all(a != seen[0] for a in seen[1:len(catalogs)])     # every change changes an answer
 
 
 def _ci_jobs() -> dict:
