@@ -116,3 +116,64 @@ def test_sync_job(monkeypatch):
     res = spec.run(spec.input_model(), events.append)
     assert spec.scope == "catalog" and seen == [False] and [e.message for e in events] == ["Tagging"]
     assert res.summary == "1,200 cards · 5,000 functions stored"
+
+
+# ---------- similar cards ----------
+
+def _similar(sid, **kw):
+    res = function_search.similar_to(sid, **kw)
+    return [c["printing"]["name"] for c in res["cards"]], res
+
+
+def test_similar_ties_go_by_type_colour_mana_value_then_popularity(tmp_db, seed_cards, make_card):
+    n = itertools.count(1)
+
+    def card(key, type_line="Sorcery", ci=("W",), cmc=4.0, **kw):
+        return make_card(id=key, oracle_id=f"o-{key}", name=key.title(), collector_number=str(next(n)),
+                         type_line=type_line, color_identity=list(ci), cmc=cmc, **kw)
+    seed_cards([card("wrath"), card("aaa"), card("zzz"), card("costly", cmc=7.0), card("black", ci=("B",)),
+                card("creature", "Creature — Giant"), card("more"), card("other"), card("tok", layout="token")])
+    keys = ("wrath", "aaa", "zzz", "costly", "black", "creature", "more", "tok", "nowhere")
+    _tag(*[(WIPE, f"o-{k}") for k in keys], (OUTLET, "o-more"), (OUTLET, "o-other"))
+    _edhrec(("o-else", "o-zzz", "t", 50, 1.0))
+    names, res = _similar("wrath")
+    assert names == ["Zzz", "Aaa", "Costly", "Black", "Creature", "More"]      # exact matches first; no token, no unprinted card
+    assert [c["same"] for c in res["cards"]] == [True] * 5 + [False]
+    assert res["functions"] == ["Board wipe"]
+    assert res["more"] is False
+    assert _similar("wrath", limit=2)[0] == ["Zzz", "Aaa"] and _similar("wrath", limit=2)[1]["more"] is True
+
+
+def test_similar_owned_only_and_cards_without_functions(cards):
+    names, res = _similar("alpha", owned_only=True)
+    assert names == ["Pledged", "Unused"] and [(c["owned"], c["free"]) for c in res["cards"]] == [(1, 0), (2, 2)]
+    with db.connect() as conn:
+        conn.execute("DELETE FROM card_function_tags WHERE oracle_id = 'o-alpha'")
+    assert _similar("alpha")[1] == {"synced": True, "functions": [], "more": False, "cards": []}
+    with db.connect() as conn:
+        conn.execute("DELETE FROM card_function_tags")
+    assert _similar("alpha")[1]["synced"] is False
+    with pytest.raises(LookupError):
+        function_search.similar_to("no-such-printing")
+
+
+def test_similar_scores_match_the_catalog_engine(tmp_db):
+    """The stored-tag scoring is card_functions.similar's, on real cards."""
+    from pathlib import Path
+
+    from magic_manager import card_functions as cf
+    t = cf.load_tagged(Path(__file__).parent / "fixtures" / "card_functions" / "corpus_sample.jsonl")
+    with db.connect() as conn:
+        conn.executemany("INSERT INTO card_function_tags (function_id, oracle_id, direct) VALUES (?, ?, ?)",
+                         [(f, o, int(not e.via)) for o, found in t.tags.items() for f, e in found.items()])
+        for oid in sorted(t.tags)[::60]:
+            want = {s.card.oracle_id: s.score for s in cf.similar(t.by_oid[oid], t.tags, t.by_oid, t.catalog)}
+            assert function_search._similar_scores(conn, oid) == pytest.approx(want, abs=0.0011), t.by_oid[oid].name
+
+
+def test_similar_route(cards):
+    c = TestClient(create_app())
+    got = c.get("/api/cards/alpha/similar", params={"owned": True, "limit": 1}).json()
+    assert [x["printing"]["name"] for x in got["cards"]] == ["Pledged"] and got["more"] is True
+    assert c.get("/api/cards/none/similar").status_code == 404
+    assert c.get("/api/cards/alpha/similar", params={"limit": 61}).status_code == 422

@@ -9,11 +9,13 @@ import type { GuideCard } from '../core/guideCard';
 import { neighbors, uniqueByKey } from '../core/inspectNav';
 import { InspectContext, type Inspect } from './inspect';
 
+type Open = { card: GuideCard; list: readonly GuideCard[]; onGo?: (c: GuideCard) => void; from: Open | null };
+
 /** Holds the open card and renders the single inspector dialog. */
 export function InspectorProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ card: GuideCard; list: readonly GuideCard[]; onGo?: (c: GuideCard) => void } | null>(null);
+  const [state, setState] = useState<Open | null>(null);
   // One stop per card: a card listed in several sections (Group by Function) would otherwise loop.
-  const inspect = useCallback<Inspect>((card, o) => setState({ card, list: uniqueByKey(o?.list ?? []), onGo: o?.onGo }), []);
+  const inspect = useCallback<Inspect>((card, o) => setState((s) => ({ card, list: uniqueByKey(o?.list ?? []), onGo: o?.onGo, from: o?.back ? s : null })), []);
   const close = useCallback(() => setState(null), []);
   // A new page closes it (browser Back included): the list it steps through belongs to the
   // view that opened it. Search-param changes inside a view keep it open.
@@ -29,10 +31,12 @@ export function InspectorProvider({ children }: { children: ReactNode }) {
     if (index < 0) return undefined;
     return { prev, next, go, position: `${index + 1} of ${state.list.length}` };
   }, [state, go]);
+  const from = state?.from;
+  const back = useMemo(() => (from ? { name: from.card.name, go: () => setState(from) } : undefined), [from]);
   return (
     <InspectContext.Provider value={inspect}>
       {children}
-      <CardInspector card={state?.card ?? null} onClose={close} nav={nav} />
+      <CardInspector card={state?.card ?? null} onClose={close} nav={nav} back={back} />
     </InspectContext.Provider>
   );
 }

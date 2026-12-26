@@ -153,7 +153,7 @@ Small PRs, one per item.
 - **Deck editor reads count as writes when hosted:** the editor's draft reads are POSTs (check,
   earmarks, combos, by-function), so typing and editing spend the 120 writes/min/session budget
   (`web/auth_routes.py` `write_limiter`); heavy use could make a Save return 429. Exempt read-only POSTs.
-- **Card-function catalog, later** (`docs/card-functions.md`). Similar-cards and commander views in the web app;
+- **Card-function catalog, later** (`docs/card-functions.md`). A commander view in the web app;
   decide whether the catalog replaces or feeds the Tagger function roots.
   Every planned family is in; add another the same way (`card-functions-author`).
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit

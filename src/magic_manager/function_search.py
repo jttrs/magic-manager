@@ -2,12 +2,14 @@
 
 What the web's *Card functions* picker reads: the catalog with how many cards do
 each thing (:func:`catalog`), the cards behind a choice (:func:`cards_with`), and
-the ones that fit a deck being edited (:func:`for_deck`). Tagging lives in
+the ones that fit a deck being edited (:func:`for_deck`); and for the card inspector,
+the cards that do the same things as a card (:func:`similar_to`). Tagging lives in
 ``card_functions``, storage in ``card_function_store``.
 """
 from __future__ import annotations
 
 import functools
+import json
 from typing import Iterable, Literal
 
 from . import card_functions as cf
@@ -121,3 +123,120 @@ def for_deck(slug: str, draft, ids: Iterable[str], *, match: Match = "any", q: s
         {"printing": printings[pick[o]], "owned": own, "free": unused,
          "inclusion_pct": popular.get(o, (0.0, 0))[0] or None}
         for o, own, unused in page if pick[o] in printings]}
+
+
+SIMILAR_MIN = 0.3        # below this two cards share little more than a broad parent function
+_TYPES = ("Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle")
+
+
+def _similar_scores(conn, oracle_id: str) -> dict[str, float]:
+    """``{oracle_id: score}`` over the stored tags: the weighted Jaccard of
+    ``card_functions.similar`` (a test holds the two together)."""
+    w = f"CASE WHEN direct THEN {cf.DIRECT_WEIGHT} ELSE {cf.INHERITED_WEIGHT} END"
+    mine = dict(conn.execute(f"SELECT function_id, {w} FROM card_function_tags WHERE oracle_id = ?", (oracle_id,)))
+    if not mine:
+        return {}
+    inter: dict[str, float] = {}
+    for oid, fid, weight in conn.execute(
+            f"SELECT oracle_id, function_id, {w} FROM card_function_tags "
+            f"WHERE function_id IN ({','.join('?' * len(mine))}) AND oracle_id <> ?", (*mine, oracle_id)):
+        inter[oid] = inter.get(oid, 0.0) + min(mine[fid], weight)
+    total = dict(conn.execute(f"SELECT oracle_id, SUM({w}) FROM card_function_tags GROUP BY oracle_id"))
+    own = sum(mine.values())
+    return {o: round(i / (own + total[o] - i), 3) for o, i in inter.items()}      # max(a,b) = a + b - min(a,b)
+
+
+def _traits(conn, oids: list[str]) -> dict[str, dict]:
+    """Name, card types, colours and mana value per card with a local printing."""
+    out: dict[str, dict] = {}
+    for i in range(0, len(oids), _CHUNK):
+        part = oids[i:i + _CHUNK]
+        for r in conn.execute(
+                "SELECT oracle_id, name, type_line, cmc, color_identity FROM cards "
+                f"WHERE oracle_id IN ({','.join('?' * len(part))}) AND is_token = 0 GROUP BY oracle_id", part):
+            types = (r["type_line"] or "").split(" // ")[0]
+            out[r["oracle_id"]] = {"name": r["name"], "types": {t for t in _TYPES if t in types},
+                                   "ci": set(json.loads(r["color_identity"] or "[]")), "cmc": r["cmc"] or 0.0}
+    return out
+
+
+def _main_functions(conn, oracle_id: str) -> list[str]:
+    """What a card's own text does, without the broader functions those already mean."""
+    cat = _catalog()
+    direct = [f for f, in conn.execute(
+        "SELECT function_id FROM card_function_tags WHERE oracle_id = ? AND direct = 1", (oracle_id,))
+        if f in cat.functions]
+    implied = {i for f in direct for i in cat.implied(f)}
+    return [f for f in cat.functions if f in direct and f not in implied]
+
+
+def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) -> dict:
+    """Cards that do the same things as this printing's card, closest first. Cards
+    tied on functions (many share one) go by card type, then colours, mana value and
+    popularity. Only cards with a local printing are listed.
+
+    Returns ``{synced, functions: [label], more, cards: [{printing, owned, free,
+    same, shared: [label]}]}``: ``functions`` = what the card does (empty when the
+    catalog has none for it), ``same`` = that card does exactly this, ``shared`` =
+    which of ``functions`` it does. Raises ``LookupError`` for an unknown printing."""
+    from . import addcards, deck_edit
+
+    cat = _catalog()
+    with db.connect() as conn:
+        row = conn.execute("SELECT oracle_id FROM cards WHERE scryfall_id = ?", (scryfall_id,)).fetchone()
+        if row is None:
+            raise LookupError(f"unknown printing {scryfall_id!r}")
+        synced = conn.execute("SELECT 1 FROM card_function_tags LIMIT 1").fetchone() is not None
+        target = row["oracle_id"]
+        mine = _main_functions(conn, target) if target else []
+        scores = {o: s for o, s in _similar_scores(conn, target).items() if s >= SIMILAR_MIN} if mine else {}
+        if owned_only and scores:
+            have = {r[0] for r in conn.execute(
+                "SELECT DISTINCT c.oracle_id FROM inventory i JOIN cards c ON c.scryfall_id = i.scryfall_id "
+                "WHERE i.quantity > 0")}
+            scores = {o: s for o, s in scores.items() if o in have}
+        me = _traits(conn, [target]).get(target) if target else None
+        tiers: dict[float, list[str]] = {}
+        for o, s in scores.items():
+            tiers.setdefault(s, []).append(o)
+
+        ranked: list[str] = []
+        pick: dict[str, str] = {}
+        owned_by: dict[str, list[tuple[str, int]]] = {}
+        free: dict[str, int] = {}
+        for s in sorted(tiers, reverse=True):          # best tier first: details are read only as far as needed
+            traits = _traits(conn, tiers[s])
+            popular = _popularity(conn, list(traits), set())
+
+            def closeness(o: str):
+                t = traits[o]
+                if me is None:
+                    return (0.0, 0, 0.0, -popular.get(o, (0, 0))[1], t["name"])
+                types = len(me["types"] & t["types"]) / (len(me["types"] | t["types"]) or 1)
+                return (-types, len(me["ci"] ^ t["ci"]), abs(me["cmc"] - t["cmc"]),
+                        -popular.get(o, (0, 0))[1], t["name"])
+
+            order = sorted(traits, key=closeness)
+            for i in range(0, len(order), limit + 1):  # a card without a paper printing is skipped
+                p, own, fr = deck_edit.usable_printings(order[i:i + limit + 1])
+                pick |= p
+                owned_by |= own
+                free |= fr
+                ranked += [o for o in order[i:i + limit + 1] if o in p]
+                if len(ranked) > limit:
+                    break
+            if len(ranked) > limit:
+                break
+        page = ranked[:limit]
+        does = {o: set() for o in page}
+        if page:
+            for o, f in conn.execute(
+                    f"SELECT oracle_id, function_id FROM card_function_tags WHERE oracle_id IN ({','.join('?' * len(page))}) "
+                    f"AND function_id IN ({','.join('?' * len(mine))})", (*page, *mine)):
+                does[o].add(f)
+    printings = addcards.printings_for_ids(pick[o] for o in page)
+    return {"synced": synced, "functions": [cat.functions[f].label for f in mine], "more": len(ranked) > limit, "cards": [
+        {"printing": printings[pick[o]], "owned": sum(n for _, n in owned_by.get(o, [])),
+         "free": sum(free.get(s, 0) for s, _ in owned_by.get(o, [])), "same": scores[o] >= 1.0,
+         "shared": [cat.functions[f].label for f in mine if f in does[o]]}
+        for o in page if pick[o] in printings]}

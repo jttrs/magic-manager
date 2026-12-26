@@ -4241,6 +4241,70 @@
         }
       }
     },
+    "/api/cards/{scryfall_id}/similar": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Card Similar",
+        "operationId": "card_similar",
+        "parameters": [
+          {
+            "name": "scryfall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scryfall Id"
+            }
+          },
+          {
+            "name": "owned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Owned"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 1,
+              "default": 6,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarCardsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cards/floors": {
       "post": {
         "tags": [
@@ -17476,6 +17540,82 @@
           "ended"
         ],
         "title": "SignOutOut"
+      },
+      "SimilarCardOut": {
+        "properties": {
+          "printing": {
+            "$ref": "#/components/schemas/PrintingOut"
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "description": "Copies owned across every printing of the card."
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free",
+            "description": "Owned copies no built deck has pledged, across printings."
+          },
+          "same": {
+            "type": "boolean",
+            "title": "Same",
+            "description": "Does exactly what the card does, no more and no less."
+          },
+          "shared": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Shared",
+            "description": "Which of `functions` it does (labels)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "printing",
+          "owned",
+          "free",
+          "same",
+          "shared"
+        ],
+        "title": "SimilarCardOut"
+      },
+      "SimilarCardsOut": {
+        "properties": {
+          "synced": {
+            "type": "boolean",
+            "title": "Synced",
+            "description": "False until the tags are stored (job `functions.sync`)."
+          },
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Functions",
+            "description": "What the card does (labels); empty when no catalogued function covers it."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "There are more than were asked for."
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCardOut"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "synced",
+          "functions",
+          "more",
+          "cards"
+        ],
+        "title": "SimilarCardsOut"
       },
       "SkippedOut": {
         "properties": {

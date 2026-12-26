@@ -786,6 +786,13 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
 
+    @app.get("/api/cards/{scryfall_id}/similar", response_model=card_functions_api.SimilarCardsOut, tags=["cards"])
+    def card_similar(scryfall_id: str, owned: bool = False, limit: Annotated[int, Query(ge=1, le=60)] = 6):
+        try:
+            return card_functions_api.similar(scryfall_id, owned, limit)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+
     @app.post("/api/cards/floors", response_model=cards_api.FloorsOut, tags=["cards"])
     def card_floors(request: Request, body: cards_api.FloorsIn):
         if body.live:

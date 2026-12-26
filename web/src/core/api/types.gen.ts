@@ -7133,6 +7133,65 @@ export type SignOutOut = {
 };
 
 /**
+ * SimilarCardOut
+ */
+export type SimilarCardOut = {
+    printing: PrintingOut;
+    /**
+     * Owned
+     *
+     * Copies owned across every printing of the card.
+     */
+    owned: number;
+    /**
+     * Free
+     *
+     * Owned copies no built deck has pledged, across printings.
+     */
+    free: number;
+    /**
+     * Same
+     *
+     * Does exactly what the card does, no more and no less.
+     */
+    same: boolean;
+    /**
+     * Shared
+     *
+     * Which of `functions` it does (labels).
+     */
+    shared: Array<string>;
+};
+
+/**
+ * SimilarCardsOut
+ */
+export type SimilarCardsOut = {
+    /**
+     * Synced
+     *
+     * False until the tags are stored (job `functions.sync`).
+     */
+    synced: boolean;
+    /**
+     * Functions
+     *
+     * What the card does (labels); empty when no catalogued function covers it.
+     */
+    functions: Array<string>;
+    /**
+     * More
+     *
+     * There are more than were asked for.
+     */
+    more: boolean;
+    /**
+     * Cards
+     */
+    cards: Array<SimilarCardOut>;
+};
+
+/**
  * SkippedOut
  */
 export type SkippedOut = {
@@ -11220,6 +11279,45 @@ export type CardFacesResponses = {
 };
 
 export type CardFacesResponse = CardFacesResponses[keyof CardFacesResponses];
+
+export type CardSimilarData = {
+    body?: never;
+    path: {
+        /**
+         * Scryfall Id
+         */
+        scryfall_id: string;
+    };
+    query?: {
+        /**
+         * Owned
+         */
+        owned?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/cards/{scryfall_id}/similar';
+};
+
+export type CardSimilarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CardSimilarError = CardSimilarErrors[keyof CardSimilarErrors];
+
+export type CardSimilarResponses = {
+    /**
+     * Successful Response
+     */
+    200: SimilarCardsOut;
+};
+
+export type CardSimilarResponse = CardSimilarResponses[keyof CardSimilarResponses];
 
 export type CardFloorsData = {
     body: FloorsIn;
