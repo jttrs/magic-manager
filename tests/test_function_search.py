@@ -194,3 +194,16 @@ def test_similar_same_ignores_how_a_function_is_earned(cards):
         conn.execute("INSERT INTO card_function_tags VALUES (?, 'o-alpha', 0)", (OUTLET,))
     res = _similar("alpha")[1]
     assert {c["printing"]["name"]: c["same"] for c in res["cards"]}["Unused"] is True
+
+
+def test_similar_names_a_function_once(cards):
+    """Two families can label a function alike (extra land drops: lands and ramp)."""
+    labels = {}
+    for f in function_search._catalog().functions.values():
+        labels.setdefault(f.label, []).append(f.id)
+    twin = next(ids for ids in labels.values() if len({i.split(".")[0] for i in ids}) > 1)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM card_function_tags WHERE oracle_id = 'o-alpha'")
+    _tag(*[(i, "o-alpha") for i in twin])
+    got = _similar("alpha")[1]["functions"]
+    assert got and len(got) == len(set(got))

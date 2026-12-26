@@ -244,8 +244,12 @@ def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) ->
                 tuple(does)):
             does[o].add(f)
     printings = addcards.printings_for_ids(pick[o] for o in page)
-    return {"synced": synced, "functions": [cat.functions[f].label for f in mine], "more": len(ranked) > limit, "cards": [
+
+    def labels(fids) -> list[str]:      # two families can name a function alike
+        return list(dict.fromkeys(cat.functions[f].label for f in fids))
+
+    return {"synced": synced, "functions": labels(mine), "more": len(ranked) > limit, "cards": [
         {"printing": printings[pick[o]], "owned": sum(n for _, n in owned_by.get(o, [])),
          "free": sum(free.get(s, 0) for s, _ in owned_by.get(o, [])), "same": does[o] == does[target],
-         "shared": [cat.functions[f].label for f in mine if f in does[o]]}
+         "shared": labels(f for f in mine if f in does[o])}
         for o in page if pick[o] in printings]}
