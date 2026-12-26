@@ -45,7 +45,7 @@ export type GuideCard = {
   tags: string[];
   /** The card as a plain-list line (`qty name`); store formats come from the server's exports engine. */
   lines: { plain: string };
-  /** Function roots the card serves (Scryfall Tagger roll-up), display labels. */
+  /** Function groups the card is in, display labels. */
   functions?: string[];
   /** Top Scryfall Tagger oracle tags, display labels (hover preview only). */
   oracleTags?: string[];

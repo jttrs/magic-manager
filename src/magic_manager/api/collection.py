@@ -69,7 +69,7 @@ class CollectionCardOut(BaseModel):
     is_bulk: bool
     is_chase: bool
     functions: list[str] = Field(default_factory=list,
-                                 description="Function root keys (Scryfall Tagger roll-up).")
+                                 description="Function group keys (card functions + Scryfall Tagger).")
     card_owned: int = Field(0, description="Copies of this card owned in any printing, any set.")
     scene: str | None = Field(None, description="Key of the scene/poster this printing belongs to (see CollectionOut.scenes).")
     earmarked: bool = Field(False, description="The card (any printing) is earmarked.")
@@ -272,7 +272,7 @@ def family_view(codes: list[str]) -> CollectionOut:
             )
             for sp in progress if sp.printings
         )
-    # Tagger function roots for every card in ONE batched lookup (oracle grain).
+    # Function groups for every card in ONE batched lookup (oracle grain).
     summ = scryfall_tags.card_summaries({c.oracle_id for c in cards if c.oracle_id})
     for c in cards:
         s = summ.get(c.oracle_id or "")

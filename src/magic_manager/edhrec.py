@@ -1339,7 +1339,7 @@ class CompareCard:
     image_uri: str | None = None
     set_code: str | None = None
     collector_number: str | None = None
-    # Scryfall Tagger (V28): function root keys + top preview tags ({id,slug,label})
+    # Function group keys (card functions + Tagger, V28) + top preview tags ({id,slug,label})
     functions: list[str] = field(default_factory=list)
     oracle_tags: list[dict] = field(default_factory=list)
 
@@ -1467,7 +1467,7 @@ def compare_commanders(ref_a: str, ref_b: str | None = None) -> CompareResult:
     inclusion % + deck count and a ``delta`` = ``abs(a_pct - b_pct)``. Every card
     is enriched in ONE batched ``sets.lowest_price_by_oracle`` call (type / mana /
     lowest USD + a representative printing's image + Scryfall link), and ONE
-    batched ``scryfall_tags.card_summaries`` call (Tagger function roots + top
+    batched ``scryfall_tags.card_summaries`` call (function groups + top
     preview tags; empty when the tag cache was never synced).
     """
     name_a, slug_a, a_cards = _commander_card_entries(ref_a)
@@ -1532,7 +1532,7 @@ def compare_commanders(ref_a: str, ref_b: str | None = None) -> CompareResult:
         c.set_code = p.get("set_code")
         c.collector_number = p.get("collector_number")
 
-    # Scryfall Tagger functions + preview tags — also ONE batched lookup.
+    # Function groups + Scryfall Tagger preview tags — also ONE batched lookup.
     for oid, summ in scryfall_tags.card_summaries(oids).items():
         for c in by_oid.get(oid, ()):
             c.functions = list(summ.functions)

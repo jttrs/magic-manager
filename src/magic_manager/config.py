@@ -296,51 +296,105 @@ def collection_formats(*, override: str | Path | None = None) -> dict[str, dict]
     return {str(k).lower(): dict(v) for k, v in raw.items() if isinstance(v, dict)}
 
 
-# ---------- function_tags.toml (Scryfall Tagger function roots) ----------
+# ---------- function_tags.toml (function groups: card functions + Tagger tags) ----------
 
 # Baked-in default == config/function_tags.toml (OPTIONAL file; a test keeps the
-# two in sync). Each root: (key, label, ((tag_uuid, tag_slug), …)).
-_DEFAULT_FUNCTION_ROOTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
-    ("ramp", "Ramp", (("2f3e4ad7-5e60-41b4-bdbc-653f16869cf6", "ramp"),)),
-    ("mana-rock", "Mana rocks", (("523a4f29-25ee-483c-8123-a8e62b62af5a", "mana-rock"),)),
-    ("mana-creature", "Mana creatures", (("bb6c0ff7-302d-48ff-aee9-5cfefd44e351", "mana-dork"),)),
-    ("land-ramp", "Land ramp", (
-        ("8e3bf407-28b7-49ab-83d5-5a9c46b1cd79", "land-ramp"),
-        ("88e643b3-9fd4-4f46-9f36-cb1a72a7bc3c", "extra-land"),
-    )),
-    ("draw", "Card draw", (("b6448c45-ce65-4848-aa98-2151e4e07437", "draw"),)),
-    ("cantrip", "Cantrip", (("42313c19-8be2-47d9-9d3a-99c39725b87d", "cantrip"),)),
-    ("removal", "Removal", (("444f824c-f910-4530-9dbe-ede7a84cd7f9", "removal"),)),
-    ("board-wipe", "Board wipe", (("3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0", "sweeper"),)),
-    ("burn", "Burn", (("0641a74c-4dd5-426d-be58-2ab86d71995d", "burn"),)),
-    ("counterspell", "Counterspell", (("690fc968-48ba-4854-a948-3db6bf19d3a9", "counterspell"),)),
-    ("discard", "Discard", (("fce2f2c1-bb65-45e8-8c0a-dd66093067d7", "discard"),)),
-    ("tutor", "Tutor", (("c768d2ec-3264-4a90-a98f-bea8467857d3", "tutor"),)),
-    ("recursion", "Recursion", (("82b824ad-648f-467f-a190-2e0fa9a795d2", "recursion"),)),
-    ("reanimation", "Reanimation", (("524d7da0-9b4b-4567-bf38-a867673e21f3", "reanimate"),)),
-    ("mill", "Mill", (("82b4e653-20f8-44a9-ab46-621f7c49b135", "mill"),)),
-    ("graveyard-hate", "Graveyard hate", (("486b89e1-bd1c-4cbc-8aaf-5e9249478650", "hate-graveyard"),)),
-    ("protection", "Protection", (("6e2cdc7c-b02c-4b59-a171-f93723721b79", "protection"),)),
-    ("blink", "Blink", (("e4f2ccba-e715-40cb-8540-5a5d50a5a7bc", "flicker"),)),
-    ("token-maker", "Token maker", (
-        ("a9657a5d-e7f8-4000-a795-7a78b5fb8923", "repeatable-token-generator"),
-        ("07808167-c4ef-4a2d-bfe9-fa38a5a9d17b", "multiple-bodies"),
-    )),
-    ("counters", "+1/+1 counters", (
-        ("c1100c9e-08bf-4845-9263-1a5f86b9005f", "gives-p1-p1-counters"),
-        ("aaba92d3-4e92-4ac7-9111-3576e1fc178c", "p1-p1-counters-matter"),
-    )),
-    ("anthem", "Anthem", (("0454fcef-0118-4f10-b9d7-c071845bfbd4", "anthem"),)),
-    ("combat-trick", "Combat trick", (("36f2a0d4-b689-4011-9750-472dd786f2de", "combat-trick"),)),
-    ("evasion", "Evasion", (("6cdeab4c-72a6-4f40-ab19-14284d6cf775", "gives-evasion"),)),
-    ("haste", "Haste enabler", (("702286e6-707d-4adb-9a98-21de8ca13519", "gives-haste"),)),
-    ("extra-combat", "Extra combat", (("b0fb4bcb-d667-4799-9eee-7071c69bcd55", "extra-combat-phase"),)),
-    ("sac-outlet", "Sac outlet", (("c7bd55a7-1ea0-49da-b25e-0be470fbe8ec", "sacrifice-outlet"),)),
-    ("death-trigger", "Death trigger", (("3bcd7cdd-61ca-42dd-adc5-1a695eaec2d2", "death-trigger"),)),
-    ("lifegain", "Lifegain", (("4caab3cc-1d60-44fb-a26a-cc833bc67c97", "lifegain"),)),
-    ("cost-reduction", "Cost reduction", (("1a8e9788-b694-4330-a1a4-1aed6183bd57", "cost-reducer"),)),
-    ("mana-sink", "Mana sink", (("ef02b1a3-a5ae-4d8a-86ca-302d6f477744", "mana-sink"),)),
-    ("utility-land", "Utility land", (("5e708c4d-9992-431e-afe1-fb5af05b2ea3", "utility-land"),)),
+# two in sync). Each root: (key, label, (function_id, …),
+# ((tag_uuid, tag_slug[, keep]), …)).
+_DEFAULT_FUNCTION_ROOTS: tuple[tuple[str, str, tuple[str, ...], tuple[tuple, ...]], ...] = (
+    ("ramp", "Ramp",
+     ("ramp.mana", "ramp.ritual", "ramp.land"),
+     (("2f3e4ad7-5e60-41b4-bdbc-653f16869cf6", "ramp"), ("bb6c0ff7-302d-48ff-aee9-5cfefd44e351", "mana-dork", True))),
+    ("mana-rock", "Mana rocks",
+     ("ramp.mana.rock",),
+     (("523a4f29-25ee-483c-8123-a8e62b62af5a", "mana-rock"),)),
+    ("mana-creature", "Mana creatures",
+     ("ramp.mana.creature",),
+     (("bb6c0ff7-302d-48ff-aee9-5cfefd44e351", "mana-dork", True),)),
+    ("land-ramp", "Land ramp",
+     ("ramp.land",),
+     (("8e3bf407-28b7-49ab-83d5-5a9c46b1cd79", "land-ramp"), ("88e643b3-9fd4-4f46-9f36-cb1a72a7bc3c", "extra-land"))),
+    ("draw", "Card draw",
+     ("draw.you", "draw.loot", "draw.wheel"),
+     (("b6448c45-ce65-4848-aa98-2151e4e07437", "draw"),)),
+    ("cantrip", "Cantrip",
+     (),
+     (("42313c19-8be2-47d9-9d3a-99c39725b87d", "cantrip"),)),
+    ("removal", "Removal",
+     ("removal.target", "removal.wipe", "sacrifice.forces"),
+     (("444f824c-f910-4530-9dbe-ede7a84cd7f9", "removal"), ("3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0", "sweeper", True))),
+    ("board-wipe", "Board wipe",
+     ("removal.wipe",),
+     (("3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0", "sweeper", True),)),
+    ("burn", "Burn",
+     ("burn.damage", "removal.target.damage", "removal.wipe.damage"),
+     (("0641a74c-4dd5-426d-be58-2ab86d71995d", "burn"),)),
+    ("counterspell", "Counterspell",
+     ("counter.spell",),
+     (("690fc968-48ba-4854-a948-3db6bf19d3a9", "counterspell"),)),
+    ("discard", "Discard",
+     ("discard.opponent", "discard.each"),
+     (("fce2f2c1-bb65-45e8-8c0a-dd66093067d7", "discard"),)),
+    ("tutor", "Tutor",
+     ("tutor.find", "tutor.wish", "tutor.opponent"),
+     (("c768d2ec-3264-4a90-a98f-bea8467857d3", "tutor"),)),
+    ("recursion", "Recursion",
+     ("graveyard.return", "graveyard.self.return", "graveyard.cast_from", "land.play.from_graveyard"),
+     (("82b824ad-648f-467f-a190-2e0fa9a795d2", "recursion", True),)),
+    ("reanimation", "Reanimation",
+     ("graveyard.return.battlefield",),
+     (("524d7da0-9b4b-4567-bf38-a867673e21f3", "reanimate", True),)),
+    ("mill", "Mill",
+     ("mill.opponent", "mill.each", "mill.you", "mill.surveil", "mill.exile", "mill.dig"),
+     (("82b4e653-20f8-44a9-ab46-621f7c49b135", "mill"),)),
+    ("graveyard-hate", "Graveyard hate",
+     ("graveyard.exile.hate",),
+     (("486b89e1-bd1c-4cbc-8aaf-5e9249478650", "hate-graveyard", True),)),
+    ("protection", "Protection",
+     ("protect.give", "protect.you", "protect.prevent"),
+     (("6e2cdc7c-b02c-4b59-a171-f93723721b79", "protection"),)),
+    ("blink", "Blink",
+     ("blink.others", "blink.self"),
+     (("e4f2ccba-e715-40cb-8540-5a5d50a5a7bc", "flicker"),)),
+    ("token-maker", "Token maker",
+     ("tokens.create",),
+     (("a9657a5d-e7f8-4000-a795-7a78b5fb8923", "repeatable-token-generator"), ("07808167-c4ef-4a2d-bfe9-fa38a5a9d17b", "multiple-bodies"))),
+    ("counters", "+1/+1 counters",
+     ("counters.place.others", "counters.trigger", "counters.matters", "counters.double", "counters.move"),
+     (("c1100c9e-08bf-4845-9263-1a5f86b9005f", "gives-p1-p1-counters", True), ("aaba92d3-4e92-4ac7-9111-3576e1fc178c", "p1-p1-counters-matter", True))),
+    ("anthem", "Anthem",
+     ("anthem.static",),
+     (("0454fcef-0118-4f10-b9d7-c071845bfbd4", "anthem"),)),
+    ("combat-trick", "Combat trick",
+     (),
+     (("36f2a0d4-b689-4011-9750-472dd786f2de", "combat-trick"),)),
+    ("evasion", "Evasion",
+     ("evasion.give",),
+     (("6cdeab4c-72a6-4f40-ab19-14284d6cf775", "gives-evasion"),)),
+    ("haste", "Haste enabler",
+     ("haste.give",),
+     (("702286e6-707d-4adb-9a98-21de8ca13519", "gives-haste"),)),
+    ("extra-combat", "Extra combat",
+     (),
+     (("b0fb4bcb-d667-4799-9eee-7071c69bcd55", "extra-combat-phase"),)),
+    ("sac-outlet", "Sac outlet",
+     ("sacrifice.outlet",),
+     (("c7bd55a7-1ea0-49da-b25e-0be470fbe8ec", "sacrifice-outlet"),)),
+    ("death-trigger", "Death trigger",
+     ("dies.trigger",),
+     (("3bcd7cdd-61ca-42dd-adc5-1a695eaec2d2", "death-trigger"),)),
+    ("lifegain", "Lifegain",
+     ("lifegain.gain", "lifegain.drain", "lifegain.lifelink", "lifegain.food"),
+     (("4caab3cc-1d60-44fb-a26a-cc833bc67c97", "lifegain"),)),
+    ("cost-reduction", "Cost reduction",
+     ("ramp.reduce",),
+     (("1a8e9788-b694-4330-a1a4-1aed6183bd57", "cost-reducer"),)),
+    ("mana-sink", "Mana sink",
+     (),
+     (("ef02b1a3-a5ae-4d8a-86ca-302d6f477744", "mana-sink"),)),
+    ("utility-land", "Utility land",
+     (),
+     (("5e708c4d-9992-431e-afe1-fb5af05b2ea3", "utility-land"),)),
 )
 _DEFAULT_PREVIEW_LIMIT = 6
 _DEFAULT_PREVIEW_EXCLUDE: tuple[str, ...] = (
@@ -352,17 +406,21 @@ _DEFAULT_PREVIEW_EXCLUDE: tuple[str, ...] = (
 
 
 def function_tags(*, override: str | Path | None = None) -> dict:
-    """``config/function_tags.toml`` → ``{"roots": [{key,label,tags:[{id,slug}]}],
+    """``config/function_tags.toml`` → ``{"roots": [{key,label,functions:[id…],
+    tags:[{id,slug,keep}]}],
     "preview_limit": int, "preview_exclude": [slug…]}``. OPTIONAL: a missing or
     unparseable file (or an absent key) falls back to the baked-in default."""
     raw = load_toml("function_tags.toml", override=override)
     roots = raw.get("roots")
     if not isinstance(roots, list) or not roots:
-        roots = [{"key": k, "label": lbl, "tags": [{"id": i, "slug": s} for i, s in tags]}
-                 for k, lbl, tags in _DEFAULT_FUNCTION_ROOTS]
+        roots = [{"key": k, "label": lbl, "functions": list(fns),
+                  "tags": [{"id": t[0], "slug": t[1], "keep": len(t) > 2} for t in tags]}
+                 for k, lbl, fns, tags in _DEFAULT_FUNCTION_ROOTS]
     else:
         roots = [{"key": str(r["key"]), "label": str(r.get("label") or r["key"]),
-                  "tags": [{"id": str(t.get("id") or ""), "slug": str(t.get("slug") or "")}
+                  "functions": [str(f) for f in r.get("functions") or []],
+                  "tags": [{"id": str(t.get("id") or ""), "slug": str(t.get("slug") or ""),
+                            "keep": bool(t.get("keep"))}
                            for t in (r.get("tags") or [])]}
                  for r in roots if isinstance(r, dict) and r.get("key")]
     limit = raw.get("preview_limit", _DEFAULT_PREVIEW_LIMIT)

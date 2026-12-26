@@ -1,6 +1,6 @@
 // "Group by" derivations for the commander compare view. Framework-free.
 // `lists` = EDHREC's type-based lists (Creatures, Instants, …); `function` =
-// Scryfall Tagger function roots (Ramp, Removal, …). Ranking inside a group is
+// Function groups (Ramp, Removal, …). Ranking inside a group is
 // whatever order the caller sorted the cards in (EDHREC inclusion by default).
 import type { CompareCardOut, FunctionRootOut } from './api';
 import { fromCompare, groupCards, TYPE_GROUPS, type GuideCard, type GuideGroup } from './guideCard';

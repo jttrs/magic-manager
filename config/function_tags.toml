@@ -1,53 +1,41 @@
-# Curated FUNCTION roots over Scryfall Tagger's oracle-tag hierarchy
-# (consumed by magic_manager.scryfall_tags via config.load_function_tags).
+# Curated FUNCTION groups: the deck roles behind Explore's *Group by → Function*, the
+# *Functions* shortlist in Collection's Card tags picker and a card's Functions line
+# (consumed by magic_manager.scryfall_tags via config.function_tags).
 #
-# A card's "functions" = every root whose subtree (the root tag(s) + all
-# descendants via child_ids) tags the card. Roots are keyed on the Tagger tag
-# UUID (`id`) — slugs/labels can be renamed upstream; `slug` is a readable
-# fallback used only when the UUID disappears from the bulk file.
+# Each group has:
+#   functions = card-function ids (config/card_functions.toml) — what the card's rules
+#               text says. A group id (`ramp.mana`) covers everything below it.
+#   tags      = Scryfall Tagger tags (`id` = the stable UUID; `slug` is a readable
+#               fallback used only when the UUID disappears). A tag covers its subtree.
+# A card is in a group when:
+#   - it has any of the group's `functions`, or any tag marked `keep = true`;
+#   - a group with no `functions` is its tags alone (Cantrip, Combat trick, Extra
+#     combat, Mana sink, Utility land: the catalog has no equivalent);
+#   - until the card functions are synced (`mm functions sync`), every group is its
+#     tags alone — so `tags` stays filled in for each one.
 #
 # This file is OPTIONAL — config.py ships the same defaults baked in.
-# Choices (inspected against the oracle_tags bulk file, 2026-10-04):
-#   - Card draw = `draw` (textual draw, 35 descendants), NOT `card-advantage`
-#     (which also pulls regrowth/impulse/tome — broader than "draw").
-#   - Removal = `removal`; it CONTAINS `sweeper`, so a wrath is in both Removal and
-#     Board wipe — expected (a card may serve several functions).
-#   - Token maker: Tagger has no single "creates tokens" tag; union of
-#     `repeatable-token-generator` (engines) + `multiple-bodies` (one-shot spells
-#     that make 2+ creatures).
-#   - Evasion = `gives-evasion` (grants evasion to others). The `evasion` tag tags
-#     every flyer (~5.6k cards) — a keyword, not a deck function.
-#   - Counterspell's upstream parent is `blue-effect`; we root at `counterspell`.
 #
-# 2026-11 expansion (owner feedback: the filter felt sparse — 99.9% of owned
-# cards carry Tagger tags, but the 12 roots left ~3.0k of ~9.2k owned cards with
-# no function). Owned-card coverage measured on the real collection, roll-up
-# through descendants:
-#   - Ramp stays as the umbrella root with three narrower roots beside it, like
-#     Removal ⊃ Board wipe: Mana rocks = `mana-rock`, Mana creatures =
-#     `mana-dork`, Land ramp = `land-ramp` + `extra-land` (play/put extra lands).
-#     Dropping Ramp would strip 342 owned ramp cards (rituals, `combat-ramp`,
-#     Utopia Sprawl-style enchantments, `mana-increaser`) of ramp — 73 of any function.
-#   - Cantrip ⊂ Card draw and Reanimation ⊂ Recursion upstream (every card in
-#     the narrower root is in the broader one); kept as narrower functions.
-#   - Burn = `burn` (player + creature + battle damage), so it overlaps Removal
-#     through `removal-burn` — expected.
-#   - Discard = `discard` (makes a player discard: hand disruption), NOT
-#     `discard-outlet` (loot/rummage — your own discard as a cost).
-#   - Mill = `mill` (self-mill + opponent mill; self-mill incl. surveil is a
-#     graveyard-deck function too). Graveyard hate = `hate-graveyard`.
-#   - +1/+1 counters = `gives-p1-p1-counters` (puts counters on others) +
-#     `p1-p1-counters-matter` (payoffs), NOT `gains-p1-p1-counters` (creatures that
-#     grow themselves — a keyword, not a deck function).
-#   - Haste enabler = `gives-haste` (not `gains-haste`, the creature's own keyword).
-#   - Blink = `flicker`; Cost reduction = `cost-reducer`; Extra combat =
-#     `extra-combat-phase` (only ~27 owned cards, kept: distinctive and nothing
-#     else covers it); Death trigger = `death-trigger`; Utility land =
-#     `utility-land`; Mana sink = `mana-sink`; Anthem = `anthem`;
-#     Combat trick = `combat-trick`; Cantrip = `cantrip`.
-#   - No candidate was dropped: every one covered ≥27 owned cards and none
-#     duplicated another root outright.
-
+# Why each definition (measured on ~9.2k owned cards, 2026-12):
+#   - `keep` marks a tag whose extra cards belong and the catalog doesn't reach:
+#     Mana creatures (Arbor Elf untaps a land), Board wipe (Slaughter the Strong),
+#     Recursion and Reanimation (escape, cast from the graveyard), Graveyard hate
+#     (Endurance, Dryad Militant), +1/+1 counters (Opal Palace).
+#   - Ramp keeps `mana-dork` and Removal keeps `sweeper`, so a narrower group always
+#     sits inside its umbrella: Ramp ⊃ Mana rocks, Mana creatures, Land ramp;
+#     Removal ⊃ Board wipe; Recursion ⊃ Reanimation.
+#   - Ramp has no plain lands (Urza's Tower) and no removal that gives an opponent a
+#     land (Path to Exile); Land ramp has no "put any permanent into play".
+#   - Burn = damage to players or to creatures, so it overlaps Removal; fighting and
+#     biting are Removal only. Life loss is Lifegain's drain, not Burn.
+#   - Removal counts edicts (`sacrifice.forces`); Board wipe doesn't.
+#   - Token maker = makes any token (one is enough; Treasure, Food and Clues too).
+#   - +1/+1 counters leaves out creatures that only grow themselves
+#     (`counters.place.self`): a keyword, not a deck role. The same goes for Evasion
+#     and Haste enabler (given to others) and Protection (not the card's own hexproof).
+#   - Discard = makes players discard, not your own discard outlets. Mill includes
+#     surveil and digging, which fill your own graveyard.
+#
 # Max oracle tags shown per card in previews (highest weight first).
 preview_limit = 6
 
@@ -62,21 +50,28 @@ preview_exclude = [
 [[roots]]
 key = "ramp"
 label = "Ramp"
-tags = [{ id = "2f3e4ad7-5e60-41b4-bdbc-653f16869cf6", slug = "ramp" }]
+functions = ["ramp.mana", "ramp.ritual", "ramp.land"]
+tags = [
+  { id = "2f3e4ad7-5e60-41b4-bdbc-653f16869cf6", slug = "ramp" },
+  { id = "bb6c0ff7-302d-48ff-aee9-5cfefd44e351", slug = "mana-dork", keep = true },
+]
 
 [[roots]]
 key = "mana-rock"
 label = "Mana rocks"
+functions = ["ramp.mana.rock"]
 tags = [{ id = "523a4f29-25ee-483c-8123-a8e62b62af5a", slug = "mana-rock" }]
 
 [[roots]]
 key = "mana-creature"
 label = "Mana creatures"
-tags = [{ id = "bb6c0ff7-302d-48ff-aee9-5cfefd44e351", slug = "mana-dork" }]
+functions = ["ramp.mana.creature"]
+tags = [{ id = "bb6c0ff7-302d-48ff-aee9-5cfefd44e351", slug = "mana-dork", keep = true }]
 
 [[roots]]
 key = "land-ramp"
 label = "Land ramp"
+functions = ["ramp.land"]
 tags = [
   { id = "8e3bf407-28b7-49ab-83d5-5a9c46b1cd79", slug = "land-ramp" },
   { id = "88e643b3-9fd4-4f46-9f36-cb1a72a7bc3c", slug = "extra-land" },
@@ -85,6 +80,7 @@ tags = [
 [[roots]]
 key = "draw"
 label = "Card draw"
+functions = ["draw.you", "draw.loot", "draw.wheel"]
 tags = [{ id = "b6448c45-ce65-4848-aa98-2151e4e07437", slug = "draw" }]
 
 [[roots]]
@@ -95,66 +91,82 @@ tags = [{ id = "42313c19-8be2-47d9-9d3a-99c39725b87d", slug = "cantrip" }]
 [[roots]]
 key = "removal"
 label = "Removal"
-tags = [{ id = "444f824c-f910-4530-9dbe-ede7a84cd7f9", slug = "removal" }]
+functions = ["removal.target", "removal.wipe", "sacrifice.forces"]
+tags = [
+  { id = "444f824c-f910-4530-9dbe-ede7a84cd7f9", slug = "removal" },
+  { id = "3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0", slug = "sweeper", keep = true },
+]
 
 [[roots]]
 key = "board-wipe"
 label = "Board wipe"
-tags = [{ id = "3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0", slug = "sweeper" }]
+functions = ["removal.wipe"]
+tags = [{ id = "3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0", slug = "sweeper", keep = true }]
 
 [[roots]]
 key = "burn"
 label = "Burn"
+functions = ["burn.damage", "removal.target.damage", "removal.wipe.damage"]
 tags = [{ id = "0641a74c-4dd5-426d-be58-2ab86d71995d", slug = "burn" }]
 
 [[roots]]
 key = "counterspell"
 label = "Counterspell"
+functions = ["counter.spell"]
 tags = [{ id = "690fc968-48ba-4854-a948-3db6bf19d3a9", slug = "counterspell" }]
 
 [[roots]]
 key = "discard"
 label = "Discard"
+functions = ["discard.opponent", "discard.each"]
 tags = [{ id = "fce2f2c1-bb65-45e8-8c0a-dd66093067d7", slug = "discard" }]
 
 [[roots]]
 key = "tutor"
 label = "Tutor"
+functions = ["tutor.find", "tutor.wish", "tutor.opponent"]
 tags = [{ id = "c768d2ec-3264-4a90-a98f-bea8467857d3", slug = "tutor" }]
 
 [[roots]]
 key = "recursion"
 label = "Recursion"
-tags = [{ id = "82b824ad-648f-467f-a190-2e0fa9a795d2", slug = "recursion" }]
+functions = ["graveyard.return", "graveyard.self.return", "graveyard.cast_from", "land.play.from_graveyard"]
+tags = [{ id = "82b824ad-648f-467f-a190-2e0fa9a795d2", slug = "recursion", keep = true }]
 
 [[roots]]
 key = "reanimation"
 label = "Reanimation"
-tags = [{ id = "524d7da0-9b4b-4567-bf38-a867673e21f3", slug = "reanimate" }]
+functions = ["graveyard.return.battlefield"]
+tags = [{ id = "524d7da0-9b4b-4567-bf38-a867673e21f3", slug = "reanimate", keep = true }]
 
 [[roots]]
 key = "mill"
 label = "Mill"
+functions = ["mill.opponent", "mill.each", "mill.you", "mill.surveil", "mill.exile", "mill.dig"]
 tags = [{ id = "82b4e653-20f8-44a9-ab46-621f7c49b135", slug = "mill" }]
 
 [[roots]]
 key = "graveyard-hate"
 label = "Graveyard hate"
-tags = [{ id = "486b89e1-bd1c-4cbc-8aaf-5e9249478650", slug = "hate-graveyard" }]
+functions = ["graveyard.exile.hate"]
+tags = [{ id = "486b89e1-bd1c-4cbc-8aaf-5e9249478650", slug = "hate-graveyard", keep = true }]
 
 [[roots]]
 key = "protection"
 label = "Protection"
+functions = ["protect.give", "protect.you", "protect.prevent"]
 tags = [{ id = "6e2cdc7c-b02c-4b59-a171-f93723721b79", slug = "protection" }]
 
 [[roots]]
 key = "blink"
 label = "Blink"
+functions = ["blink.others", "blink.self"]
 tags = [{ id = "e4f2ccba-e715-40cb-8540-5a5d50a5a7bc", slug = "flicker" }]
 
 [[roots]]
 key = "token-maker"
 label = "Token maker"
+functions = ["tokens.create"]
 tags = [
   { id = "a9657a5d-e7f8-4000-a795-7a78b5fb8923", slug = "repeatable-token-generator" },
   { id = "07808167-c4ef-4a2d-bfe9-fa38a5a9d17b", slug = "multiple-bodies" },
@@ -163,14 +175,22 @@ tags = [
 [[roots]]
 key = "counters"
 label = "+1/+1 counters"
+functions = [
+  "counters.place.others",
+  "counters.trigger",
+  "counters.matters",
+  "counters.double",
+  "counters.move",
+]
 tags = [
-  { id = "c1100c9e-08bf-4845-9263-1a5f86b9005f", slug = "gives-p1-p1-counters" },
-  { id = "aaba92d3-4e92-4ac7-9111-3576e1fc178c", slug = "p1-p1-counters-matter" },
+  { id = "c1100c9e-08bf-4845-9263-1a5f86b9005f", slug = "gives-p1-p1-counters", keep = true },
+  { id = "aaba92d3-4e92-4ac7-9111-3576e1fc178c", slug = "p1-p1-counters-matter", keep = true },
 ]
 
 [[roots]]
 key = "anthem"
 label = "Anthem"
+functions = ["anthem.static"]
 tags = [{ id = "0454fcef-0118-4f10-b9d7-c071845bfbd4", slug = "anthem" }]
 
 [[roots]]
@@ -181,11 +201,13 @@ tags = [{ id = "36f2a0d4-b689-4011-9750-472dd786f2de", slug = "combat-trick" }]
 [[roots]]
 key = "evasion"
 label = "Evasion"
+functions = ["evasion.give"]
 tags = [{ id = "6cdeab4c-72a6-4f40-ab19-14284d6cf775", slug = "gives-evasion" }]
 
 [[roots]]
 key = "haste"
 label = "Haste enabler"
+functions = ["haste.give"]
 tags = [{ id = "702286e6-707d-4adb-9a98-21de8ca13519", slug = "gives-haste" }]
 
 [[roots]]
@@ -196,21 +218,25 @@ tags = [{ id = "b0fb4bcb-d667-4799-9eee-7071c69bcd55", slug = "extra-combat-phas
 [[roots]]
 key = "sac-outlet"
 label = "Sac outlet"
+functions = ["sacrifice.outlet"]
 tags = [{ id = "c7bd55a7-1ea0-49da-b25e-0be470fbe8ec", slug = "sacrifice-outlet" }]
 
 [[roots]]
 key = "death-trigger"
 label = "Death trigger"
+functions = ["dies.trigger"]
 tags = [{ id = "3bcd7cdd-61ca-42dd-adc5-1a695eaec2d2", slug = "death-trigger" }]
 
 [[roots]]
 key = "lifegain"
 label = "Lifegain"
+functions = ["lifegain.gain", "lifegain.drain", "lifegain.lifelink", "lifegain.food"]
 tags = [{ id = "4caab3cc-1d60-44fb-a26a-cc833bc67c97", slug = "lifegain" }]
 
 [[roots]]
 key = "cost-reduction"
 label = "Cost reduction"
+functions = ["ramp.reduce"]
 tags = [{ id = "1a8e9788-b694-4330-a1a4-1aed6183bd57", slug = "cost-reducer" }]
 
 [[roots]]

@@ -13,7 +13,7 @@ export type CollectionFilters = {
   q: string;
   /** Missing printings only of cards you own in no printing anywhere. */
   gaps?: boolean;
-  /** Scryfall Tagger function roots to keep; ORed with `otIds` (one card-tag picker). */
+  /** Function groups to keep; ORed with `otIds` (one card-tag picker). */
   fn?: readonly string[];
   /** Only printings of cards you earmarked. */
   em?: boolean;

@@ -75,7 +75,7 @@ class FunctionRootOut(BaseModel):
     """A curated function root (``config/function_tags.toml``), in display order."""
     key: str
     label: str
-    #: The Scryfall Tagger tag slugs it is built on (e.g. Blink = ``flicker``), so a tag
+    #: Its Scryfall Tagger tag slugs (e.g. Blink = ``flicker``), so a tag
     #: search can find the root too.
     tags: list[str] = []
 
@@ -108,7 +108,7 @@ class CompareCardOut(BaseModel):
     collector_number: str | None
     scryfall_url: str | None
     functions: list[str] = Field(default_factory=list,
-                                 description="Function root keys (Scryfall Tagger roll-up).")
+                                 description="Function group keys (card functions + Scryfall Tagger).")
     oracle_tags: list[OracleTagOut] = Field(default_factory=list,
                                             description="Top Tagger oracle tags by weight.")
     owned: int = Field(0, description="Copies you own across every printing.")

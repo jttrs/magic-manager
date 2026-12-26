@@ -12,8 +12,9 @@ that works in both directions:
 Data: [`config/card_functions.toml`](../config/card_functions.toml). Engine:
 `src/magic_manager/card_functions.py`. Corpus: Scryfall's `oracle_cards` bulk
 file (one row per card, face text included; fetched once a day through the
-Scryfall wrapper). It is independent of the 12 Tagger *function roots*
-(`config/function_tags.toml`); Tagger is used here only to measure coverage.
+Scryfall wrapper). Most of the app's *function groups* (Ramp, Removal, … —
+`config/function_tags.toml`) are defined by these ids, so renaming or removing one
+means updating that file (a test checks). In this catalog Tagger only measures coverage.
 
 ## 1. Why a method, not a regex
 
