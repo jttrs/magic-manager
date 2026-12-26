@@ -80,10 +80,9 @@ def _schema_template():
                 templates[key] = t
             if new:
                 templates[key].backup(conn)
-        if new:
-            db._set_version(conn)
-            conn.commit()
-        else:
+                db._set_version(conn)  # under the lock: tables without a version look like a DB to migrate
+                conn.commit()
+        if not new:
             real(conn)
 
     with pytest.MonkeyPatch.context() as m:

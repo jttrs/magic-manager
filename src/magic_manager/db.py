@@ -9,6 +9,7 @@ created on first connect; subsequent versions add migrations to the
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -1678,11 +1679,47 @@ def transaction(conn: sqlite3.Connection | None = None) -> Iterator[sqlite3.Conn
             yield c
 
 
+def _stored_version(conn: sqlite3.Connection) -> int:
+    """The file's schema version; 0 when it has none yet."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'").fetchone():
+        return 0
+    row = conn.execute("SELECT version FROM schema_version").fetchone()
+    return row[0] if row else 0
+
+
+@contextmanager
+def _migration_lock(conn: sqlite3.Connection) -> Iterator[None]:
+    """Let one connection at a time (any process or thread) migrate the files in a directory.
+
+    SQLite's own write lock can't cover a migration: every ``executescript`` commits.
+    The lock is a kernel ``flock`` on the DB's DIRECTORY, so it leaves no file behind and
+    is released if the process dies. Never on the DB file itself: closing a second handle
+    to it drops SQLite's locks. An in-memory DB has nobody to wait for."""
+    file = conn.execute("PRAGMA database_list").fetchone()[2]
+    if not file:
+        yield
+        return
+    fd = os.open(os.path.dirname(file), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # releases the lock
+
+
 def _ensure_schema(conn: sqlite3.Connection) -> None:
-    conn.executescript(MIGRATIONS[0])  # idempotent CREATE IF NOT EXISTS
-    cur = conn.execute("SELECT version FROM schema_version")
-    row = cur.fetchone()
-    have = row["version"] if row else 0
+    if _stored_version(conn) < CURRENT_VERSION:
+        with _migration_lock(conn):
+            _migrate(conn)
+    else:
+        conn.executescript(MIGRATIONS[0])  # idempotent CREATE IF NOT EXISTS
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring the file to :data:`CURRENT_VERSION`. Reads the version again: whoever held
+    the lock before us may have done the work."""
+    conn.executescript(MIGRATIONS[0])
+    have = _stored_version(conn)
     if have > 0 and have < CURRENT_VERSION:
         # Take a pre-migration snapshot so a botched migration is recoverable.
         # Skipped on a fresh DB (have == 0) since there's nothing to lose.
