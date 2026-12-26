@@ -607,9 +607,10 @@ export const deckEarmarksQuery = (slug: string, cards: DraftCardIn[]) =>
     placeholderData: keepPreviousData,
   });
 
-/** Everything read from the stored card tags and functions: re-read it after a sync. */
+/** Everything read from the stored card tags and functions: re-read it after a sync.
+ * A failed sync counts too: the parts that worked are stored. Never all of `decks` — that would remount an unsaved draft. */
 export const invalidateCardTags = (qc: QueryClient) => Promise.all(
-  [['collection'], ['decks'], ['compare'], ['explore'], ['card-functions'], ['oracle-tags'], ['art'], ['surf']]
+  [['collection'], ['decks', 'by-function'], ['compare'], ['explore'], ['card-functions'], ['oracle-tags'], ['art'], ['surf']]
     .map((k) => qc.invalidateQueries({ queryKey: k })),
 );
 

@@ -49,7 +49,7 @@ export function JobsView() {
 
   // A finished sync changes every filter and group built on card tags or functions.
   const qc = useQueryClient();
-  const finished = live?.status === 'succeeded';
+  const finished = live?.status === 'succeeded' || live?.status === 'failed';
   useEffect(() => {
     if (finished) void invalidateCardTags(qc);
   }, [finished, qc]);
@@ -72,7 +72,7 @@ export function JobsView() {
       </SideSection>
     </form>
     <SideSection title="Sync card tags">
-      <p className="text-sm leading-relaxed text-on-chrome-muted">Refresh what the app knows each card does: Scryfall’s daily card and art tags, and the functions read from rules text. Run it after a new set comes out; it takes a couple of minutes.</p>
+      <p className="text-sm leading-relaxed text-on-chrome-muted">Refresh what the app knows each card does: Scryfall’s daily card and art tags, and the functions read from rules text. Run it after a new set comes out; it takes about a minute.</p>
       <Button type="button" disabled={submitting || !tagsOk} onClick={onSyncTags}>Sync tags</Button>
       {!tagsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
       {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}

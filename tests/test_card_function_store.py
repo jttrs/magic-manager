@@ -96,7 +96,7 @@ def test_an_empty_card_file_keeps_the_stored_tags(bulk):
 
 
 def test_cli_sync_and_status(bulk, monkeypatch):
-    monkeypatch.setattr(scryfall_tags, "sync_kinds", lambda **_kw: {})      # its own tests
+    monkeypatch.setattr(scryfall_tags, "sync", lambda **_kw: scryfall_tags.SyncResult("t", 1, 1))   # its own tests
     run = CliRunner().invoke
     assert "No card functions stored" in run(cli.app, ["functions", "status"]).output
     synced = run(cli.app, ["functions", "sync", "--json"])

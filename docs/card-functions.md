@@ -549,8 +549,8 @@ in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
 art tags, which some function groups use, then tags every card and stores the result
 in the catalog table `card_function_tags` (V40): one row per card and function, with parent and
 implied functions as `direct = 0`. It takes about a minute, and skips
-whatever is already current. If one half can't be read, the other is still stored and
-the error names the one to run again. `mm functions status` shows
+whatever is already current. If one part can't be read, the others are still stored and
+the error names it. `mm functions status` shows
 what is stored and says when the rules have changed since. Run a sync after
 editing the catalog. The scripts above don't read the table: they tag the card
 file themselves, so authoring never sees stale tags.

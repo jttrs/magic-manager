@@ -77,6 +77,28 @@ test('editor: the Art tab offers to load art themes when the tag cache is empty'
   await expect(page.getByRole('button', { name: 'Load art themes' })).toBeEnabled();
 });
 
+test('editor: art themes that loaded show even when another part of the sync failed', async ({ page }) => {
+  let ran = false;
+  let deckReads = 0;
+  await page.route((u) => u.pathname === `/api/decks/${detail.deck.slug}`, (r) => { deckReads += 1; return r.fulfill({ json: editable }); });
+  await page.route('**/api/decks/*/check', (r) => r.fulfill({ json: { format: 'commander', legality: { format: 'commander', legal: true, checked_count: 1, violations: [] }, bracket: null } }));
+  await page.route('**/api/art/tags**', (r) => r.fulfill({ json: ran ? TAGS : { synced: false, tags: [] } }));
+  await page.route('**/api/jobs/cards.sync_tags', (r) => r.fulfill({ status: 202, json: { id: 'sync1', name: 'cards.sync_tags', title: 'Sync card tags', inputs: {}, status: 'queued', created_at: '2026-01-01T00:00:00+00:00', started_at: null, finished_at: null, progress: null, summary: null, artifacts: [], error: null } }));
+  await page.route('**/api/jobs/sync1/events', (r) => {
+    ran = true;
+    const sse = [['status', { status: 'running' }], ['error', { message: 'Card functions couldn’t be synced' }], ['status', { status: 'failed' }]]
+      .map(([e, d], i) => `event: ${e}\ndata: ${JSON.stringify(d)}\nid: ${i + 1}\n\n`).join('');
+    return r.fulfill({ status: 200, contentType: 'text/event-stream', body: sse });
+  });
+  await page.goto(`/decks/${encodeURIComponent(detail.deck.slug)}/edit`);
+  await page.getByRole('tab', { name: 'Art' }).click();
+  const before = deckReads;
+  await page.getByRole('button', { name: 'Load art themes' }).click();
+  await expect(page.getByText('Art themes aren’t loaded yet')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'moon', exact: true })).toBeVisible();
+  expect(deckReads).toBe(before);      // a re-read would remount the editor and drop an unsaved draft
+});
+
 test('editor: a quick-pick art theme whose label differs from its slug still answers', async ({ page }) => {
   await page.route((u) => u.pathname === `/api/decks/${detail.deck.slug}`, (r) => r.fulfill({ json: editable }));
   await page.route('**/api/decks/*/check', (r) => r.fulfill({ json: { format: 'commander', legality: { format: 'commander', legal: true, checked_count: 1, violations: [] }, bracket: null } }));

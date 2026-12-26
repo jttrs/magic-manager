@@ -19,21 +19,28 @@ class CardTagSync:
     tags: dict[str, scryfall_tags.SyncResult]    # kind (oracle | art) -> result
 
 
+_TAG_NAMES = {"oracle": "Scryfall's card tags", "art": "Scryfall's art tags"}
+
+
 def sync(*, refresh: bool = False, progress: Callable[[str], None] | None = None) -> CardTagSync:
-    """Sync both, each skipped when already current. When one can't read its data
-    the other is still stored, then a ``ScryfallError`` names the one that failed."""
-    failed: dict[str, Exception] = {}
-    tags = functions = None
-    try:
-        tags = scryfall_tags.sync_kinds(refresh=refresh, progress=progress)
-    except card_functions.SOURCE_ERRORS as e:
-        failed["Scryfall's card and art tags"] = e
-    try:
-        functions = card_function_store.sync(refresh=refresh, progress=progress)
-    except card_functions.SOURCE_ERRORS as e:
-        failed["Card functions"] = e
-    if tags is None or functions is None:
-        why = "; ".join(f"{what} couldn't be synced: {e}" for what, e in failed.items())
-        rest = "" if len(failed) == 2 else " (the rest is up to date; run it again for this part)"
+    """Sync each part, skipped when already current. A part that can't read its
+    data doesn't stop the others: they are stored, then a ``ScryfallError`` names
+    what failed. Each failure is also said through ``progress`` as it happens."""
+    say = progress or (lambda _m: None)
+    parts: list[tuple[str, str, Callable]] = [
+        (kind, _TAG_NAMES[kind],
+         lambda kind=kind: scryfall_tags.sync_kinds([kind], refresh=refresh, progress=say)[kind])
+        for kind in scryfall_tags.KINDS]
+    parts.append(("functions", "Card functions", lambda: card_function_store.sync(refresh=refresh, progress=say)))
+    done, failed = {}, {}
+    for key, name, run in parts:
+        try:
+            done[key] = run()
+        except card_functions.SOURCE_ERRORS as e:
+            failed[name] = e
+            say(f"{name} couldn't be synced.")
+    if failed:
+        why = "; ".join(f"{name} couldn't be synced: {e}" for name, e in failed.items())
+        rest = " (the rest is up to date; run it again for what failed)" if done else ""
         raise scryfall.ScryfallError(why + rest) from next(iter(failed.values()))
-    return CardTagSync(functions, tags)
+    return CardTagSync(done.pop("functions"), done)

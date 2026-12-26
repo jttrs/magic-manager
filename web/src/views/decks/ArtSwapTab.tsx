@@ -276,7 +276,7 @@ function SyncTags() {
   const running = Boolean(live && live.status !== 'succeeded' && live.status !== 'failed');
   const allowed = useJobAllowed('cards.sync_tags');
   useEffect(() => {
-    if (live?.status === 'succeeded') void invalidateCardTags(qc);
+    if (live?.status === 'succeeded' || live?.status === 'failed') void invalidateCardTags(qc);
   }, [live?.status, qc]);
   if (!allowed) {
     return <EmptyNote title="Art themes aren’t loaded yet">Art themes come from Scryfall’s tags. {ADMIN_JOB_NOTE}</EmptyNote>;

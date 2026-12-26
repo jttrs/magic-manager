@@ -6137,7 +6137,7 @@ def _function_store_errors():
         typer.echo(f"error: couldn't read the card data: {e}", err=True)
         raise typer.Exit(card_functions.EXIT_SOURCE)
     except sqlite3.Error as e:
-        typer.echo(f"error: the database couldn't be read or written, stored tags unchanged: {e}", err=True)
+        typer.echo(f"error: the database couldn't be read or written: {e}", err=True)
         raise typer.Exit(1)
 
 
