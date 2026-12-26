@@ -45,11 +45,11 @@ def test_cached_card_functions_answer_like_the_real_ones(_card_function_cache):
              if "acrific" in str(c.faces)][:40]
     base = cf.load_catalog()
     fid = "sacrifice.outlet.activated"
-    fn, fam = base.functions[fid], base.families["sacrifice"]
+    fam = base.families["sacrifice"]
     never = re.compile("(?!)")
 
-    def with_fn(**kw):
-        return replace(base, functions={**base.functions, fid: replace(fn, **kw)})
+    def with_fn(fid=fid, **kw):
+        return replace(base, functions={**base.functions, fid: replace(base.functions[fid], **kw)})
 
     def with_family(**kw):
         return replace(base, families={**base.families, "sacrifice": replace(fam, **kw)})
@@ -57,6 +57,7 @@ def test_cached_card_functions_answer_like_the_real_ones(_card_function_cache):
     everything = cf.Rule("sentence", re.compile("."), "any")
     catalogs = [base, with_fn(match=(everything,)), with_fn(match=()), with_fn(exclude=(everything,)),
                 with_fn(implies=(next(f for f in base.functions if f != fid),)),
+                with_fn("sacrifice.forces.opponent", role="payoff"), with_fn(family="dies"),
                 with_family(ignore=()), with_family(ignore=(everything,)), with_family(probe=never)]
     seen = []
     for catalog in catalogs * 2:

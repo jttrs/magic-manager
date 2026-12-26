@@ -107,8 +107,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       # No --with-deps (9-23 s a runner): the runner image already has every library Chromium
-      # needs; all it added was fonts for scripts the specs don't measure. If an image update
-      # ever drops a library, Chromium won't start and names it: add `playwright install-deps`.
+      # needs; all it added was fallback fonts (CJK, Thai, Cyrillic, FreeFont, Unifont) and a
+      # pango patch update, and no spec compares screenshots. If an image update ever drops a
+      # library, Chromium won't start and names it: add `playwright install-deps chromium`.
       - name: Install Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx --prefix web playwright install chromium
