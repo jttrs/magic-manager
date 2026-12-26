@@ -81,6 +81,20 @@ test('the mana symbols filter by colour, and search finds a deck by its commande
   await expect(list.getByRole('button', { name: /Doom Prevails/ })).toBeVisible();
 });
 
+test('a narrow deck list never prints a row\u2019s facts over each other', async ({ page }) => {
+  await page.goto('/decks?status=built,buildable,unbuilt&types=all');
+  const list = page.getByRole('navigation', { name: 'Deck recipes' });
+  const row = list.getByRole('button', { name: /My Brew/ });
+  for (const width of ['200px', '260px', '480px']) {
+    await list.evaluate((el, w) => { el.style.width = w; }, width);
+    const box = async (text: string) => (await row.getByText(text, { exact: true }).boundingBox())!;
+    const [mark, cover, edge] = [await box('not built'), await box('60 of 100 unused'), (await row.boundingBox())!];
+    const apart = mark.x + mark.width <= cover.x || mark.y + mark.height <= cover.y;
+    expect(apart, `at ${width}`).toBe(true);
+    expect(Math.max(mark.x + mark.width, cover.x + cover.width), `inside the row at ${width}`).toBeLessThanOrEqual(edge.x + edge.width);
+  }
+});
+
 test('old built-only links keep showing only built recipes', async ({ page }) => {
   await page.goto('/decks?built=true');
   // Built is the default status, so it is no longer written to the URL.

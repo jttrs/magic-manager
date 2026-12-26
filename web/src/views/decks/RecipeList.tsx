@@ -125,18 +125,23 @@ function RecipeRow({ r, threshold, active, tabbable, onFocus, onPick }: { r: Rec
         <span aria-hidden className="size-10 shrink-0 rounded-xs border border-rule bg-paper-sunk" />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className={`truncate text-md voice-semi font-medium ${unowned ? 'text-ink-muted' : 'text-ink'}`}>{r.name}</span>
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <SourceMark origin={r.origin} />
-          <OwnMark r={r} />
-          <span className="truncate text-xs tabular text-ink-muted">
-            {[r.deck_type, r.set_code?.toUpperCase(), r.released?.slice(0, 4)].filter(Boolean).join(' · ')}
+        <span className="flex min-w-0 items-baseline gap-3">
+          <span className={`min-w-0 flex-1 truncate text-md voice-semi font-medium ${unowned ? 'text-ink-muted' : 'text-ink'}`}>{r.name}</span>
+          <span className="shrink-0 text-xs tabular">
+            {r.read ? <span className="text-ink">{fmtUsd(r.value_usd)}</span> : <span className="text-ink-muted" title="Open it to read its card list">not read</span>}
           </span>
         </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs tabular">
-        {r.read ? <span className="text-ink">{fmtUsd(r.value_usd)}</span> : <span className="text-ink-muted" title="Open it to read its card list">not read</span>}
-        {cover && <span className={readiness(r, threshold) === 'far' ? 'text-ink-muted' : 'voice-semi text-accent-ink'}>{cover}</span>}
+        {/* The facts (w-0, growing) give way first; the coverage drops to its own line when the marks leave it no room. */}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span className="flex min-w-0 grow flex-wrap items-baseline gap-x-1.5">
+            <SourceMark origin={r.origin} />
+            <OwnMark r={r} />
+            <span className="w-0 min-w-0 grow truncate text-xs tabular text-ink-muted">
+              {[r.deck_type, r.set_code?.toUpperCase(), r.released?.slice(0, 4)].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          {cover && <span className={`ml-auto shrink-0 text-xs tabular ${readiness(r, threshold) === 'far' ? 'text-ink-muted' : 'voice-semi text-accent-ink'}`}>{cover}</span>}
+        </span>
       </span>
     </ListRow>
   );
