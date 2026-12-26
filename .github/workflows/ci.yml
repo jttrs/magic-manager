@@ -24,9 +24,15 @@ env:
   NODE_VERSION: "22"
 
 jobs:
-  pytest:
+  # Split by test file over two runners; `pytest` below is the one required check name.
+  pytest-shard:
+    name: pytest (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -36,7 +42,16 @@ jobs:
           cache-dependency-glob: uv.lock
       - run: uv sync --frozen
       # xdist: every test gets its own tmp DB/config (tests/conftest.py), so workers share nothing.
-      - run: uv run pytest -q -p no:warnings -n auto -rs
+      # worksteal: an idle worker takes over tests queued behind another worker's slow ones.
+      - run: uv run pytest -q -p no:warnings -n auto --dist worksteal -rs --shard ${{ matrix.shard }}/2
+
+  pytest:
+    needs: pytest-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        run: test "${{ needs.pytest-shard.result }}" = success
 
   web-check:
     runs-on: ubuntu-latest
@@ -53,7 +68,7 @@ jobs:
 
   # Sharded across runners (one ubuntu runner runs the suite in ~8 min); `e2e` below is the one
   # required check name. The real-extension specs run one at a time (web/playwright.config.ts),
-  # so they get their own runner instead of making one shard twice as long as the rest.
+  # so they get their own runners instead of making one shard twice as long as the rest.
   e2e-shard:
     name: e2e (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -66,7 +81,8 @@ jobs:
           - { name: 2/4, artifact: "2", args: --project=chromium --shard=2/4 }
           - { name: 3/4, artifact: "3", args: --project=chromium --shard=3/4 }
           - { name: 4/4, artifact: "4", args: --project=chromium --shard=4/4 }
-          - { name: extension, artifact: extension, args: --project=extension }
+          - { name: extension 1/2, artifact: extension-1, args: --project=extension --shard=1/2 }
+          - { name: extension 2/2, artifact: extension-2, args: --project=extension --shard=2/2 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

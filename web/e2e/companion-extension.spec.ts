@@ -567,7 +567,7 @@ test('pairs with any https app address: Chrome is asked for that one origin, and
     await opts.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(opts.locator('#pair-status')).toContainText(`Paired with ${A}`);
     expect(await asked()).toEqual([{ request: ['https://mm-app.example/*'] }]);   // exactly this origin, never https://*/*
-    expect(await ext.worker.evaluate(() => chrome.scripting.getRegisteredContentScripts())).toMatchObject([{ id: 'mm-bridge', matches: ['https://mm-app.example/*'] }]);
+    await expect.poll(() => ext.worker.evaluate(() => chrome.scripting.getRegisteredContentScripts())).toMatchObject([{ id: 'mm-bridge', matches: ['https://mm-app.example/*'] }]);
     expect(await ext.worker.evaluate(() => chrome.permissions.getAll())).not.toMatchObject({ origins: expect.arrayContaining(['https://*/*']) });
 
     // The app served at the https address connects.
@@ -577,7 +577,8 @@ test('pairs with any https app address: Chrome is asked for that one origin, and
     await field.fill(B);
     await opts.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(opts.locator('#pair-status')).toContainText(`Paired with ${B}`);
-    expect(await asked()).toEqual([{ request: ['https://mm-app.example/*'] }, { request: ['https://mm-other.example/*'] }, { remove: ['https://mm-app.example/*'] }]);
+    // The status can show the new pairing (it follows storage) before Pair has let the old permission go.
+    await expect.poll(asked).toEqual([{ request: ['https://mm-app.example/*'] }, { request: ['https://mm-other.example/*'] }, { remove: ['https://mm-app.example/*'] }]);
     expect(await ext.worker.evaluate(() => chrome.scripting.getRegisteredContentScripts())).toMatchObject([{ id: 'mm-bridge', matches: ['https://mm-other.example/*'] }]);
     // The old address's open tab can't read any more: no approval window, nothing awaiting.
     const opened: string[] = [];
