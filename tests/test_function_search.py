@@ -207,3 +207,91 @@ def test_similar_names_a_function_once(cards):
     _tag(*[(i, "o-alpha") for i in twin])
     got = _similar("alpha")[1]["functions"]
     assert got and len(got) == len(set(got))
+
+
+# ---------- cards for a commander ----------
+
+EDICT, DIES, TREASURE = "sacrifice.forces", "dies.trigger.yours", "tokens.create.creature"
+
+
+@pytest.fixture
+def leader(tmp_db, seed_cards, make_card):
+    """A white commander that makes creature tokens and flies, and cards around it."""
+    n = itertools.count(1)
+
+    def card(key, ci=("W",), legal=None, **kw):
+        return make_card(id=key, oracle_id=f"o-{key}", name=kw.pop("name", key.title()), collector_number=str(next(n)),
+                         color_identity=list(ci), legalities=legal or LEGAL, **kw)
+    seed_cards([card("boss"), card("maker"), card("both"), card("outlet"), card("bird"), card("dies"),
+                card("red", ("R",)), card("banned", legal={"commander": "banned"}), card("plain")])
+    _tag((TREASURE, "o-boss"), ("evasion.self.flying", "o-boss"), (TREASURE, "o-maker"), (TREASURE, "o-both"),
+         (OUTLET, "o-both"), ("sacrifice.outlet.activated", "o-both"), (OUTLET, "o-outlet"), (DIES, "o-dies"),
+         ("evasion.self.flying", "o-bird"), (TREASURE, "o-red"), (TREASURE, "o-banned"), (TREASURE, "o-nowhere"))
+    inventory.inventory_add("maker", "nonfoil", 1)
+    inventory.inventory_add("both", "nonfoil", 1)
+    decks.deck_create("other", "Other")
+    decks.deck_add_card("other", "both", "main", "nonfoil", 1)
+    decks.deck_assign_batch("other", [("both", "nonfoil", 1)])
+
+
+def _sections(res):
+    return {s["id"]: [res["cards"][o]["printing"]["name"] for o in s["cards"]] for s in res["sections"]}
+
+
+def test_commander_sections_follow_its_functions_and_the_deck_rules(leader):
+    res = function_search.for_commander("boss")
+    assert res["name"] == "Boss" and res["rule"] == "Legal in Commander · within white"
+    got = _sections(res)
+    assert got[TREASURE] == ["Both", "Maker"] and got["evasion.self.flying"] == ["Bird"]     # no red, banned or unprinted card, nor itself
+    assert got[DIES] == ["Dies"] and got[OUTLET] == ["Both", "Outlet"]
+    assert "sacrifice.outlet.activated" not in got                                           # its group covers it
+    rel = {s["id"]: (s["relation"], s["because"]) for s in res["sections"]}
+    assert rel[TREASURE] == ("same", []) and rel[DIES][0] == "payoff" and rel[OUTLET][0] == "enabler"
+    assert rel[OUTLET][1] == [function_search._catalog().functions[TREASURE].label]
+    assert [s["relation"] for s in res["sections"]] == ["same", "same", "payoff", "enabler"]
+    assert [res["cards"][o]["printing"]["name"] for o in res["best"]["cards"]] == ["Both"]
+    assert (res["cards"]["o-both"]["owned"], res["cards"]["o-both"]["free"]) == (1, 0)
+
+
+def test_commander_filters(leader):
+    find = function_search.for_commander
+    assert set(_sections(find("Boss", skip=[TREASURE]))) == {"evasion.self.flying"}
+    assert [f["on"] for f in find("Boss", skip=[TREASURE])["functions"]].count(False) == 1
+    only = find("Boss", only=[OUTLET])
+    assert set(_sections(only)) == {OUTLET} and only["best"] == {"total": 0, "cards": []}
+    assert _sections(find("Boss", own="owned"))[TREASURE] == ["Both", "Maker"]
+    assert _sections(find("Boss", own="unused")) == {TREASURE: ["Maker"]}
+    assert _sections(find("Boss", q="mak")) == {TREASURE: ["Maker"]}
+    one = next(s for s in find("Boss", limit=1)["sections"] if s["id"] == TREASURE)
+    assert one["total"] == 2 and len(one["cards"]) == 1
+    _edhrec(("o-boss", "o-maker", "t", 50, 40.0))
+    res = find("Boss")
+    assert _sections(res)[TREASURE] == ["Maker", "Both"] and res["cards"]["o-maker"]["inclusion_pct"] == 40.0
+
+
+def test_commander_partners_unknown_cards_and_cards_without_functions(leader):
+    assert {f["id"] for f in function_search.for_commander("Boss // Dies")["functions"]} == {TREASURE, DIES, "evasion.self.flying"}
+    plain = function_search.for_commander("Plain")
+    assert plain["synced"] and not plain["functions"] and not plain["sections"] and not plain["cards"]
+    with pytest.raises(LookupError):
+        function_search.for_commander("Nobody")
+
+
+def test_commander_counts_same_named_functions_once(leader):
+    """Extra land drops exist in two families (land.play.extra, ramp.land.extra)."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM card_function_tags WHERE oracle_id IN ('o-boss', 'o-maker', 'o-bird')")
+    _tag(("land.play.extra", "o-boss"), ("ramp.land.extra", "o-boss"), ("land.play.extra", "o-maker"),
+         ("ramp.land.extra", "o-maker"), ("ramp.land.extra", "o-bird"))
+    res = function_search.for_commander("Boss")
+    labels = [s["label"] for s in res["sections"]]
+    assert len(res["functions"]) == 1 and len(labels) == len(set(labels))
+    assert next(iter(_sections(res).values())) == ["Bird", "Maker"] and res["best"]["total"] == 0
+
+
+def test_commander_route(leader):
+    c = TestClient(create_app())
+    got = c.get("/api/card-functions/commander", params={"name": "Boss", "only": OUTLET, "own": "owned"}).json()
+    assert [s["id"] for s in got["sections"]] == [OUTLET] and set(got["cards"]) == {"o-both"}
+    assert c.get("/api/card-functions/commander", params={"name": "Nobody"}).status_code == 404
+    assert c.get("/api/card-functions/commander", params={"name": "Boss", "limit": 301}).status_code == 422

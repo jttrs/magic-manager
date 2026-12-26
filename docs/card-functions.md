@@ -535,6 +535,14 @@ The card inspector's *Similar cards* section lists cards that do the same things
 `mm functions similar`, computed over the stored tags. Ties go by card type, then
 colours, mana value and popularity.
 
+Explore's *Cards from: Rules text* (one card, As commander) is the commander report as a
+page (`function_search.for_commander`, `GET /api/card-functions/commander`), over the
+stored tags and with the same `commander_links`. It differs from the CLI report where a
+page needs it to: a linked group covers its members (no section of their own), functions
+with the same name in two families are one section, narrow functions come first, and
+*Best fits* weighs each function by how few cards have it, so a common keyword such as
+flying counts little.
+
 ## 7. Drift: new sets and errata
 
 A committed baseline, `reference/card-functions/baseline.json.gz`, records what

@@ -746,6 +746,19 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
                             match: card_functions_api.MatchIn = "any"):
         return card_functions_api.cards([i for i in ids.split(",") if i], match)
 
+    @app.get("/api/card-functions/commander", response_model=card_functions_api.CommanderCardsOut, tags=["card-functions"])
+    def commander_by_function(name: Annotated[str, Query(min_length=1, max_length=200)],
+                              skip: Annotated[str, Query(max_length=2000, description="Comma-separated function ids of the commander to ignore.")] = "",
+                              only: Annotated[str, Query(max_length=2000, description="Comma-separated section ids; empty = all.")] = "",
+                              own: card_functions_api.OwnIn = "all",
+                              q: Annotated[str, Query(max_length=100)] = "",
+                              limit: Annotated[int, Query(ge=1, le=300)] = 24):
+        try:
+            return card_functions_api.for_commander(
+                name, [i for i in skip.split(",") if i], [i for i in only.split(",") if i], own, q, limit)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+
     @app.post("/api/decks/{slug}/by-function", response_model=card_functions_api.DeckFunctionsOut, tags=["card-functions"])
     def deck_by_function(slug: str, body: card_functions_api.DeckFunctionsIn):
         return _deck_call(card_functions_api.for_deck, slug, body)

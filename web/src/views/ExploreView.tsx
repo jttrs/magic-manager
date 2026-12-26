@@ -23,9 +23,10 @@ import { coplayGroups, deckShare, pairedSections, profileCard, profileSections, 
 import { fmtInt, fmtUsd } from '../core/format';
 import { exportLines, fromCompare, type GuideCard } from '../core/guideCard';
 import { compareSections, hasFunctionData } from '../core/groupBy';
-import { BUCKETS, type Bucket, type CompareSearch, type GroupBy, type Role, COMPARE_SORT_DEFAULT } from '../core/search';
+import { BUCKETS, type Bucket, type CardSource, type CompareSearch, type GroupBy, type Role, COMPARE_SORT_DEFAULT } from '../core/search';
 import { decodeSort, encodeSort, sortBy } from '../core/sort';
 import { exploreMode } from '../core/rankings';
+import { useCommanderCards } from './explore/CommanderCards';
 import { ExploreTabs } from './explore/ExploreTabs';
 import { CardSurfer } from './explore/surf/CardSurfer';
 import { EdhrecHealth } from '../components/EdhrecHealth';
@@ -58,7 +59,10 @@ export function ExploreView() {
   const hint = !search.b && picked && picked.name === search.a ? picked.commander_eligible : undefined;
   const canLead = prof ? prof.a.commander_eligible && (!prof.b || prof.b.commander_eligible) : hint;
   const role = resolveRole(search.role, canLead, Boolean(search.a) && mode === 'card' && cards.isPending);
-  const cmd = useQuery({ ...compareQuery(search.a, search.b), enabled: Boolean(search.a) && mode === 'card' && role === 'commander' && canLead !== false });
+  // A commander's cards by its rules text (one card only; comparing stays on what decks run).
+  const byText = search.by === 'text' && !search.b && mode === 'card' && role === 'commander' && canLead !== false;
+  const text = useCommanderCards({ search, set, active: byText, ready: !cards.isPending, selected, toggle });
+  const cmd = useQuery({ ...compareQuery(search.a, search.b), enabled: Boolean(search.a) && mode === 'card' && role === 'commander' && canLead !== false && !byText });
 
   const names = {
     a: prof ? shortName(prof.a.name) : search.a ? shortName(search.a) : 'A',
@@ -90,10 +94,10 @@ export function ExploreView() {
 
   const byKey = useMemo(() => {
     const m = new Map<string, GuideCard>();
-    const all = [...(cmdView?.all ?? []), ...(cardView?.single ?? []).flatMap((s) => s.items), ...Object.values(cardView?.cols ?? {}).flat().flatMap((s) => s.items)];
+    const all = [...text.cards, ...(cmdView?.all ?? []), ...(cardView?.single ?? []).flatMap((s) => s.items), ...Object.values(cardView?.cols ?? {}).flat().flatMap((s) => s.items)];
     for (const c of all) m.set(c.key, c);
     return m;
-  }, [cmdView, cardView]);
+  }, [cmdView, cardView, text.cards]);
   const marked = [...selected].map((k) => byKey.get(k)).filter((c) => c != null);
 
   const titles: Record<Bucket, string> = { a_only: `${names.a} only`, both: 'Both', b_only: `${names.b} only` };
@@ -110,7 +114,7 @@ export function ExploreView() {
     <>
       <SideSection title="Cards" quiet>
         <div className="flex flex-col gap-3">
-          <CommanderPicker scope="any" name="card-a" label="Card" value={search.a} onCommit={(a, p) => { setPicked(p ?? null); set({ a }); }} />
+          <CommanderPicker scope="any" name="card-a" label="Card" value={search.a} onCommit={(a, p) => { setPicked(p ?? null); set({ a, skip: [], only: [] }); }} />
           <CommanderPicker scope="any" name="card-b" label="Compare with" placeholder="Add a second card…" value={search.b} onCommit={(b) => set({ b })} />
           {search.b && (
             <Button emphasis="link" onClick={() => set({ b: undefined })} className="self-start text-sm">
@@ -121,7 +125,8 @@ export function ExploreView() {
       </SideSection>
       <SideSection title="Find" quiet>
         <TextField name="q" label="Card name" value={search.q} placeholder="e.g. Sol Ring…" onChange={(q) => set({ q })} />
-        {role === 'commander' && cmdView && cmdView.tags.length > 0 && (
+        {byText && text.sectionFilter}
+        {!byText && role === 'commander' && cmdView && cmdView.tags.length > 0 && (
           <MultiSelect label="EDHREC lists" noun="lists" value={cmdView.activeTags} onChange={(tags) => set({ tags })} options={cmdView.tags.map(([t, n]) => ({ value: t, label: tagLabel(t), count: n }))} />
         )}
         {role === 'card' && prof && (
@@ -136,7 +141,7 @@ export function ExploreView() {
           showLabel
           labelExtra={
             <InfoTip label="What do the roles mean?">
-              <b>As commander</b>: the cards EDHREC decks led by it run. <b>As a card</b>: the commanders that run it, what it’s played alongside, and similar cards. Comparisons use one role for both cards.
+              <b>As commander</b>: cards for a deck it leads. <b>As a card</b>: the commanders that run it, what it’s played alongside, and similar cards. Comparisons use one role for both cards.
             </InfoTip>
           }
           value={role}
@@ -146,6 +151,21 @@ export function ExploreView() {
             { value: 'card', label: 'As a card' },
           ]}
         />}
+        {role === 'commander' && !comparing && (
+          <Segmented<CardSource>
+            label="Cards from"
+            showLabel
+            labelExtra={
+              <InfoTip label="Where do the cards come from?">
+                <b>Decks</b>: what people play in decks led by this commander. <b>Rules text</b>: every legal card that does what this commander does, pays it off or feeds it, popular or not.
+              </InfoTip>
+            }
+            value={search.by}
+            onChange={(by) => set({ by })}
+            options={[{ value: 'decks', label: 'Decks' }, { value: 'text', label: 'Rules text' }]}
+          />
+        )}
+        {byText && text.filters}
         {comparing && (
           <ChipToggles
             label="Visible columns"
@@ -166,6 +186,8 @@ export function ExploreView() {
         Type a card in the sidebar — any card. Explore it as a commander (what its decks run) or as a card (which commanders run it and what it’s played with), then add a second card to compare.
       </EmptyNote>
     );
+  } else if (byText && !cards.isPending) {
+    body = text.body;
   } else if (cards.isPending) {
     body = <GridSkeleton label={`Reading EDHREC for ${search.a}${search.b ? ` and ${search.b}` : ''}… cards not cached yet are fetched first.`} />;
   } else if (cards.isError) {
@@ -193,7 +215,7 @@ export function ExploreView() {
         arrange={
           <>
             <ViewToggle value={search.view} onChange={(view) => set({ view })} />
-            {role === 'commander' && (
+            {role === 'commander' && !byText && (
               <>
                 <GroupControl<GroupBy>
                   value={search.groupBy}
@@ -215,7 +237,7 @@ export function ExploreView() {
         marked={{ count: marked.length, getText: () => exportLines(marked), onClear: clear }}
       >
         <div className="flex h-full min-h-0 flex-col">
-          {role === 'commander' && search.groupBy === 'function' && cmdView && (
+          {!byText && role === 'commander' && search.groupBy === 'function' && cmdView && (
             cmdView.tagged ? (
               <p className="mx-sheet mb-2 text-sm leading-relaxed text-ink-muted">
                 Deck roles from Scryfall Tagger. A card with several roles is listed under each; column totals count it once.
