@@ -4,7 +4,8 @@ import type { CountIn, DeckFunctionsIn, DraftCardIn } from '../core/api';
 import { apiErrorFrom } from '../core/apiError';
 import type { FunctionChoice } from '../core/cardFunctions';
 import type { RankingPageRequest } from '../core/rankings';
-import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardSimilar, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
+import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardSimilar, commanderByFunction, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
+import type { RankOwn } from '../core/search';
 
 export function unwrap<T>(r: { data?: T; error?: unknown; response?: Response }): T {
   if (r.error !== undefined || r.data === undefined) throw apiErrorFrom(r.error, r.response);
@@ -471,6 +472,18 @@ export const similarCardsQuery = (scryfallId: string, owned: boolean, limit: num
     staleTime: 60_000,
     // Keep the list while it grows or the owned filter changes, never under another card.
     placeholderData: (prev, query) => (query?.queryKey[2] === scryfallId ? prev : undefined),
+  });
+
+/** Cards that suit a commander by what its rules text does. */
+export const commanderCardsQuery = (r: { name: string; skip: string[]; only: string[]; own: RankOwn; q: string; limit: number }) =>
+  queryOptions({
+    // Under 'collection': it shows how many of each you own.
+    queryKey: ['collection', 'commander-cards', r.name, r],
+    queryFn: async ({ signal }) => unwrap(await commanderByFunction({ query: { ...r, skip: r.skip.join(','), only: r.only.join(',') }, signal })),
+    enabled: r.name !== '',
+    staleTime: 60_000,
+    // Keep the page while a filter changes, never under another commander.
+    placeholderData: (prev, query) => (query?.queryKey[2] === r.name ? prev : undefined),
   });
 
 /** The cards doing any / all of these functions. */

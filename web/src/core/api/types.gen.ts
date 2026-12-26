@@ -1922,6 +1922,101 @@ export type ComboOut = {
 };
 
 /**
+ * CommanderCardOut
+ */
+export type CommanderCardOut = {
+    printing: PrintingOut;
+    /**
+     * Owned
+     *
+     * Copies owned across every printing of the card.
+     */
+    owned: number;
+    /**
+     * Free
+     *
+     * Owned copies no built deck has pledged, across printings.
+     */
+    free: number;
+    /**
+     * Inclusion Pct
+     *
+     * Share of this commander's decks running it, when known.
+     */
+    inclusion_pct: number | null;
+    /**
+     * Does
+     *
+     * Which of the listed functions it does (labels).
+     */
+    does: Array<string>;
+};
+
+/**
+ * CommanderCardsOut
+ */
+export type CommanderCardsOut = {
+    /**
+     * Synced
+     *
+     * False until the tags are stored (job `functions.sync`).
+     */
+    synced: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rule
+     *
+     * The deck rule the cards follow, in words.
+     */
+    rule: string;
+    /**
+     * Functions
+     *
+     * What the commander does; empty when no function covers it.
+     */
+    functions: Array<CommanderFunctionOut>;
+    /**
+     * Cards doing two or more of these things, best first.
+     */
+    best: CommanderPageOut;
+    /**
+     * Sections
+     */
+    sections: Array<CommanderSectionOut>;
+    /**
+     * Cards
+     *
+     * Every listed card, by oracle id.
+     */
+    cards: {
+        [key: string]: CommanderCardOut;
+    };
+};
+
+/**
+ * CommanderFunctionOut
+ */
+export type CommanderFunctionOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * On
+     *
+     * False when the request skipped it.
+     */
+    on: boolean;
+};
+
+/**
  * CommanderOption
  */
 export type CommanderOption = {
@@ -1951,6 +2046,64 @@ export type CommanderOption = {
      * EDHREC commander page already in the local cache.
      */
     cached: boolean;
+};
+
+/**
+ * CommanderPageOut
+ */
+export type CommanderPageOut = {
+    /**
+     * Total
+     *
+     * Every card that matches, also past the limit.
+     */
+    total: number;
+    /**
+     * Cards
+     *
+     * Oracle ids, in order; look them up in the response's `cards`.
+     */
+    cards: Array<string>;
+};
+
+/**
+ * CommanderSectionOut
+ */
+export type CommanderSectionOut = {
+    /**
+     * Total
+     *
+     * Every card that matches, also past the limit.
+     */
+    total: number;
+    /**
+     * Cards
+     *
+     * Oracle ids, in order; look them up in the response's `cards`.
+     */
+    cards: Array<string>;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * About
+     */
+    about: string;
+    /**
+     * Relation
+     */
+    relation: 'same' | 'payoff' | 'enabler';
+    /**
+     * Because
+     *
+     * The commander's functions that lead here (labels).
+     */
+    because: Array<string>;
 };
 
 /**
@@ -11123,6 +11276,60 @@ export type CardFunctionCardsResponses = {
 };
 
 export type CardFunctionCardsResponse = CardFunctionCardsResponses[keyof CardFunctionCardsResponses];
+
+export type CommanderByFunctionData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Name
+         */
+        name: string;
+        /**
+         * Skip
+         *
+         * Comma-separated function ids of the commander to ignore.
+         */
+        skip?: string;
+        /**
+         * Only
+         *
+         * Comma-separated section ids; empty = all.
+         */
+        only?: string;
+        /**
+         * Own
+         */
+        own?: 'all' | 'owned' | 'unused';
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/card-functions/commander';
+};
+
+export type CommanderByFunctionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CommanderByFunctionError = CommanderByFunctionErrors[keyof CommanderByFunctionErrors];
+
+export type CommanderByFunctionResponses = {
+    /**
+     * Successful Response
+     */
+    200: CommanderCardsOut;
+};
+
+export type CommanderByFunctionResponse = CommanderByFunctionResponses[keyof CommanderByFunctionResponses];
 
 export type DeckByFunctionData = {
     body: DeckFunctionsIn;

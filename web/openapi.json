@@ -4001,6 +4001,114 @@
         }
       }
     },
+    "/api/card-functions/commander": {
+      "get": {
+        "tags": [
+          "card-functions"
+        ],
+        "summary": "Commander By Function",
+        "operationId": "commander_by_function",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Name"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "Comma-separated function ids of the commander to ignore.",
+              "default": "",
+              "title": "Skip"
+            },
+            "description": "Comma-separated function ids of the commander to ignore."
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "Comma-separated section ids; empty = all.",
+              "default": "",
+              "title": "Only"
+            },
+            "description": "Comma-separated section ids; empty = all."
+          },
+          {
+            "name": "own",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "owned",
+                "unused"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Own"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "minimum": 1,
+              "default": 24,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommanderCardsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{slug}/by-function": {
       "post": {
         "tags": [
@@ -8550,6 +8658,132 @@
         ],
         "title": "ComboOut"
       },
+      "CommanderCardOut": {
+        "properties": {
+          "printing": {
+            "$ref": "#/components/schemas/PrintingOut"
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "description": "Copies owned across every printing of the card."
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free",
+            "description": "Owned copies no built deck has pledged, across printings."
+          },
+          "inclusion_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inclusion Pct",
+            "description": "Share of this commander's decks running it, when known."
+          },
+          "does": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Does",
+            "description": "Which of the listed functions it does (labels)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "printing",
+          "owned",
+          "free",
+          "inclusion_pct",
+          "does"
+        ],
+        "title": "CommanderCardOut"
+      },
+      "CommanderCardsOut": {
+        "properties": {
+          "synced": {
+            "type": "boolean",
+            "title": "Synced",
+            "description": "False until the tags are stored (job `functions.sync`)."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rule": {
+            "type": "string",
+            "title": "Rule",
+            "description": "The deck rule the cards follow, in words."
+          },
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/CommanderFunctionOut"
+            },
+            "type": "array",
+            "title": "Functions",
+            "description": "What the commander does; empty when no function covers it."
+          },
+          "best": {
+            "$ref": "#/components/schemas/CommanderPageOut",
+            "description": "Cards doing two or more of these things, best first."
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/CommanderSectionOut"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CommanderCardOut"
+            },
+            "type": "object",
+            "title": "Cards",
+            "description": "Every listed card, by oracle id."
+          }
+        },
+        "type": "object",
+        "required": [
+          "synced",
+          "name",
+          "rule",
+          "functions",
+          "best",
+          "sections",
+          "cards"
+        ],
+        "title": "CommanderCardsOut"
+      },
+      "CommanderFunctionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On",
+            "description": "False when the request skipped it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "on"
+        ],
+        "title": "CommanderFunctionOut"
+      },
       "CommanderOption": {
         "properties": {
           "name": {
@@ -8612,6 +8846,86 @@
           "cached"
         ],
         "title": "CommanderOption"
+      },
+      "CommanderPageOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Every card that matches, also past the limit."
+          },
+          "cards": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "Oracle ids, in order; look them up in the response's `cards`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "cards"
+        ],
+        "title": "CommanderPageOut"
+      },
+      "CommanderSectionOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Every card that matches, also past the limit."
+          },
+          "cards": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "Oracle ids, in order; look them up in the response's `cards`."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "about": {
+            "type": "string",
+            "title": "About"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "same",
+              "payoff",
+              "enabler"
+            ],
+            "title": "Relation"
+          },
+          "because": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Because",
+            "description": "The commander's functions that lead here (labels)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "cards",
+          "id",
+          "label",
+          "about",
+          "relation",
+          "because"
+        ],
+        "title": "CommanderSectionOut"
       },
       "CommitIn": {
         "properties": {

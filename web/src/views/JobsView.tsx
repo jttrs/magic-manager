@@ -54,7 +54,7 @@ export function JobsView() {
   const finished = live?.status === 'succeeded';
   useEffect(() => {
     if (!finished) return;
-    for (const queryKey of [['card-functions'], ['collection', 'card-functions'], ['collection', 'similar'], ['decks', 'by-function']]) void qc.invalidateQueries({ queryKey });
+    for (const queryKey of [['card-functions'], ['collection', 'card-functions'], ['collection', 'similar'], ['collection', 'commander-cards'], ['decks', 'by-function']]) void qc.invalidateQueries({ queryKey });
   }, [finished, qc]);
 
   async function onSyncFunctions() {

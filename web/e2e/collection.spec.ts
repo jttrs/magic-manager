@@ -210,7 +210,10 @@ test('“Missing means” is a Settings preference, not a rail filter, and it st
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/gaps/);
   // The choice changes what Missing means: the rail's explanation now says "no printing".
-  // (Closing Settings returns focus to the gear, whose own tooltip may still be open — find ours by its text.)
+  // Closing Settings returns focus to the gear: wait for that, or it takes the focus back from the info button.
+  // (The gear's own tooltip may still be open — find ours by its text.)
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
   await page.getByRole('button', { name: 'What does missing mean?' }).focus();
   await expect(page.getByRole('tooltip').filter({ hasText: 'cards you own in no printing' })).toBeVisible();
   await page.reload();
