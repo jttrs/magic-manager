@@ -52,15 +52,21 @@ jobs:
       - run: npm --prefix web run check
 
   # Sharded across runners (one ubuntu runner runs the suite in ~8 min); `e2e` below is the one
-  # required check name.
+  # required check name. The real-extension specs run one at a time (web/playwright.config.ts),
+  # so they get their own runner instead of making one shard twice as long as the rest.
   e2e-shard:
-    name: e2e (${{ matrix.shard }}/4)
+    name: e2e (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include:
+          - { name: 1/4, artifact: "1", args: --project=chromium --shard=1/4 }
+          - { name: 2/4, artifact: "2", args: --project=chromium --shard=2/4 }
+          - { name: 3/4, artifact: "3", args: --project=chromium --shard=3/4 }
+          - { name: 4/4, artifact: "4", args: --project=chromium --shard=4/4 }
+          - { name: extension, artifact: extension, args: --project=extension }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -92,11 +98,11 @@ jobs:
         run: npx --prefix web playwright install-deps chromium
       # The suite mocks the API with recorded fixtures (no `mm serve`); the companion-extension
       # specs launch their own headless Chromium with the unpacked extension.
-      - run: npm --prefix web run e2e -- --shard=${{ matrix.shard }}/4 --reporter=list,html
+      - run: npm --prefix web run e2e -- ${{ matrix.args }} --reporter=list,html
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.artifact }}
           path: |
             web/playwright-report
             web/test-results
