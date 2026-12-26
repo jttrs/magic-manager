@@ -42,7 +42,8 @@ jobs:
           cache-dependency-glob: uv.lock
       - run: uv sync --frozen
       # xdist: every test gets its own tmp DB/config (tests/conftest.py), so workers share nothing.
-      - run: uv run pytest -q -p no:warnings -n auto -rs --shard ${{ matrix.shard }}/2
+      # worksteal: an idle worker takes over tests queued behind another worker's slow ones.
+      - run: uv run pytest -q -p no:warnings -n auto --dist worksteal -rs --shard ${{ matrix.shard }}/2
 
   pytest:
     needs: pytest-shard
