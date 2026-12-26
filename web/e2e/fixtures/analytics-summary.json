@@ -26,7 +26,7 @@
   ],
   "sessions": { "by_day": [], "median_minutes": 12.5, "median_events": 7 },
   "funnel": [ { "step": "Opened Collection", "sessions": 4 }, { "step": "Exported a buy-list", "sessions": 1 } ],
-  "jobs": [ { "job": "edhrec.sync_bulk", "runs": 3, "failures": 3, "mean_ms": null }, { "job": "scryfall.sync_tags", "runs": 1, "failures": 0, "mean_ms": 12400 } ],
+  "jobs": [ { "job": "edhrec.sync_bulk", "runs": 3, "failures": 3, "mean_ms": null }, { "job": "cards.sync_tags", "runs": 1, "failures": 0, "mean_ms": 12400 } ],
   "retention": [],
   "store": { "path": "/x/db/analytics.db", "schema_version": 1, "last_pruned": "2026-10-07", "events": { "error": 9, "usage": 41 }, "first_day": "2026-09-30" },
   "consent": { "errors": true, "usage": true, "asked": true, "mode": "local", "disabled": false },

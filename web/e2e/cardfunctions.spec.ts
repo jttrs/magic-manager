@@ -51,7 +51,7 @@ test('Collection: before the first sync the picker says what to run', async ({ p
   await page.route((u) => u.pathname === '/api/card-functions', (r) => r.fulfill({ json: { synced: false, families: [] } }));
   await page.goto(COLLECTION_ALL_URL);
   await page.getByRole('button', { name: /^Card functions/ }).click();
-  await expect(page.getByText('run “Sync card functions” in Jobs')).toBeVisible();
+  await expect(page.getByText('run “Sync card tags” in Jobs')).toBeVisible();
 });
 
 test('Deck editor: Search by function lists cards that fit the deck, narrows, pages and adds', async ({ page }) => {

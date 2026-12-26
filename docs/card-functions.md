@@ -545,10 +545,12 @@ in `card_functions.py`; shared plumbing is `scripts/function_common.py`.
 
 ### Stored tags
 
-`uv run mm functions sync` tags every card and stores the result in the catalog
-table `card_function_tags` (V40): one row per card and function, with parent and
-implied functions as `direct = 0`. It takes about a minute, and does nothing when
-the same card file and rules already built the table. `mm functions status` shows
+`uv run mm functions sync` (Jobs → *Sync card tags*) refreshes Scryfall's card and
+art tags, which some function groups use, then tags every card and stores the result
+in the catalog table `card_function_tags` (V40): one row per card and function, with parent and
+implied functions as `direct = 0`. It takes about a minute, and skips
+whatever is already current. If one part can't be read, the others are still stored and
+the error names it. `mm functions status` shows
 what is stored and says when the rules have changed since. Run a sync after
 editing the catalog. The scripts above don't read the table: they tag the card
 file themselves, so authoring never sees stale tags.
@@ -559,7 +561,7 @@ The *Card functions* picker (`components/FunctionPicker.tsx`) reads the stored
 tags. In Collection it filters the sheet (`cf` = function ids, `cfm` = any | all).
 In the deck editor's Search it lists every card that does the chosen functions and
 fits the deck (its format, its commander's colours), your unused cards first; in
-Suggestions it narrows the EDHREC picks. Jobs → *Sync card functions* refreshes
+Suggestions it narrows the EDHREC picks. Jobs → *Sync card tags* refreshes
 the tags. It is separate from *Card tags*, which are Scryfall Tagger's.
 
 The card inspector's *Similar cards* section lists cards that do the same things

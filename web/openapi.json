@@ -5929,7 +5929,7 @@
           "synced": {
             "type": "boolean",
             "title": "Synced",
-            "description": "False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`)."
+            "description": "False until the Scryfall tag cache is loaded (job `cards.sync_tags`)."
           },
           "tags": {
             "items": {
@@ -6569,7 +6569,7 @@
           "synced": {
             "type": "boolean",
             "title": "Synced",
-            "description": "False until the tags are stored (job `functions.sync`)."
+            "description": "False until the tags are stored (job `cards.sync_tags`)."
           },
           "families": {
             "items": {
@@ -8709,7 +8709,7 @@
           "synced": {
             "type": "boolean",
             "title": "Synced",
-            "description": "False until the tags are stored (job `functions.sync`)."
+            "description": "False until the tags are stored (job `cards.sync_tags`)."
           },
           "name": {
             "type": "string",
@@ -14012,7 +14012,7 @@
           "synced": {
             "type": "boolean",
             "title": "Synced",
-            "description": "False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`)."
+            "description": "False until the Scryfall tag cache is loaded (job `cards.sync_tags`)."
           },
           "tags": {
             "items": {
@@ -17917,7 +17917,7 @@
           "synced": {
             "type": "boolean",
             "title": "Synced",
-            "description": "False until the tags are stored (job `functions.sync`)."
+            "description": "False until the tags are stored (job `cards.sync_tags`)."
           },
           "functions": {
             "items": {

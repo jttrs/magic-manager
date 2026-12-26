@@ -45,7 +45,7 @@ export function SimilarCards({ scryfallId }: { scryfallId: string }) {
           <Button tone="paper" emphasis="link" onClick={() => void q.refetch()}>Try again</Button>
         </p>
       ) : !q.data.synced ? (
-        <p className="text-sm text-ink-muted">No card functions stored yet: run “Sync card functions” in Jobs.</p>
+        <p className="text-sm text-ink-muted">No card functions stored yet: run “Sync card tags” in Jobs.</p>
       ) : !q.data.functions.length ? (
         <p className="text-sm text-ink-muted">No known function for this card.</p>
       ) : (

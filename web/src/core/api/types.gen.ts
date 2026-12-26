@@ -311,7 +311,7 @@ export type ArtTagsOut = {
     /**
      * Synced
      *
-     * False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`).
+     * False until the Scryfall tag cache is loaded (job `cards.sync_tags`).
      */
     synced: boolean;
     /**
@@ -697,7 +697,7 @@ export type CardFunctionsOut = {
     /**
      * Synced
      *
-     * False until the tags are stored (job `functions.sync`).
+     * False until the tags are stored (job `cards.sync_tags`).
      */
     synced: boolean;
     /**
@@ -1959,7 +1959,7 @@ export type CommanderCardsOut = {
     /**
      * Synced
      *
-     * False until the tags are stored (job `functions.sync`).
+     * False until the tags are stored (job `cards.sync_tags`).
      */
     synced: boolean;
     /**
@@ -5165,7 +5165,7 @@ export type OracleTagSearchOut = {
     /**
      * Synced
      *
-     * False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`).
+     * False until the Scryfall tag cache is loaded (job `cards.sync_tags`).
      */
     synced: boolean;
     /**
@@ -7335,7 +7335,7 @@ export type SimilarCardsOut = {
     /**
      * Synced
      *
-     * False until the tags are stored (job `functions.sync`).
+     * False until the tags are stored (job `cards.sync_tags`).
      */
     synced: boolean;
     /**

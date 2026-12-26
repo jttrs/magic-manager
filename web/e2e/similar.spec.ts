@@ -51,7 +51,7 @@ test('the inspector says when a card has no known function, or none are stored',
   await expect(first.similar).toContainText('No known function for this card.');
   await page.route(/\/api\/cards\/[^/]+\/similar/, (r) => r.fulfill({ json: { synced: false, functions: [], more: false, cards: [] } }));
   const again = await openFirst(page);
-  await expect(again.similar).toContainText('run “Sync card functions” in Jobs');
+  await expect(again.similar).toContainText('run “Sync card tags” in Jobs');
 });
 
 test('a failed filter can be retried or undone, and ←/→ still step after using it', async ({ page }) => {

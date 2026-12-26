@@ -75,7 +75,7 @@ export function useCommanderCards({ name, search, set, active, ready, retry, sel
   if (res.isPending) body = <GridSkeleton label="Finding cards that suit it…" />;
   else if (res.isError) body = <ErrorNote error={res.error} onRetry={() => { retry(); void res.refetch(); }} />;
   else if (!res.data.synced) {
-    body = <EmptyNote title="No card functions stored yet">Run <Link to="/jobs" className="text-ink underline">Sync card functions</Link>, then come back.</EmptyNote>;
+    body = <EmptyNote title="No card functions stored yet">Run <Link to="/jobs" className="text-ink underline">Sync card tags</Link>, then come back.</EmptyNote>;
   } else if (!functions.length) {
     body = <EmptyNote title="No known function for this card">Its rules text does nothing the function list covers yet. Choose Cards from: Decks to see what people play with it.</EmptyNote>;
   } else {

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useJobAllowed } from '../app/jobAccess';
-import { jobsQuery } from '../app/queries';
+import { invalidateCardTags, jobsQuery } from '../app/queries';
 import { useJob } from '../app/useJob';
 import { ViewLayout } from '../components/AppShell';
 import { Button } from '../components/Button';
@@ -21,11 +21,9 @@ export function JobsView() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [tagError, setTagError] = useState('');
-  const [functionError, setFunctionError] = useState('');
   const { live, start, follow } = useJob();
   const warmOk = useJobAllowed('edhrec.sync_bulk');
-  const tagsOk = useJobAllowed('scryfall.sync_tags');
-  const functionsOk = useJobAllowed('functions.sync');
+  const tagsOk = useJobAllowed('cards.sync_tags');
 
   async function onSubmit(ev: FormEvent) {
     ev.preventDefault();
@@ -44,26 +42,17 @@ export function JobsView() {
   async function onSyncTags() {
     setTagError('');
     setSubmitting(true);
-    const err = await start('scryfall.sync_tags', { refresh: false });
+    const err = await start('cards.sync_tags', { refresh: false });
     setSubmitting(false);
     if (err) setTagError(err);
   }
 
-  // A finished sync changes what every Card functions filter lists.
+  // A finished sync changes every filter and group built on card tags or functions.
   const qc = useQueryClient();
-  const finished = live?.status === 'succeeded';
+  const finished = live?.status === 'succeeded' || live?.status === 'failed';
   useEffect(() => {
-    if (!finished) return;
-    for (const queryKey of [['card-functions'], ['collection', 'card-functions'], ['collection', 'similar'], ['collection', 'commander-cards'], ['decks', 'by-function']]) void qc.invalidateQueries({ queryKey });
+    if (finished) void invalidateCardTags(qc);
   }, [finished, qc]);
-
-  async function onSyncFunctions() {
-    setFunctionError('');
-    setSubmitting(true);
-    const err = await start('functions.sync', { refresh: false });
-    setSubmitting(false);
-    if (err) setFunctionError(err);
-  }
 
   const pct = live?.total ? Math.round((live.done / live.total) * 100) : null;
 
@@ -82,17 +71,11 @@ export function JobsView() {
         <p id="job-form-error" role="alert" className="min-h-4 text-sm text-danger">{formError}</p>
       </SideSection>
     </form>
-    <SideSection title="Sync card and art tags">
-      <p className="text-sm leading-relaxed text-on-chrome-muted">Download Scryfall’s daily tag files, for the Card tags filter, art tags and a few of the function groups.</p>
+    <SideSection title="Sync card tags">
+      <p className="text-sm leading-relaxed text-on-chrome-muted">Refresh what the app knows each card does: Scryfall’s daily card and art tags, and the functions read from rules text. Run it after a new set comes out; it takes about a minute.</p>
       <Button type="button" disabled={submitting || !tagsOk} onClick={onSyncTags}>Sync tags</Button>
       {!tagsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
       {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}
-    </SideSection>
-    <SideSection title="Sync card functions">
-      <p className="text-sm leading-relaxed text-on-chrome-muted">Work out what every card does from its rules text, for the Card functions filter and for grouping cards by function. Run it after a new set comes out; it takes about a minute.</p>
-      <Button type="button" disabled={submitting || !functionsOk} onClick={onSyncFunctions}>Sync functions</Button>
-      {!functionsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
-      {functionError && <p role="alert" className="text-sm text-danger">{functionError}</p>}
     </SideSection>
     </div>
   );

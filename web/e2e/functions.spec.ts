@@ -45,12 +45,11 @@ test('without synced tags, Function grouping explains how to sync', async ({ pag
   await mockApi(page, { '/api/edhrec/compare': () => ({ json: untagged }) });
   await page.goto(`${COMPARE_URL}&groupBy=function`);
   await expect(page.getByRole('note')).toContainText('No card functions yet');
-  await expect(page.getByRole('link', { name: 'Sync card functions' })).toHaveAttribute('href', '/jobs');
-  await expect(page.getByRole('link', { name: 'Sync card and art tags' })).toHaveAttribute('href', '/jobs');
+  await expect(page.getByRole('link', { name: 'Sync card tags' })).toHaveAttribute('href', '/jobs');
   await expect(page.locator('section[aria-labelledby="col-a_only"]').getByRole('heading', { name: /^No tagged function/, level: 3 })).toBeVisible();
 });
 
-test('Jobs can sync the Scryfall tag cache', async ({ page }) => {
+test('Jobs syncs card tags and functions in one run', async ({ page }) => {
   const sse = [
     ['status', { status: 'running' }],
     ['progress', { done: 1, total: null, message: 'Parsing oracle-tags…', level: 'info' }],
@@ -58,9 +57,9 @@ test('Jobs can sync the Scryfall tag cache', async ({ page }) => {
     ['status', { status: 'succeeded' }],
   ].map(([e, d], i) => `event: ${e}\ndata: ${JSON.stringify(d)}\nid: ${i + 1}\n\n`).join('');
   let body: unknown = null;
-  await page.route('**/api/jobs/scryfall.sync_tags', (r) => {
+  await page.route('**/api/jobs/cards.sync_tags', (r) => {
     body = r.request().postDataJSON();
-    return r.fulfill({ status: 202, json: { id: 'tags1', name: 'scryfall.sync_tags', title: 'Sync card and art tags', inputs: {}, status: 'queued', created_at: '2026-01-01T00:00:00+00:00', started_at: null, finished_at: null, progress: null, summary: null, artifacts: [], error: null } });
+    return r.fulfill({ status: 202, json: { id: 'tags1', name: 'cards.sync_tags', title: 'Sync card tags', inputs: {}, status: 'queued', created_at: '2026-01-01T00:00:00+00:00', started_at: null, finished_at: null, progress: null, summary: null, artifacts: [], error: null } });
   });
   await page.route('**/api/jobs/tags1/events', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: sse }));
   await page.goto('/jobs');

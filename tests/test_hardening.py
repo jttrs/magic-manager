@@ -36,7 +36,7 @@ from test_companion_hosted import member  # noqa: F401 — fixture
 from test_user_connections import B_ID, _as, owner_split, two_users  # noqa: F401 — fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG_JOBS = {"scryfall.sync_tags", "edhrec.sync_bulk", "edhrec.rankings", "art.lookup", "functions.sync"}
+CATALOG_JOBS = {"cards.sync_tags", "edhrec.sync_bulk", "edhrec.rankings", "art.lookup"}
 
 
 def _all_specs() -> list[jobs_api.JobSpec]:
@@ -319,7 +319,7 @@ def test_members_cant_start_catalog_jobs_admins_can(member, monkeypatch):
         assert r.status_code == 403 and r.json()["code"] == "jobs.admin_only", (name, r.text)
     ha = _as(c, ta)
     assert c.get("/api/features").json()["jobs"] == {n: True for n in CATALOG_JOBS}
-    r = c.post("/api/jobs/scryfall.sync_tags", json={}, headers=ha)
+    r = c.post("/api/jobs/cards.sync_tags", json={}, headers=ha)
     assert r.status_code == 202, r.text
 
 
@@ -327,7 +327,7 @@ def test_the_worker_rechecks_a_catalog_jobs_scope(member):
     c, data, (a, ta), (b, tb) = member
     _all_specs()
     m = JobManager()
-    rec = JobRecord(id="j1", name="scryfall.sync_tags", title="Sync", inputs={"refresh": False}, user=b)
+    rec = JobRecord(id="j1", name="cards.sync_tags", title="Sync", inputs={"refresh": False}, user=b)
     m._jobs[rec.id] = rec
     asyncio.run(m._execute(rec.id))
     assert rec.status == "failed" and rec.error_code == "jobs.admin_only"

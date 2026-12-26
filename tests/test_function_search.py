@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from magic_manager import card_function_store, db, deck_edit, decks, function_search, inventory
-from magic_manager.api import jobs
 from magic_manager.web.app import create_app
 
 WIPE, OUTLET = "removal.wipe", "sacrifice.outlet"
@@ -106,16 +105,6 @@ def test_routes(cards):
     assert c.post("/api/decks/mine/by-function", json=body).json()["total"] == 4
     assert c.post("/api/decks/none/by-function", json=body).status_code == 404
     assert c.post("/api/decks/mine/by-function", json={**body, "functions": []}).status_code == 422
-
-
-def test_sync_job(monkeypatch):
-    seen = []
-    monkeypatch.setattr(card_function_store, "sync", lambda *, refresh, progress: (
-        seen.append(refresh), progress("Tagging"), card_function_store.SyncResult("f", 1200, 5000))[-1])
-    spec, events = jobs.get("functions.sync"), []
-    res = spec.run(spec.input_model(), events.append)
-    assert spec.scope == "catalog" and seen == [False] and [e.message for e in events] == ["Tagging"]
-    assert res.summary == "1,200 cards · 5,000 functions stored"
 
 
 # ---------- similar cards ----------

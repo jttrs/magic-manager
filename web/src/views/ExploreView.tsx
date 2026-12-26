@@ -246,7 +246,7 @@ export function ExploreView() {
               </p>
             ) : (
               <p role="note" className="mx-sheet mb-2 text-sm leading-relaxed text-ink-muted">
-                No card functions yet — run <Link to="/jobs" className="text-ink underline">Sync card functions</Link> and <Link to="/jobs" className="text-ink underline">Sync card and art tags</Link>, then reload.
+                No card functions yet — run <Link to="/jobs" className="text-ink underline">Sync card tags</Link>, then come back.
               </p>
             )
           )}

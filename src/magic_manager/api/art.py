@@ -25,7 +25,7 @@ class ArtTagOut(BaseModel):
 
 
 class ArtTagsOut(BaseModel):
-    synced: bool = Field(description="False until the Scryfall tag cache is loaded (job `scryfall.sync_tags`).")
+    synced: bool = Field(description="False until the Scryfall tag cache is loaded (job `cards.sync_tags`).")
     tags: list[ArtTagOut]
 
 

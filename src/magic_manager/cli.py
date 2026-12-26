@@ -6137,26 +6137,31 @@ def _function_store_errors():
         typer.echo(f"error: couldn't read the card data: {e}", err=True)
         raise typer.Exit(card_functions.EXIT_SOURCE)
     except sqlite3.Error as e:
-        typer.echo(f"error: the database couldn't be read or written, stored tags unchanged: {e}", err=True)
+        typer.echo(f"error: the database couldn't be read or written: {e}", err=True)
         raise typer.Exit(1)
 
 
 @functions_app.command("sync")
 def functions_sync_cmd(
-    refresh: bool = typer.Option(False, "--refresh", help="Check Scryfall for a newer card file and rebuild even if nothing changed."),
+    refresh: bool = typer.Option(False, "--refresh", help="Check Scryfall for newer files and rebuild even if nothing changed."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable result."),
 ):
-    """Tag every card and store the result (skipped when it's already current)."""
+    """Store what every card does, and refresh Scryfall's card and art tags with it
+    (function groups use both). Whatever is already current is skipped."""
     import json
     from dataclasses import asdict
-    from . import card_function_store
+    from . import card_tag_sync
     with _function_store_errors():
-        res = card_function_store.sync(refresh=refresh, progress=lambda m: typer.echo(m, err=True))
+        res = card_tag_sync.sync(refresh=refresh, progress=lambda m: typer.echo(m, err=True))
     if as_json:
         typer.echo(json.dumps(asdict(res)))
         return
-    typer.echo(f"Card functions {'already current' if res.skipped else 'stored'}: "
-               f"{res.cards} cards · {res.tags} tags · {res.source}")
+    fns = res.functions
+    typer.echo(f"Card functions {'already current' if fns.skipped else 'stored'}: "
+               f"{fns.cards} cards · {fns.tags} tags · {fns.source}")
+    for name, r in res.tags.items():
+        typer.echo(f"Scryfall {name} tags {'already current' if r.skipped else 'synced'}: "
+                   f"{r.tags} tags · {r.taggings} taggings · {r.source}")
 
 
 @functions_app.command("status")
