@@ -12,6 +12,13 @@ import pytest
 from magic_manager import db
 
 
+@pytest.fixture(params=["real", "template"])
+def schema_setup(request, monkeypatch, _schema_template):
+    """Run the test on the app's own ``_ensure_schema`` and on conftest's fast copy of it."""
+    if request.param == "real":
+        monkeypatch.setattr(db, "_ensure_schema", _schema_template)
+
+
 def _stored_versions(path) -> list[int]:
     conn = sqlite3.connect(path)
     try:
@@ -34,19 +41,19 @@ def _assert_usable(path) -> None:
         assert conn.execute("SELECT count(*) FROM settings WHERE key = 'k'").fetchone()[0] == 0
 
 
-def test_new_db_survives_a_failed_first_body(tmp_path):
+def test_new_db_survives_a_failed_first_body(schema_setup, tmp_path):
     path = tmp_path / "fresh.db"
     _fail_in_connect(path)
     _assert_usable(path)
 
 
-def test_first_connect_hands_over_no_open_transaction(tmp_path):
+def test_first_connect_hands_over_no_open_transaction(schema_setup, tmp_path):
     """``begin_user_write`` skips its lock and ``catalog_first`` refuses inside one."""
     with db.connect(tmp_path / "fresh.db") as conn:
         assert not conn.in_transaction
 
 
-def test_upgraded_db_survives_a_failed_first_body(tmp_path, monkeypatch):
+def test_upgraded_db_survives_a_failed_first_body(schema_setup, tmp_path, monkeypatch):
     path = tmp_path / "old.db"
     monkeypatch.setenv("MAGIC_MANAGER_DB", str(path))  # the pre-migration snapshot copies db_path()
     with monkeypatch.context() as m:
