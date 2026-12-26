@@ -26,6 +26,31 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 
+# ---------- CI shards ----------
+
+def pytest_addoption(parser):
+    parser.addoption("--shard", metavar="I/N", help="run only the I-th of N parts of the suite (CI)")
+
+
+def shard_items(items: list, shard: str) -> tuple[list, list]:
+    """``(kept, dropped)`` for ``"I/N"``: test files dealt out in turn, so a file's tests
+    stay together (they share module fixtures) and every file is in exactly one part."""
+    part, _, parts = shard.partition("/")
+    if not (part.isdigit() and parts.isdigit() and 1 <= int(part) <= int(parts)):
+        raise pytest.UsageError(f"--shard {shard!r}: expected I/N with 1 <= I <= N")
+    files = {path: i for i, path in enumerate(sorted({item.path for item in items}))}
+    kept, dropped = [], []
+    for item in items:
+        (kept if files[item.path] % int(parts) == int(part) - 1 else dropped).append(item)
+    return kept, dropped
+
+
+def pytest_collection_modifyitems(config, items):
+    if shard := config.getoption("--shard"):
+        items[:], dropped = shard_items(items, shard)
+        config.hook.pytest_deselected(items=dropped)
+
+
 # ---------- speed: do the two expensive, repeated setups once per worker ----------
 
 @pytest.fixture(scope="session", autouse=True)
