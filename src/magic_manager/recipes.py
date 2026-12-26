@@ -237,7 +237,8 @@ def art_for(file_names: Iterable[str]) -> dict[str, str | None]:
 
 def _fill_read(row: dict, es: list[Entry], facts: dict[str, dict], free: dict[str, int]) -> None:
     """A read recipe's card facts and free-card coverage onto its row."""
-    row.update(_rollup(es, facts), read=True, color=_color((e.scryfall_id for e in es), facts))
+    row.update(_rollup(es, facts), read=True, color=_color((e.scryfall_id for e in es), facts),
+               commanders=sorted({e.name for e in es if e.board == "commander" and e.name}))
     row["have"], row["short"] = coverage(counts_by_id(es), free)
     row["status"] = status(row["short"])
 
@@ -253,7 +254,7 @@ def _base(entry: dict, set_names: dict[str, dict]) -> dict:
         "set_name": (sset or {}).get("name"),
         "released": entry.get("releaseDate") or (sset or {}).get("released_at"),
         "built": 0, "loose": 0, "ownership": "none", "pledged_pct": 0.0,
-        "read": False, "cards": None, "value_usd": None, "image_uri": None, "color": None,
+        "read": False, "cards": None, "value_usd": None, "image_uri": None, "color": None, "commanders": [],
         "have": None, "short": None, "status": None,
     }
 

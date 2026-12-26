@@ -29,7 +29,8 @@
    "have": null,
    "short": null,
    "status": null,
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": []
   },
   {
    "slug": "avengers-assemble",
@@ -55,11 +56,14 @@
    "product_type": "Commander Deck",
    "ownership": "built",
    "read": true,
-   "color": null,
+   "color": "WUR",
    "have": null,
    "short": null,
    "status": null,
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": [
+    "Captain America, Team Leader"
+   ]
   },
   {
    "slug": "doom-prevails",
@@ -85,11 +89,14 @@
    "product_type": "Commander Deck",
    "ownership": "built",
    "read": true,
-   "color": null,
+   "color": "UBR",
    "have": null,
    "short": null,
    "status": null,
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": [
+    "Doctor Doom, King of Latveria"
+   ]
   },
   {
    "slug": "bounty-hunter-2",
@@ -118,7 +125,8 @@
    "have": 18,
    "short": 2,
    "status": "close",
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": []
   },
   {
    "slug": "eerie",
@@ -148,7 +156,8 @@
    "have": null,
    "short": null,
    "status": null,
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": []
   },
   {
    "slug": null,
@@ -175,7 +184,8 @@
    "have": 20,
    "short": 0,
    "status": "build",
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": []
   },
   {
    "slug": null,
@@ -202,7 +212,8 @@
    "have": null,
    "short": null,
    "status": null,
-   "origin": "precon"
+   "origin": "precon",
+   "commanders": []
   },
   {
    "slug": "my-brew",
@@ -231,7 +242,10 @@
    "have": 60,
    "short": 40,
    "status": "far",
-   "origin": "import"
+   "origin": "import",
+   "commanders": [
+    "Fynn, the Fangbearer"
+   ]
   }
  ]
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SurfCardOut, SurfDrawOut } from './api';
 import {
-  activeFilters, artists, decodeSurf, drawRequest, edhrecCardUrl, EMPTY_FILTERS, encodeSurf, feedCards, feedEnd, nextPage, ownedLine, printingLine, textFaces, toggleColor,
+  activeFilters, artists, decodeSurf, drawRequest, edhrecCardUrl, EMPTY_FILTERS, encodeSurf, feedCards, feedEnd, nextPage, ownedLine, printingLine, textFaces,
 } from './surf';
 
 const card = (id: string, o: Partial<SurfCardOut> = {}): SurfCardOut => ({
@@ -29,15 +29,6 @@ describe('filters', () => {
   it('counts active filters', () => {
     expect(activeFilters(EMPTY_FILTERS)).toBe(0);
     expect(activeFilters({ ...EMPTY_FILTERS, art: ['x'], flavor: 'none', artist: '  ' })).toBe(2);
-  });
-
-  it('toggles colours in WUBRG order; colourless excludes colours', () => {
-    expect(toggleColor('', 'u')).toBe('u');
-    expect(toggleColor('u', 'w')).toBe('wu');
-    expect(toggleColor('wu', 'w')).toBe('u');
-    expect(toggleColor('wu', 'c')).toBe('c');
-    expect(toggleColor('c', 'r')).toBe('r');
-    expect(toggleColor('c', 'c')).toBe('');
   });
 
   it('builds the draw request; the total is asked only on the first All-of-Magic page', () => {

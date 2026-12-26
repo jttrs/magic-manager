@@ -3141,6 +3141,12 @@ export type DeckSummaryOut = {
      */
     image_uri: string | null;
     /**
+     * Commanders
+     *
+     * The deck's commander names (two for partners); empty without one.
+     */
+    commanders: Array<string>;
+    /**
      * File Name
      *
      * MTGJSON deck fileName for precon copies; None for imports / hand-built decks.
@@ -6589,6 +6595,12 @@ export type RecipeOut = {
      * WUBRG letters of the recipe's cards; 'C' = colorless.
      */
     color: string | null;
+    /**
+     * Commanders
+     *
+     * Commander names (two for partners); empty without one, or while the recipe isn't read.
+     */
+    commanders: Array<string>;
     /**
      * Have
      *

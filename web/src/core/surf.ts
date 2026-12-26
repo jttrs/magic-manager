@@ -1,6 +1,7 @@
 // Card surfer view-model: the filter model, its one-key URL codec, the feed's
 // dedupe/stop rules and the small text facts the feed prints. Framework-free.
 import type { SurfCardOut, SurfDrawIn, SurfDrawOut, SurfFiltersIn } from './api';
+import { colorLetters } from './mana';
 
 export type SurfSource = 'scryfall' | 'owned';
 export type SurfFilters = Required<SurfFiltersIn>;
@@ -9,8 +10,6 @@ export type SurfState = { source: SurfSource; filters: SurfFilters };
 export const EMPTY_FILTERS: SurfFilters = {
   art: [], families: [], colors: '', color_match: 'exact', flavor: 'any', types: [], legendary: 'any', rarity: [], artist: '', treatments: [],
 };
-export const COLORS = ['w', 'u', 'b', 'r', 'g', 'c'] as const;
-export const COLOR_NAME: Record<(typeof COLORS)[number], string> = { w: 'White', u: 'Blue', b: 'Black', r: 'Red', g: 'Green', c: 'Colorless' };
 const BATCH = 3;
 
 const csv = (v: string | null) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
@@ -24,7 +23,7 @@ export function decodeSurf(raw: string | undefined): SurfState {
     filters: {
       art: csv(p.get('art')),
       families: csv(p.get('fam')),
-      colors: (p.get('ci') ?? '').toLowerCase().replace(/[^wubrgc]/g, ''),
+      colors: colorLetters(p.get('ci') ?? ''),
       color_match: oneOf(p.get('cm'), ['exact', 'within'] as const, 'exact'),
       flavor: oneOf(p.get('fl'), ['any', 'has', 'none'] as const, 'any'),
       types: csv(p.get('t')),
@@ -58,14 +57,6 @@ export function encodeSurf(s: SurfState): string {
 export function activeFilters(f: SurfFilters): number {
   return [f.art.length, f.families.length, f.colors, f.flavor !== 'any', f.types.length, f.legendary !== 'any', f.rarity.length, f.artist.trim(), f.treatments.length]
     .filter(Boolean).length;
-}
-
-/** Toggle one color letter; colorless and colors exclude each other. */
-export function toggleColor(colors: string, letter: string): string {
-  const has = colors.includes(letter);
-  if (letter === 'c') return has ? '' : 'c';
-  const next = has ? colors.replace(letter, '') : colors.replace('c', '') + letter;
-  return COLORS.filter((c) => next.includes(c)).join('');
 }
 
 export type Page = { offset: number; first: boolean };

@@ -84,7 +84,8 @@ def test_read_recipes_carry_value_art_colour_and_free_coverage(world):
     # Alpha ships foil ($3) + 19 Bravo at $2; free: 2 Alpha (3 owned − 1 pledged), no Bravo.
     assert (cats["read"], cats["cards"], cats["value_usd"], cats["color"]) == (True, 20, 41.0, "W")
     assert (cats["have"], cats["short"], cats["status"]) == (1, 19, "far")
-    assert cats["image_uri"]
+    assert cats["image_uri"] and cats["commanders"] == []
+    assert rows["fn:Boss_TST"]["commanders"] == ["King"] and rows["imp"]["commanders"] == ["King"]
     dogs = rows["pack:dogs-jt"]  # owned: needs from its deck_cards → 2 Alpha free (1 needed), 17 Delta of 19
     assert (dogs["have"], dogs["short"], dogs["status"], dogs["color"]) == (18, 2, "close", "R")
 
@@ -92,6 +93,7 @@ def test_read_recipes_carry_value_art_colour_and_free_coverage(world):
 def test_unread_and_unsynced_recipes_stay_unread(world, monkeypatch):
     rows = {r["key"]: r for r in recipes.catalog()}
     later = rows["fn:Later_TST"]  # deck file not cached
+    assert later["commanders"] == []
     assert (later["read"], later["cards"], later["value_usd"], later["have"]) == (False, None, None, None)
     monkeypatch.setattr(sets, "unsynced_set_codes", lambda codes: [c for c in codes if c == "tst"])
     assert not {r["key"]: r for r in recipes.catalog()}["fn:Boss_TST"]["read"]  # a card set isn't synced

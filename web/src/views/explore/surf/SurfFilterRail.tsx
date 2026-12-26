@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { ToggleGroup } from 'radix-ui';
 import { useId, useState } from 'react';
 import { surfOptionsQuery } from '../../../app/queries';
 import { Button } from '../../../components/Button';
+import { ColorToggles } from '../../../components/ColorToggles';
 import { RailField } from '../../../components/controls/RailField';
 import { TextInput } from '../../../components/controls/TextField';
 import { MultiSelect } from '../../../components/MultiSelect';
 import { Segmented, SideSection } from '../../../components/Sidebar';
-import { activeFilters, COLOR_NAME, COLORS, EMPTY_FILTERS, toggleColor, type SurfFilters, type SurfSource, type SurfState } from '../../../core/surf';
+import { activeFilters, EMPTY_FILTERS, type SurfFilters, type SurfSource, type SurfState } from '../../../core/surf';
 import { ArtTagField } from './ArtTagField';
 
 /** The surfer's filter rail (chrome): source, then art, set, color identity,
@@ -50,7 +50,7 @@ export function SurfFilterRail({ state, onChange }: { state: SurfState; onChange
       </SideSection>
 
       <SideSection title="Card">
-        <ColorPips value={f.colors} onChange={(colors) => setF({ colors })} />
+        <ColorToggles label="Color identity" value={f.colors} onChange={(colors) => setF({ colors })} />
         {f.colors && f.colors !== 'c' && (
           <Segmented
             label="Color match"
@@ -98,38 +98,6 @@ export function SurfFilterRail({ state, onChange }: { state: SurfState; onChange
           Reset filters · {active}
         </Button>
       )}
-    </div>
-  );
-}
-
-/** Color identity as WUBRG + C pips: letters on the chips, full names for
- *  assistive tech. Colorless and colors exclude each other. */
-function ColorPips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span id="surf-ci" className="text-sm voice-semi text-on-chrome-muted">Color identity</span>
-      <ToggleGroup.Root
-        type="multiple"
-        aria-labelledby="surf-ci"
-        value={[...value]}
-        onValueChange={(next) => {
-          const changed = COLORS.find((c) => next.includes(c) !== value.includes(c));
-          if (changed) onChange(toggleColor(value, changed));
-        }}
-        className="flex gap-1.5"
-      >
-        {COLORS.map((c) => (
-          <ToggleGroup.Item
-            key={c}
-            value={c}
-            aria-label={COLOR_NAME[c]}
-            title={COLOR_NAME[c]}
-            className="grid size-8 cursor-pointer place-items-center rounded-pill border border-chrome-line text-sm voice-semi uppercase text-on-chrome-muted transition-[color,background-color,border-color] ease-guide hover:border-on-chrome-muted hover:text-on-chrome data-[state=on]:border-accent data-[state=on]:bg-accent data-[state=on]:text-on-accent"
-          >
-            {c}
-          </ToggleGroup.Item>
-        ))}
-      </ToggleGroup.Root>
     </div>
   );
 }
