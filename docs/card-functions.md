@@ -127,7 +127,7 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | counters | place (enabler) | `self` (+ adapt, evolve, outlast, explore, connive, endure, undying …), `others` (+ bolster, backup, mentor, support, amass, incubate, Mutagen tokens …) |
 | | payoff | `trigger` (counters are put on), `matters` (with counters on it, for each counter) |
 | | outlet / other | `remove` (a cost), `move` (counters of any kind, incl. a leaving creature's counters onto another), `double`, `proliferate` (+ "another counter of each kind") |
-| removal | target (enabler) | `destroy`, `exile` (not blink, which returns it), `damage` (burn that can hit a creature, incl. "choose target …, then … damage to that creature"), `shrink` (-N/-N, +N/-N, -1/-1 counters), `bounce` (to hand, or tuck onto or into a library; airbend), `fight` (fight and bite), `combat` (kills what it blocks or is blocked by — Basilisks, Cockatrice, Wall of Tears) — each incl. auras that act on the creature they enchant and "each opponent exiles/returns one they control" |
+| removal | target (enabler) | `destroy`, `exile` (not blink, which returns it), `damage` (burn that can hit a creature, incl. "choose target …, then … damage to that creature"), `shrink` (-N/-N, +N/-N, -1/-1 counters), `bounce` (to hand, or tuck onto or into a library; airbend), `lock` (an Aura, or a lasting effect, that leaves it in play but useless — can't attack or block, doesn't untap, loses its abilities: Pacifism, Claustrophobia, Darksteel Mutation), `fight` (fight and bite), `combat` (kills what it blocks or is blocked by — Basilisks, Cockatrice, Wall of Tears) — each incl. auras that act on the creature they enchant and "each opponent exiles/returns one they control" |
 | | wipe (enabler) | `destroy`, `exile`, `damage`, `shrink`, `bounce` — all or each (or each one an opponent controls), incl. overload |
 | draw | you (enabler) | `one` (a card, incl. cycling, blitz, "target/each player draws a card"), `many` (two or more, X, that many, a card for each), `engine` (a recurring trigger or an ability that doesn't use the card up), `clue` (investigate, Clue tokens), `monarch` (you become the monarch) |
 | | other enablers | `loot` (draw then discard, discard then draw — incl. across two sentences and an additional-cost discard —, connive, learn, recruit, Blood tokens), `wheel` (a hand discarded, shuffled or exiled — or any number of cards from it — then a new one drawn), `others` (another player draws: target/each opponent, a controller or owner, gift a card, an opponent becomes the monarch) |
@@ -175,6 +175,10 @@ also makes opponents sacrifice). The evidence's `via` names the source.
 | anthem | static (payoff) | `static.all` (your creatures get +N/+N while it's in play: Glorious Anthem), `static.kind` (only one kind of them, by type, colour, attacking, legendary, flying: Goblin Chieftain) |
 | | turn (payoff) | `turn.all` (your creatures get +N/+N for a turn: Overrun), `turn.kind` (one kind of them, including attacking creatures and battle cry: Trumpet Blast) |
 | | other (payoff) | `shared` (all creatures, or all of a kind, whoever controls them: Crusade), `base` (sets your creatures' base power: Mirror Entity), `double` (doubles their power: Unnatural Growth), `keyword` (your team has first strike, double strike, vigilance, deathtouch or reach: Serra's Blessing) |
+| burn | damage (enabler) | `damage.target` (any target, or a player you choose: Lightning Bolt, Lava Spike), `damage.each` (each opponent or every player: Guttersnipe, Earthquake), `damage.that` (a player it names — the defending player, "that player", a permanent's controller: Sulfuric Vortex, Smash to Smithereens) |
+| | lose life (enabler) | `lose.target` (Sign in Blood), `lose.each` (Corpse Knight, Gray Merchant, extort, Wicked Roles), `lose.that` (Bitter Downfall, afflict) |
+| | enablers | `engine` (any of these on a recurring trigger, or an ability that doesn't use the card up: Prodigal Sorcerer), `more` (extra, double or triple damage or life loss: Torbran, Fiery Emancipation, Wound Reflection) |
+| | matters (payoff) | `matters` (an opponent loses life or is dealt damage, or did this turn; bloodthirst, spectacle, speed: Exquisite Blood) |
 
 `pairs_with` links enablers to payoffs across families: outlets and edicts →
 dies triggers, self-sacrifice → graveyard returns, land to graveyard → land
@@ -203,6 +207,19 @@ cross-check uses the leaf slugs (`removal-destroy`, `removal-exile`,
 `removal-bounce`, `removal-tuck`, `removal-toughness`, `removal-fight`,
 `burn-creature`) on both groups, plus `sweeper` on `removal.wipe` and on
 `sacrifice.forces` (edict wipes).
+
+Burn: a card that can hit a creature or a player ("any target") is both
+`removal.target.damage` and `burn.damage.target`; a drain is both
+`lifegain.drain` and `burn.lose`. Combat damage, your own life loss, damage
+to you, and damage that is prevented, redirected or replaced are family
+`ignore`s. Known gaps, listed as Tagger misses: a permanent handed to an
+opponent that damages its controller (Jinxed Idol), a life payment ("unless
+that player pays 3 life"), and cards that name another card. Tagger's
+`burn-player`, `burn-player-each`, `burn-any` and `opponent-loses-life` overlap, so
+all four sit on every `burn.damage` function and the last also on `burn.lose`.
+
+Locking down (`removal.target.lock`): Tagger's `pacifism` also holds effects on
+every creature (Light of Day) and stolen creatures; those are known misses.
 
 Draw: "target player" and "each player" draw count as you drawing too
 (`draw.you.one`/`many`) and as `draw.others`, since the target is usually you
@@ -445,6 +462,13 @@ sign-off. The wording that caused them:
   card in a graveyard or hand, though "card" is far from "target".
 - **Whose is it?** Check "you control" / "you own" on every target, and who the
   "they" in "they create a token" is.
+- **"Targets" is a verb too.** "A spell that targets this creature, each
+  opponent loses 1 life" isn't a target opponent (Tormented Hero): match
+  `target`, not `targets?`, before a player.
+- **"Exile target" may be a spell.** "Exile target spell" is a counterspell,
+  not removal (Spell Queller).
+- **An ability granted to a land isn't the card's.** "Target land gains
+  "{T}: Add {G}"" doesn't make the creature a mana dork (Rakish Revelers).
 - **"This way" isn't "this card".** "If a creature enters this way, it enters
   with a counter" is about the other creature (Recommission).
 

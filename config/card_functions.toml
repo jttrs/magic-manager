@@ -998,6 +998,7 @@ label = "Lands"
 about = "Land events: landfall (a land entering), land plays and extra land drops, putting lands onto the battlefield (ramp, fetch lands, lands from a graveyard), and land cards going to a graveyard."
 probe = "^Landfall\\b|\\b(?:a|one or more|another|two or more|each|nontoken|nonbasic|basic|more) lands? (?:you control |an opponent controls |enchanted player controls )?enters?\\b|\\blands? (?:enter|entered|entering) (?:the battlefield )?under (?:your|their|an opponent.s|his or her) control\\b|\\bhad (?:a|one or more|two or more|[a-z]+) lands? enter\\b|\\bland cards? (?:is|are) put into\\b|\\blands? (?:you control )?(?:is|are) put into (?:a|your) graveyard\\b|\\bplay(?:s|ed)? (?:a|an additional|one or more|any number of|two|that|lands)\\b[^.]*\\blands?\\b|\\blands? from (?:your|a) graveyard\\b|\\b(?:put|puts|return|returns) [^.]*\\bland cards?\\b[^.]*\\bonto the battlefield\\b|\\bsearch [^.]*\\bland cards?\\b[^.]*\\bput (?:it|them|that card|those cards|one|[a-z]+ of them)\\b[^.]*\\bonto the battlefield\\b|\\b(?:Cave|Desert|Gate|Forest|Plains|Island|Swamp|Mountain|Town|Sphere|Lair)s? (?:you control )?enters?\\b|\\bland entering\\b"
 ignore = [
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:your library|each player|you and)\b)[^.]*\b(?:controller|owner|that player)\b[^.]*\bsearch(?:es)? (?:their|his or her) library\b', example = "Path to Exile", reason = "another player gets the land — compensation for removal" },
   { scope = "sentence", pattern = "\\benter (?:tapped|untapped)\\b", example = "Gond Gate", reason = "a static enters-tapped/untapped rule, not a land event payoff" },
   { scope = "sentence", pattern = "\\bif a land enters this way\\b|\\bcan.t play lands\\b", example = "Silver Surfer, Cosmic Voyager", reason = "a back-reference, or a restriction on playing lands" },
   { scope = "sentence", pattern = "\\bfrom the hand CARDNAME is in\\b", example = "X", reason = "Un-card (X) playing from another player's hand" },
@@ -1168,12 +1169,16 @@ match = [
   { scope = "sentence", pattern = "\\bcreates? (?:a|an|one|two|three|[a-z]+) Lander tokens?\\b" },
   { scope = "text", pattern = '\bsearch your library for [^\n]*\bland cards?\b[^\n]*\n(?:[^\n]*\n){0,2}[^\n]*\bthe rest onto the battlefield\b' },
 ]
+exclude = [
+  { scope = "sentence", pattern = '^(?![^.]*\b(?:your library|each player|you and)\b)[^.]*\b(?:controller|owner|that player|target opponent|an opponent|defending player)\b[^.]*\bsearch(?:es)? (?:their|his or her) library\b', reason = "another player gets the land — compensation for removal" },
+  { scope = "text", pattern = '\b(?:its|that [a-z]+.s) controller (?:may )?search(?:es)? their library\b', reason = "another player gets the land, put onto the battlefield a sentence later" },
+]
 scryfall = ['o:/search[^.]*(land|forest|plains|islands?|swamp|mountain|desert|cave|gate|town|sphere|lair|wastes) cards?[^.]*puts? [^.]*onto the battlefield/', 'o:/lander tokens?/', '(o:/search[^.]*(land|Forest|Plains|Islands?|Swamp|Mountain|Desert|Cave|Gate|Town|Sphere|Lair|Wastes) cards?/ o:/puts? [^.]*onto the battlefield/)']
 tagger = ["tutor-land-to-battlefield"]
 pairs_with = ["land.landfall"]
 [function.examples]
-must = ["Rampant Growth", "Cultivate", "Farhaven Elf", "Solemn Simulacrum", "Misty Rainforest", "Evolving Wilds", "Elemental Teachings", "Demolition Field", "Horizon Explorer"]
-must_not = ["Burgeoning"]
+must = ["Rampant Growth", "Cultivate", "Farhaven Elf", "Solemn Simulacrum", "Misty Rainforest", "Evolving Wilds", "Elemental Teachings", "Demolition Field", "Horizon Explorer", "Traverse the Outlands"]
+must_not = ["Burgeoning", "Assassin's Trophy", "Winds of Abandon"]
 
 [[function]]
 id = "land.put.search.fetch"
@@ -1225,6 +1230,7 @@ must_not = ["Steppe Lynx"]
 
 # ---- land: Tagger misses reviewed 2026-12 (one-off wording)
 [tagger_known_misses."land.put.search"]
+"Magmatic Hellkite" = "the opponent whose land it destroys gets the land"
 "Growth Charm" = "its modes name other cards (\"• Rampant Growth\") — no searchable wording of its own"
 "Kamigawa Charm" = "its modes name other cards (\"• Kodama's Reach\") — no searchable wording of its own"
 "Mysterious Confluence" = "casts a random named Confluence — no searchable wording of its own"
@@ -1616,6 +1622,7 @@ label = "Removal"
 about = "Getting rid of other players' permanents: targeted removal (destroy, exile, damage, -X/-X, return to hand or library, fight, combat kills) and board wipes. Edicts (making a player sacrifice) are sacrifice.forces."
 probe = '\bdestroy (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+|all|each)\b|target\b|enchanted\b|the chosen\b|the rest\b|both\b|(?:this [\w-]+|CARDNAME) and\b)|\bexile (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+|all|each)\b|target\b|enchanted\b|the chosen\b|the creature you chose\b|(?:this [\w-]+|CARDNAME)(?:,| and)\b|[\w-]+ and (?:another |up to one )?target\b)|\bexiles? (?:a|an|one|two|three|\w+) (?:[\w-]+ ){0,4}(?:creatures?|permanents?|artifacts?|enchantments?|planeswalkers?|lands?|battles?|spacecraft)[^.]*\bthey control\b|\bairbend\b|\bdamage\b[^.]*\bto (?:any|up to|another|target|each|all|enchanted)\b|\bdamage divided\b|\bdivided as you choose\b|\bdeals damage to itself\b|[+-](?:\d+|x)/-(?:[1-9]\d*|x)\b(?! counters? on (?:it|this|CARDNAME)\b)|-1/-1 counters? on (?:target|each|up to|another)\b|\bdistribute\b[^.]*-1/-1|\breturns? (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+|all|each)\b|target\b|enchanted\b|to (?:its|their)\b|(?:this [\w-]+|CARDNAME) and\b|a |an |two |half\b)[^.]*\bto (?:its|their) (?:owner\S* )?hands?\b|\b(?:put|shuffles?)\b[^.]*\b(?:target|all|each|enchanted)\b[^.]*\b(?:of|into) (?:its|their) owner\S* librar(?:y|ies)\b|\bowners? (?:puts|shuffles) (?:it|them)\b|\bowners? of (?:up to \w+ )?(?:other |another )?target\b|\bshuffles?\b[^.]*\ball (?:[\w-]+ )?(?:creatures|permanents)\b|\bfights?\b(?! —)|^(?:when|whenever)\b[^,]*\b(?:blocks?|becomes blocked|blocked by)\b[^,]*,[^.]*\b(?:destroy|exile|return|damage)\b|^(?:when|whenever)\b[^,]*\b(?:attacks?|deals (?:combat )?damage to (?:a|an|enchanted)|is dealt damage)\b[^,]*,[^.]*?\b(?:destroy|exile|return|put|damage (?:equal to [^.]*? )?to|-1/-1 counters? on)(?: each of)? (?:that|both|the other|the blocking|the attacking|those|one of those) (?:[\w-]+ )?(?:creatures?|permanents?|planeswalkers?|walls?)\b(?!.s)|^whenever (?:a|an|another) (?:[\w-]+ )?creature\b[^,]*\b(?:attacks|blocks|is dealt damage)\b[^,]*,[^.]*\b(?:destroy it|damage to it)\b|^when(?:ever)? enchanted (?:creature|land|permanent)\b[^,]*, destroy it\b'
 ignore = [
+  { scope = "sentence", pattern = '\bexile (?:any number of )?target (?:(?:instant or sorcery|(?!or\b)[\w-]+) ){0,2}spells?\b(?! or\b| and/or\b)', example = "Mindbreak Trap", reason = "stops a spell, not a permanent (counterspells)" },
   { scope = "sentence", pattern = '\btargets? (?:[^\s.]+ ){0,6}you (?:control|own)\b|\b(?:return|exile) (?:any number of|up to \w+|\w+)? ?(?:[\w-]+ ){0,5}you control\b|\bdamage to (?:another |a |an )?(?:[\w-]+ ){0,2}(?:creature|permanent)s? you control\b', example = "Simic Growth Chamber", reason = "aimed at your own permanents: blink, a cost, a drawback or an untap trick" },
   { scope = "text", pattern = '(?m)^[^\n]*\bexile\b[^\n]*\n(?:(?![^\n]*\bexile\b)[^\n]*\n)?(?:if you do, |then )?(?:at the beginning of (?:the next end step|your next upkeep), )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield', example = "Phelia, Exuberant Shepherd", reason = "blink: the exiled permanent comes back (Flickerwisp, Touch the Spirit Realm's channel)" },
   { scope = "sentence", pattern = '\bexile\b[^.]*\bthen return (?:it|them|that card|those cards)\b[^.]*\bto the battlefield\b', example = "Flicker of Fate", reason = "blink: the exiled permanent comes back at once (Flicker of Fate)" },
@@ -1678,7 +1685,7 @@ label = "Exiles a target"
 role = "enabler"
 about = "Exiles a target or chosen permanent, permanently or until the exiling card leaves (Swords to Plowshares, Oblivion Ring), or makes an opponent exile one they control — not blink, which returns it."
 match = [
-  { scope = "text", pattern = '(?m)^(?![^\n]*\breturn (?:it|them|that card|those cards|that creature|the exiled card)\b[^\n]*\bto the battlefield\b)[^\n]*\bexile (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+)\s+)*(?:other\s+)?targets?\b(?!(?: [^\s.]+){0,6} you (?:control|own)\b)(?!(?: [\w-]+){0,3} cards?\b)(?!(?: [\w-]+,)+(?: [^\s.]+){1,4} cards?\b)(?!(?: [^\s.]+){0,3} (?:graveyards?|cards?)\b)[^\n]*$(?!\n(?:(?![^\n]*\bexile\b)[^\n]*\n)?(?:if you do, |then )?(?:at the beginning of (?:the next end step|your next upkeep), )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield\b)' },
+  { scope = "text", pattern = '(?m)^(?![^\n]*\breturn (?:it|them|that card|those cards|that creature|the exiled card)\b[^\n]*\bto the battlefield\b)[^\n]*\bexile (?:(?:up to )?(?:one or two|one or more|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|that many|another|other|each of up to \w+)\s+)*(?:other\s+)?targets?\b(?!(?: (?:instant or sorcery|(?!or\b)[\w-]+)){0,2} spells?\b(?! or\b| and/or\b))(?!(?: [^\s.]+){0,6} you (?:control|own)\b)(?!(?: [\w-]+){0,3} cards?\b)(?!(?: [\w-]+,)+(?: [^\s.]+){1,4} cards?\b)(?!(?: [^\s.]+){0,3} (?:graveyards?|cards?)\b)[^\n]*$(?!\n(?:(?![^\n]*\bexile\b)[^\n]*\n)?(?:if you do, |then )?(?:at the beginning of (?:the next end step|your next upkeep), )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield\b)' },
   { scope = "text", pattern = '(?m)\b(?:exile enchanted (?:creature|permanent|artifact|land|planeswalker|enchantment)\b|exile (?:this [\w-]+|CARDNAME|[\w-]+) and (?:another |up to one )?target\b(?!(?: [^\s.]+){0,6} you (?:control|own)\b)|exile (?:the chosen(?! cards?\b)|the creature you chose)\b)(?=[^\n]*$(?!\n(?:(?![^\n]*\bexile\b)[^\n]*\n)?(?:if you do, |then )?(?:at the beginning of (?:the next end step|your next upkeep), )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield\b))' },
   { scope = "sentence", pattern = '\b(?:target opponent|each opponent|an opponent|each foe|defending player|that player|target player|each player|they)\b[^.]*\bexiles? (?:a|an|one|two|three|\w+) (?:[\w-]+ ){0,4}(?:creatures?|permanents?|artifacts?|enchantments?|planeswalkers?|lands?|battles?|spacecraft)\b(?! cards?\b)[^.]*\bthey control\b|\bchooses (?:a|an) (?:[\w-]+ ){0,3}(?:creature|permanent) they control and exiles it\b' },
   { scope = "sentence", pattern = '\bexile (?:a|an) (?:[\w-]+ )*?(?:creature|permanent|planeswalker)s? with the (?:greatest|highest|least|lowest)\b[^.]*\b(?:target opponent|an opponent|each opponent|your opponents|that player|defending player) controls?\b' },
@@ -1690,7 +1697,7 @@ exclude = [
 scryfall = ['o:/exile [^.]*target/', 'o:/exile enchanted/', 'o:/exile (the chosen|the creature you chose)/', 'o:/exile [^ .]+ and [^.]*target/', 'o:/exiles? [^.]*they control/', 'o:/exile (a|an) [^.]*with the (greatest|highest|least|lowest)/', 'o:/exile (that|those|the chosen) (creature|permanent|planeswalker|artifact|land|enchantment)/', 'o:/chooses [^.]*they control and exiles it/']
 [function.examples]
 must = ["Swords to Plowshares", "Path to Exile", "Oblivion Ring", "Banisher Priest", "Debt to the Kami", "Mangara of Corondor", "Fall of the Impostor", "Utter Insignificance", "Plasma Caster", "Sothera, the Supervoid", "Touch the Spirit Realm", "Exile"]
-must_not = ["Cloudshift", "Ephemerate", "Flickerwisp", "Bojuka Bog", "Tormod's Crypt", "Living End", "Astral Drift", "Disorder in the Court", "Identity Thief", "Vanish into Memory", "Flickerform", "Tunnel of Love", "Time Machine", "Thor, God of Thunder", "Dreams of Steel and Oil", "Coffin Queen"]
+must_not = ["Cloudshift", "Ephemerate", "Flickerwisp", "Bojuka Bog", "Tormod's Crypt", "Living End", "Astral Drift", "Disorder in the Court", "Identity Thief", "Vanish into Memory", "Flickerform", "Tunnel of Love", "Time Machine", "Thor, God of Thunder", "Spell Queller", "Dreams of Steel and Oil", "Coffin Queen"]
 
 [[function]]
 id = "removal.target.damage"
@@ -1760,6 +1767,36 @@ must = ["Unsummon", "Into the Roil", "Chaos Warp", "Condemn", "Spin into Myth", 
 must_not = ["Evacuation", "Ephemerate", "Together Forever", "Sunscape Apprentice", "Appa, Loyal Sky Bison", "Keeper of the Cadence", "Vampire Charmseeker", "Slimefoot and Squee", "Riftsweeper", "Inferno Hellion", "Lembas"]
 
 [[function]]
+id = "removal.target.lock"
+label = "Locks a creature down"
+role = "enabler"
+about = "An Aura that leaves its creature or permanent in play but useless: it can't attack or block, doesn't untap or loses its abilities (Pacifism, Claustrophobia, Darksteel Mutation)."
+match = [
+  { scope = "sentence", pattern = '\b(?:(?:enchanted|equipped) (?:creature|permanent|artifact)\b(?!.s)|target (?:creature|permanent)\b[^.]*\bas long as\b|^(?:otherwise, )?it\b|\bas long as\b[^.]*\btarget (?:creature|permanent)\b)[^.]*\bcan.t attack\b(?! you\b| alone\b| or block this turn| this turn)' },
+  { scope = "sentence", pattern = '^enchanted (?:creature|permanent)\b(?!.s)[^.]*\b(?:has defender\b|can.t block, and its activated abilities can.t\b)|^it has defender and loses\b' },
+  { scope = "sentence", pattern = '\benchanted (?:creature|permanent) (?:doesn.t|can.t) untap\b' },
+  { scope = "sentence", pattern = '\benchanted (?:creature|permanent)\b(?!.s)[^.]*\bloses all (?:other )?(?:card types and |creature types and )?(?:abilities|other)\b' },
+]
+scryfall = ['o:/(enchanted|equipped|target) .*(creature|permanent|artifact).*can.t (attack|block)/', 'o:/it can.t attack/', 'o:/enchanted .*has defender/', 'o:"it has defender and loses"', 'o:/enchanted (creature|permanent) (doesn.t|can.t) untap/', 'o:/enchanted (creature|permanent).*loses all/']
+tagger = ["pacifism"]
+pairs_with = []
+[function.examples]
+must = ["Pacifism", "Claustrophobia", "Darksteel Mutation", "Sky Tether", "Demotion", "Spider-Man No More", "Bonds of Faith"]
+must_not = ["Rancor", "Vow of Duty", "Sightless Brawler", "Peregrine Mask"]
+[tagger_known_misses."removal.target.lock"]
+"Aurification" = "a global effect, not one creature"
+"Katabatic Winds" = "a global effect, not one creature"
+"Light of Day" = "a global effect, not one creature"
+"Song of Serenity" = "a global effect, not one creature"
+"Gwafa Hazid, Profiteer" = "locks through counters named in another sentence"
+"Xathrid Gorgon" = "locks through counters named in another sentence"
+"Opportunistic Dragon" = "takes control of the permanent"
+"Possession Engine" = "takes control of the creature"
+"Soul Sculptor" = "turns the creature into an enchantment for a while"
+"Spectral Grasp" = "only stops it attacking or blocking you"
+"Temporal Isolation" = "prevents its damage; it can still attack and block"
+
+[[function]]
 id = "removal.target.fight"
 label = "Fights or bites"
 role = "enabler"
@@ -1823,7 +1860,7 @@ label = "Exiles all"
 role = "enabler"
 about = "Exile all (or each) creatures or other permanents."
 match = [
-  { scope = "text", pattern = '(?m)(?:\bexile (?:all|each)\b(?!(?: (?!and\b|from\b)[^\s.]+){0,3} (?:cards?|graveyards?)\b)(?! [\w-]+ and(?:/or)? (?!all\b)[\w-]+ cards?\b)(?!(?: [\w-]+){0,4} you control\b)|\bexile (?:this [\w-]+|CARDNAME)(?:,| and) (?:all|each)\b(?!(?: (?!and\b|from\b)[^\s.]+){0,3} (?:cards?|graveyards?)\b)(?! [\w-]+ and(?:/or)? (?!all\b)[\w-]+ cards?\b)|\bexile any number of target\b(?!(?: [^\s.]+){0,3} (?:cards?|graveyards?)\b)(?!(?: [\w-]+,)+(?: [^\s.]+){1,4} cards?\b)(?!(?: [^\s.]+){0,6} you (?:control|own)\b))(?=[^\n]*$(?!\n(?:(?![^\n]*\bexile\b)[^\n]*\n)?(?:if you do, |then )?(?:at the beginning of (?:the next end step|your next upkeep), )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield\b))' },
+  { scope = "text", pattern = '(?m)(?:\bexile (?:all|each)\b(?!(?: (?!and\b|from\b)[^\s.]+){0,3} (?:cards?|graveyards?)\b)(?! [\w-]+ and(?:/or)? (?!all\b)[\w-]+ cards?\b)(?!(?: [\w-]+){0,4} you control\b)|\bexile (?:this [\w-]+|CARDNAME)(?:,| and) (?:all|each)\b(?!(?: (?!and\b|from\b)[^\s.]+){0,3} (?:cards?|graveyards?)\b)(?! [\w-]+ and(?:/or)? (?!all\b)[\w-]+ cards?\b)|\bexile any number of target\b(?!(?: (?:instant or sorcery|(?!or\b)[\w-]+)){0,2} spells?\b(?! or\b| and/or\b))(?!(?: [^\s.]+){0,3} (?:cards?|graveyards?)\b)(?!(?: [\w-]+,)+(?: [^\s.]+){1,4} cards?\b)(?!(?: [^\s.]+){0,6} you (?:control|own)\b))(?=[^\n]*$(?!\n(?:(?![^\n]*\bexile\b)[^\n]*\n)?(?:if you do, |then )?(?:at the beginning of (?:the next end step|your next upkeep), )?return (?:it|them|that card|those cards|that creature|the exiled cards?)\b[^\n]*\bto the battlefield\b))' },
   { scope = "text", pattern = '(?ms)^[^\n]*\bexile target\b(?!(?: [\w-]+){0,3} cards?\b)[^\n]*$.*^overload\b' },
 ]
 exclude = [
@@ -1832,7 +1869,7 @@ exclude = [
 scryfall = ['o:/exile (all|each)/', 'o:/exile (this [^ ]+|~)(,| and) (all|each)/', 'o:/exile any number of target/', '(o:/exile target/ kw:overload)']
 [function.examples]
 must = ["Farewell", "Merciless Eviction", "Gideon, the Oathsworn", "Hour of Need", "Winds of Abandon", "Ultimate Nullification", "Once More with Feeling"]
-must_not = ["Swords to Plowshares", "Mizzix's Mastery", "Eerie Interlude", "Brago, King Eternal", "Planar Guide", "Sudden Disappearance", "Ashiok, Dream Render", "Saprazzan Bailiff", "Thought Distortion", "The Tale of Tamiyo", "Hazezon Tamar"]
+must_not = ["Swords to Plowshares", "Mindbreak Trap", "Mizzix's Mastery", "Eerie Interlude", "Brago, King Eternal", "Planar Guide", "Sudden Disappearance", "Ashiok, Dream Render", "Saprazzan Bailiff", "Thought Distortion", "The Tale of Tamiyo", "Hazezon Tamar"]
 
 [[function]]
 id = "removal.wipe.damage"
@@ -2026,15 +2063,15 @@ about = "You draw one card: cantrips, enter and death triggers, one-card activat
 match = [
   { scope = "sentence", pattern = '(?:^|[:,•/|] |— ?|\bthen |\band |\binstead |(?<!\bwhen )(?<!\bwhenever )\byou (?:may )?|\bto )draw (?:a|an additional|one|another|up to one|one more) card\b(?! for each\b)' },
   { scope = "sentence", pattern = '\b(?:target player|each player|each of you|you and (?:target|that|each) (?:opponent|player)s? each)\b[^.]*?\bdraws? (?:a|an additional|one|another|up to one) card\b(?! for each\b)' },
-  { scope = "keyword", pattern = '^(?:cycling|blitz)$' },
+  { scope = "keyword", pattern = '^(?:cycling|blitz|ravenous)$' },
 ]
 exclude = [
   { scope = "sentence", pattern = '\bdraws? (?:a|one) card,? (?:then|and) (?:you )?discards?\b|^(?![^.]*\b(?:each opponent|target opponent|an opponent|each player|that player|target player|defending player) discards?\b)[^.]*\bdiscards? (?:a|one) card,? (?:then|and) (?:you )?draws? (?:a|one) card\b', reason = "loot or rummage — draw.loot" },
 ]
-scryfall = ['o:/draw (a|an additional|one|another|up to one|one more) card/', 'o:/(target player|each player|each of you|each)[^.]*draws? (a|an additional|one|another|up to one) card/', 'kw:cycling', 'kw:blitz']
+scryfall = ['o:/draw (a|an additional|one|another|up to one|one more) card/', 'o:/(target player|each player|each of you|each)[^.]*draws? (a|an additional|one|another|up to one) card/', 'kw:cycling', 'kw:blitz', 'kw:ravenous']
 pairs_with = ["draw.matters.you"]
 [function.examples]
-must = ["Opt", "Preordain", "Elvish Visionary", "Kingfisher", "Rhystic Study", "Angelsong", "Riveteers Decoy", "Jecht, Reluctant Guardian // Braska's Final Aeon", "Faerie Mastermind"]
+must = ["Opt", "Preordain", "Elvish Visionary", "Kingfisher", "Rhystic Study", "Angelsong", "Riveteers Decoy", "Tervigon", "Jecht, Reluctant Guardian // Braska's Final Aeon", "Faerie Mastermind"]
 must_not = ["Merfolk Looter", "Divination", "Smothering Tithe", "Cephalid Broker", "Psychosis Crawler", "Shamanic Revelation"]
 
 [[function]]
@@ -2326,6 +2363,7 @@ label = "Ramp"
 about = "Making more mana than your land drops give you: creatures, artifacts and other permanents that tap for mana, rituals and one-shot mana, mana doublers, putting extra lands onto the battlefield, Treasure, and making your other spells cheaper. A land's own mana ability, a spell that costs less to cast itself, and fetching a land to hand are not ramp."
 probe = '\badds? (?:\w+ ){0,3}(?:\{|mana\b)|\buntaps? [^.]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains)\b|\bproduces? (?:twice|three times) as much\b|\b(?:treasure|gold|powerstone) tokens?\b|\bsearch(?:es)? (?:your|you|their|his or her) library for [^.]*\b(?:lands?|forests?|islands?|swamps?|mountains?|plains|deserts?|caves?|gates?)\b|\b(?:lander|land(?: creature)?) tokens?\b|\breturns? [^.]*\blands?(?: cards?)? from [^.]*\bgraveyards? to the battlefield\b|\blands? cards?\b[^.]*\bonto the battlefield\b|\bplay (?:an|one|two|three|any number of|\w+) additional lands?\b|\bcosts? (?:(?:\{[^}]+\})+|x|one|two|three) less\b'
 ignore = [
+  { scope = "text", pattern = '\btarget land gains "ABILITY"[^\n]*\n(?:[^\n]*\n)*[^\n]*\badds? \{', example = "Glamorous Outlaw", reason = "gives a land its own mana ability — no more mana than the land made" },
   { scope = "sentence", pattern = '^if [^,]*\bwould create a treasure token\b(?![^.]*\btreasure\b[^.]*\btreasure\b)', example = "The No Mana Bard", reason = "replaces another player's Treasure with something else" },
   { scope = "sentence", pattern = '\badds?\b|\bmana\b', type = '^(?!.*\b(?:creature|artifact|enchantment|planeswalker|instant|sorcery|battle)\b).*\bland\b', example = "Nykthos, Shrine to Nyx", reason = "a land's own mana ability — every land taps for mana; ramp is mana beyond the land drop" },
   { scope = "sentence", pattern = '^(?:[^—.:]{1,40} — )?(?:\{[^}]+\}, )*\{t\}[^:]*: adds?\b', type = '\bland\b', example = "Urza's Saga", reason = "the mana ability of a land (or a card's land face) — every land taps for mana" },
@@ -2355,15 +2393,18 @@ label = "Mana creature"
 role = "enabler"
 about = "A creature with a mana ability (a mana dork, or one that sacrifices itself for mana)."
 match = [
-  { scope = "sentence", type = '^(?!.*\bland\b).*\bcreature\b', pattern = '^(?!sacrifice this token\b)(?![^.]*\beach player adds\b)[^.]*?: (?:[^.:]*?\b)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+  { scope = "text", type = '^(?!.*\bland\b).*\bcreature\b', pattern = '(?m)^(?!sacrifice this token\b)(?![^.\n]*\beach player adds\b)[^.\n]*?: (?:[^.:\n]*?\b)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
   { scope = "text", type = '^(?!.*\bland\b).*\bcreature\b', pattern = '(?:^|\n)(?!sacrifice this token\b)[^\n]*?: [^\n]*\n(?:(?:if|for each|otherwise|then)\b[^\n]*?, )?(?:[^\n]*?\band )?(?:target player |you (?:may )?)?adds? (?:\w+ ){0,3}(?:\{|mana\b)' },
+]
+exclude = [
+  { scope = "text", pattern = '\btarget land gains "ABILITY"', reason = "the land makes the mana, not the creature" },
 ]
 scryfall = ['(t:creature o:/: .*adds? /)', '(t:creature o:/choose a colou?r\. add/)']
 tagger = ["mana-dork"]
 pairs_with = ["ramp.mana.extra"]
 [function.examples]
 must = ["Tangled Florahedron // Tangled Vale", "Llanowar Elves", "Birds of Paradise", "Circle of Dreams Druid", "Bloom Tender", "Incubation Druid", "Deathrite Shaman", "Selvala, Explorer Returned", "Metalworker", "Soulbright Seeker"]
-must_not = ["Sol Ring", "Akki Rockspeaker"]
+must_not = ["Glamorous Outlaw", "Sol Ring", "Akki Rockspeaker"]
 
 [[function]]
 id = "ramp.mana.rock"
@@ -5819,3 +5860,251 @@ must_not = []
 "Assquatch" = "an Un-card with +1½/+1½"
 "Euru, Acorn Scrounger" = "conjures a Chitterspitter, which has the anthem"
 "Metallic Mimic" = "each creature enters with an extra +1/+1 counter — counters"
+
+# ===================================================================== burn
+
+[[family]]
+id = "burn"
+label = "Burn"
+about = "Hurting players: damage to them, making them lose life, doing it again and again, bigger damage, and payoffs for it."
+probe = '\bdamage\b[^.]*\bto\b[^.]*\b(?:players?|opponents?|any (?:other |one )?targets?|(?:one|two|three|any number of) targets?(?=[.,]| and\b| that\b|$)|(?<!same )controllers?|owners?|them|him or her|foe)\b(?!.s\b| controls?\b| chooses\b| pays\b| is\b| owns?\b)|\bdamage\b[^.]*\bdivided\b[^.]*\btargets\b|\blose[sd]? (?!control|the game|all )(?:[\w½+-]+ ){0,5}?life\b|\blost life\b|\b(?:players?|opponents?) (?:is|are|was|were) dealt\b(?! damage this way)|\bextort\b|\bbloodthirst\b|\bspectacle\b(?! cost)|\bafflict\b|\bstart your engines\b|\bwicked role\b'
+ignore = [
+  { scope = "sentence", pattern = '\bprevent(?:ed)?\b|\bwould (?:deal|be dealt)\b|\bdamage is dealt to\b|\bcan.t lose life\b', example = "Heal", reason = "prevents, redirects or replaces damage rather than dealing it" },
+  { scope = "sentence", pattern = '\bdeal(?:s|t|ing)? combat damage to\b|\bassigns? no combat damage\b|\b(?:when|whenever|if)\b[^,]*\bdeal(?:s|t)? (?:[\w ]+ )?damage to\b|\b(?:is|are|was|were) dealt (?:\d+ or more )?combat damage\b|\bcreature is dealt damage\b|\bdamage dealt by\b', example = "Dazzling Sphinx", reason = "reacts to a creature or source connecting" },
+  { scope = "sentence", pattern = '\byou (?:(?!\b(?:players?|opponents?|they|controller)\b)[^.])*?\blose (?:[\w½+-]+ ){0,5}?life\b|\badd [^.]*\band lose life\b', example = "Circle of Power", reason = "a cost to you, not to opponents" },
+  { scope = "sentence", pattern = '\byou(?:.ve)? (?:have |gained (?:and|or) |gained and/or )?lost\b[^.]*\blife\b|\blife you(?:.ve)? lost\b', example = "Starlit Soothsayer", reason = "your own life loss matters" },
+  { scope = "sentence", pattern = '\bdamage to you\b', example = "Goblin Lyre", reason = "damage to you, not to opponents" },
+]
+
+[[function]]
+id = "burn.damage"
+label = "Damages players"
+role = "group"
+about = "Deals damage to players: any target, everyone, or one player it names."
+pairs_with = ["burn.matters", "burn.more"]
+
+[[function]]
+id = "burn.damage.target"
+label = "Damages any target"
+role = "enabler"
+about = "Deals damage to any target, or to a target player or opponent (Lightning Bolt, Lava Spike)."
+match = [
+  { scope = "sentence", pattern = '\bdeals? (?!combat\b)(?:(?!\bdeals?\b|\bto you\b[^.]*$|, where\b)[^.])*?\bdamage\b(?:(?!\bdeals?\b|, where\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?<!equal )\bto (?:(?!\bdeals?\b|\bequal to\b|\bwhere\b|\bfor each\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?:\bany (?:other |one )?targets?\b|\b(?:one|two|three|four|x|any number of) (?:other )?targets?(?=[.,]| and\b| that\b|$)|\btarget (?:(?!to\b|each\b|that\b|you\b)[\w/-]+,? ){0,5}?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|\b(?:that|the|a) (?:creature|permanent|planeswalker)(?:, planeswalker,)? or player\b|\bthose permanents and/or players\b)' },
+  { scope = "sentence", pattern = '\bdamage\b[^.]*?\bdivided [^.]*?\bamong [^.]*?\btargets\b(?=[.,]| that\b| instead\b|$)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould (?:deal|be dealt)\b', reason = "boosts, prevents or redirects damage instead of dealing it" },
+]
+scryfall = ['o:/deals? .*damage.*to .*target/', 'o:/damage.*divided/', 'o:/damage.*(that|the|a) (creature|permanent|planeswalker).*player/']
+tagger = ["burn-player", "burn-player-each", "burn-any", "opponent-loses-life"]
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Lightning Bolt", "Lava Spike", "Forked Bolt", "Explosive Revelation", "Prodigal Sorcerer"]
+must_not = ["Flame Slash", "Heal", "Curiosity", "Dictate of the Twin Gods"]
+[tagger_known_misses."burn.damage.target"]
+"Chandra, Awakened Inferno" = "hands an opponent a permanent that damages its controller"
+"Fruitcake Elemental" = "hands an opponent a permanent that damages its controller"
+"Jinxed Choker" = "hands an opponent a permanent that damages its controller"
+"Jinxed Idol" = "hands an opponent a permanent that damages its controller"
+"Jinxed Ring" = "hands an opponent a permanent that damages its controller"
+"Obsidian Fireheart" = "hands an opponent a permanent that damages its controller"
+"Sleeper Agent" = "hands an opponent a permanent that damages its controller"
+"Witch Hunt" = "hands an opponent a permanent that damages its controller"
+"Athreos, God of Passage" = "only asks a player to pay life, or lose something else"
+"Heat Wave" = "only asks a player to pay life, or lose something else"
+"Indulgent Tormentor" = "only asks a player to pay life, or lose something else"
+"Killing Wave" = "only asks a player to pay life, or lose something else"
+"Meathook Massacre II" = "only asks a player to pay life, or lose something else"
+"Mundungu" = "only asks a player to pay life, or lose something else"
+"Prince of Thralls" = "only asks a player to pay life, or lose something else"
+"Protection Racket" = "only asks a player to pay life, or lose something else"
+"Sirocco" = "only asks a player to pay life, or lose something else"
+"Sword-Point Diplomacy" = "only asks a player to pay life, or lose something else"
+"Temporal Extortion" = "only asks a player to pay life, or lose something else"
+"Tyrannize" = "only asks a player to pay life, or lose something else"
+"Vectis Dominator" = "only asks a player to pay life, or lose something else"
+"Vile Consumption" = "only asks a player to pay life, or lose something else"
+"Wand of Ith" = "only asks a player to pay life, or lose something else"
+"Hexing Squelcher" = "only asks a player to pay life, or lose something else"
+"Mica, Reader of Ruins" = "only asks a player to pay life, or lose something else"
+"Purging Stormbrood // Absorb Essence" = "only asks a player to pay life, or lose something else"
+"Raubahn, Bull of Ala Mhigo" = "only asks a player to pay life, or lose something else"
+"Strife Scholar // Awaken the Ages" = "only asks a player to pay life, or lose something else"
+"Winter, Cursed Rider" = "only asks a player to pay life, or lose something else"
+"Leech Medic" = "names or makes another card that does it"
+"Mysterious Confluence" = "names or makes another card that does it"
+"Overcooked" = "names or makes another card that does it"
+"The Duke of Midrange" = "names or makes another card that does it"
+"Toralf's Disciple" = "names or makes another card that does it"
+"Transcantation" = "names or makes another card that does it"
+"Celestine Cave Witch" = "names or makes another card that does it"
+"Davvol's Birthdaymobile" = "names or makes another card that does it"
+"Perforator Crocodile" = "names or makes another card that does it"
+"The Ghoul, Gunslinger" = "rad counters do it, only in reminder text"
+"The Radioactive Gravymaker" = "rad counters do it, only in reminder text"
+"Megatron, Tyrant // Megatron, Destructive Force" = "excess damage from a permanent's own replacement, worded as damage it was dealt"
+"Super-Duper Death Ray" = "trample on a spell: the excess is only in reminder text"
+"Blim, Comedic Genius" = "makes each player lose life rather than dealing damage (burn.lose.each)"
+"In the Darkness Bind Them" = "names or makes another card that does it"
+"Scooch" = "changes a life total by 1 either way"
+
+[[function]]
+id = "burn.damage.each"
+label = "Damages every opponent"
+role = "enabler"
+about = "Deals damage to each opponent or each player (Guttersnipe, Earthquake)."
+match = [
+  { scope = "sentence", pattern = '\bdeals? (?!combat\b)(?:(?!\bdeals?\b|\bto you\b[^.]*$|, where\b)[^.])*?\bdamage\b(?:(?!\bdeals?\b|, where\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?<!equal )\bto (?:(?!\bdeals?\b|\bequal to\b|\bwhere\b|\bfor each\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?\beach (?:other |of (?:your|those|the) )?(?:(?!that\b|creature\b)[\w-]+ ){0,3}?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould (?:deal|be dealt)\b', reason = "boosts, prevents or redirects damage instead of dealing it" },
+]
+scryfall = ['o:/deals? .*damage.*to .*each .*(player|opponent|foe)/']
+tagger = ["burn-player", "burn-player-each", "burn-any", "opponent-loses-life"]
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Guttersnipe", "Earthquake", "Firebrand Archer"]
+must_not = ["Lavalanche", "Pyroclasm", "The Mindskinner"]
+
+[[function]]
+id = "burn.damage.that"
+label = "Damages a player it names"
+role = "enabler"
+about = "Deals damage to that player, the defending player or a permanent's controller, with no choice of target (Sulfuric Vortex, Smash to Smithereens)."
+match = [
+  { scope = "sentence", pattern = '\bdeals? (?!combat\b)(?:(?!\bdeals?\b|\bto you\b[^.]*$|, where\b)[^.])*?\bdamage\b(?:(?!\bdeals?\b|, where\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?<!equal )\bto (?:(?!\bdeals?\b|\bequal to\b|\bwhere\b|\bfor each\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?:\b(?:that|those|defending|chosen|enchanted|attacking|the|an|another|a|any|one of your|random) (?:other |second )?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|\bthe owner of\b|(?:\b[\w-]+.s|\bits|\btheir|\bher|\bhis) (?:controller|owner)s?\b(?! controls?\b)|\b(?:him or her|them)\b)' },
+  { scope = "sentence", pattern = '\bdamage is dealt to (?:that|its) [^.]*?\bcontroller\b' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould (?:deal|be dealt)\b', reason = "boosts, prevents or redirects damage instead of dealing it" },
+]
+scryfall = ['o:/deals? .*damage.*to .*(player|opponent|controller|owner|them|him or her)/']
+tagger = ["burn-player", "burn-player-each", "burn-any", "opponent-loses-life"]
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Sulfuric Vortex", "Smash to Smithereens", "Flame Spill"]
+must_not = ["Curiosity", "Kaya, Orzhov Usurper", "Curse of Bloodletting"]
+
+[[function]]
+id = "burn.lose"
+label = "Makes players lose life"
+role = "group"
+about = "Opponents or all players lose life."
+pairs_with = ["burn.matters", "burn.more"]
+
+[[function]]
+id = "burn.lose.target"
+label = "A target player loses life"
+role = "enabler"
+about = "Target player or opponent loses life (Sign in Blood, Absorb Vis)."
+match = [
+  { scope = "sentence", pattern = '\b(?:target|any number of target) (?:[\w/-]+,? ){0,3}?(?:players?|opponents?)\b(?!.s\b| controls?\b)(?:(?!\b(?:you|don.t|doesn.t|can.t|would) lose\b|\bwould\b|\b(?:each|target|that|an?) (?:other )?(?:player|opponent)\b(?!.s\b| controls?\b)|, you (?!each\b)|\bthe other\b)[^.])*?\bloses? (?:(?!control|the game|all )(?:(?:half|all but|[\w½+,-]+) ){0,5}?life\b)' },
+]
+scryfall = ['o:/target .*(player|opponent)s? .*loses? .*life/']
+tagger = ["opponent-loses-life"]
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Sign in Blood", "Absorb Vis"]
+must_not = ["Night's Whisper", "Tormented Hero"]
+
+[[function]]
+id = "burn.lose.each"
+label = "Every opponent loses life"
+role = "enabler"
+about = "Each opponent or each player loses life (Gray Merchant of Asphodel, Corpse Knight, extort)."
+match = [
+  { scope = "sentence", pattern = '\b(?:each (?:other |of (?:your|those|the) )?(?:[\w-]+ ){0,3}?(?:player|opponent|foe)s?|(?:your |all )?opponents|(?:all |other )?players)\b(?!.s\b| controls?\b)(?:(?!\b(?:you|don.t|doesn.t|can.t|would) lose\b|\bwould\b|\b(?:each|target|that|an?) (?:other )?(?:player|opponent)\b(?!.s\b| controls?\b)|, you (?!each\b)|\bthe other\b)[^.])*?\bloses? (?:(?!control|the game|all )(?:(?:half|all but|[\w½+,-]+) ){0,5}?life\b)' },
+  { scope = "keyword", pattern = '^extort$' },
+  { scope = "sentence", pattern = '\bwicked role token\b' },
+]
+scryfall = ['o:/(each|opponents|players) .*loses? .*life/', 'kw:extort', 'o:"wicked role"']
+tagger = ["opponent-loses-life"]
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Gray Merchant of Asphodel", "Corpse Knight", "Blind Obedience", "Twisted Fealty"]
+must_not = ["Night's Whisper", "Sower of Discord"]
+
+[[function]]
+id = "burn.lose.that"
+label = "A player it names loses life"
+role = "enabler"
+about = "That player, the defending player or a permanent's controller loses life (Bitter Downfall, afflict)."
+match = [
+  { scope = "sentence", pattern = '(?:\b(?:that|those|defending|chosen|enchanted|attacking|the|an|another|a|any|one of your|random) (?:other )?(?:players?|opponents?)\b(?!.s\b| controls?\b)|(?:\b[\w-]+.s|\bits|\btheir|\bher|\bhis) (?:controller|owner)s?\b|\bthe (?:high bidder|loser of the flip)\b|\bthey\b|\bhe or she\b|\byou each\b)(?:(?!\b(?:you|don.t|doesn.t|can.t|would) lose\b|\bwould\b|\b(?:each|target|that|an?) (?:other )?(?:player|opponent)\b(?!.s\b| controls?\b)|, you (?!each\b)|\bthe other\b)[^.])*?\bloses? (?:(?!control|the game|all )(?:(?:half|all but|[\w½+,-]+) ){0,5}?life\b)' },
+  { scope = "keyword", pattern = '^afflict$' },
+  { scope = "sentence", pattern = '\b(?:has|have|gains?) afflict\b' },
+]
+scryfall = ['o:/(player|opponent|controller|owner|they|he or she) .*loses? .*life/', 'kw:afflict', 'o:afflict', 'o:/loser of the flip loses/']
+tagger = ["opponent-loses-life"]
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Bitter Downfall", "Khenra Eternal", "Dagger of the Worthy"]
+must_not = ["Night's Whisper"]
+
+[[function]]
+id = "burn.engine"
+label = "Burns again and again"
+role = "enabler"
+about = "Damages players or makes them lose life on a recurring trigger or an ability that doesn't use the card up (Guttersnipe, Prodigal Sorcerer)."
+match = [
+  { scope = "sentence", pattern = '^(?:[^—.:]{1,40} — )?(?:whenever|at the beginning of)\b[^.]*?\bdeals? (?!combat\b)(?:(?!\bdeals?\b|\bto you\b[^.]*$|, where\b)[^.])*?\bdamage\b(?:(?!\bdeals?\b|, where\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?<!equal )\bto (?:(?!\bdeals?\b|\bequal to\b|\bwhere\b|\bfor each\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?:(?:\bany (?:other |one )?targets?\b|\b(?:one|two|three|four|x|any number of) (?:other )?targets?(?=[.,]| and\b| that\b|$)|\btarget (?:(?!to\b|each\b|that\b|you\b)[\w/-]+,? ){0,5}?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|\b(?:that|the|a) (?:creature|permanent|planeswalker)(?:, planeswalker,)? or player\b|\bthose permanents and/or players\b)|\beach (?:other |of (?:your|those|the) )?(?:(?!that\b|creature\b)[\w-]+ ){0,3}?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|(?:\b(?:that|those|defending|chosen|enchanted|attacking|the|an|another|a|any|one of your|random) (?:other |second )?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|\bthe owner of\b|(?:\b[\w-]+.s|\bits|\btheir|\bher|\bhis) (?:controller|owner)s?\b(?! controls?\b)|\b(?:him or her|them)\b))' },
+  { scope = "sentence", pattern = '^(?![^:]*\b(?:sacrifice|exile|discard) (?:this|CARDNAME)\b)(?![^:]*\b(?:when|whenever|if)\b)(?:[^:]{1,140}|[+−-]?(?:\d+|x)): [^.]*?\bdeals? (?!combat\b)(?:(?!\bdeals?\b|\bto you\b[^.]*$|, where\b)[^.])*?\bdamage\b(?:(?!\bdeals?\b|, where\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?<!equal )\bto (?:(?!\bdeals?\b|\bequal to\b|\bwhere\b|\bfor each\b|, (?:you|exile|that|it|draw|create|put|if|target|return|tap|untap|sacrifice|destroy)\b)[^.])*?(?:(?:\bany (?:other |one )?targets?\b|\b(?:one|two|three|four|x|any number of) (?:other )?targets?(?=[.,]| and\b| that\b|$)|\btarget (?:(?!to\b|each\b|that\b|you\b)[\w/-]+,? ){0,5}?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|\b(?:that|the|a) (?:creature|permanent|planeswalker)(?:, planeswalker,)? or player\b|\bthose permanents and/or players\b)|\beach (?:other |of (?:your|those|the) )?(?:(?!that\b|creature\b)[\w-]+ ){0,3}?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|(?:\b(?:that|those|defending|chosen|enchanted|attacking|the|an|another|a|any|one of your|random) (?:other |second )?(?:players?|opponents?|foes?)\b(?!.s\b| controls?\b| is\b| owns?\b| protects\b| or that planeswalker.s controller controls\b)|\bthe owner of\b|(?:\b[\w-]+.s|\bits|\btheir|\bher|\bhis) (?:controller|owner)s?\b(?! controls?\b)|\b(?:him or her|them)\b))' },
+  { scope = "sentence", pattern = '^(?:[^—.:]{1,40} — )?(?:whenever|at the beginning of)\b[^.]*?(?:(?:\b(?:target|any number of target) (?:[\w/-]+,? ){0,3}?(?:players?|opponents?)\b(?!.s\b| controls?\b)|\b(?:each (?:other |of (?:your|those|the) )?(?:[\w-]+ ){0,3}?(?:player|opponent|foe)s?|(?:your |all )?opponents|(?:all |other )?players)\b(?!.s\b| controls?\b)|(?:\b(?:that|those|defending|chosen|enchanted|attacking|the|an|another|a|any|one of your|random) (?:other )?(?:players?|opponents?)\b(?!.s\b| controls?\b)|(?:\b[\w-]+.s|\bits|\btheir|\bher|\bhis) (?:controller|owner)s?\b|\bthe (?:high bidder|loser of the flip)\b|\bthey\b|\bhe or she\b|\byou each\b))(?:(?!\b(?:you|don.t|doesn.t|can.t|would) lose\b|\bwould\b|\b(?:each|target|that|an?) (?:other )?(?:player|opponent)\b(?!.s\b| controls?\b)|, you (?!each\b)|\bthe other\b)[^.])*?\bloses? (?:(?!control|the game|all )(?:(?:half|all but|[\w½+,-]+) ){0,5}?life\b))' },
+  { scope = "sentence", pattern = '^(?![^:]*\b(?:sacrifice|exile|discard) (?:this|CARDNAME)\b)(?![^:]*\b(?:when|whenever|if)\b)(?:[^:]{1,140}|[+−-]?(?:\d+|x)): [^.]*?(?:(?:\b(?:target|any number of target) (?:[\w/-]+,? ){0,3}?(?:players?|opponents?)\b(?!.s\b| controls?\b)|\b(?:each (?:other |of (?:your|those|the) )?(?:[\w-]+ ){0,3}?(?:player|opponent|foe)s?|(?:your |all )?opponents|(?:all |other )?players)\b(?!.s\b| controls?\b)|(?:\b(?:that|those|defending|chosen|enchanted|attacking|the|an|another|a|any|one of your|random) (?:other )?(?:players?|opponents?)\b(?!.s\b| controls?\b)|(?:\b[\w-]+.s|\bits|\btheir|\bher|\bhis) (?:controller|owner)s?\b|\bthe (?:high bidder|loser of the flip)\b|\bthey\b|\bhe or she\b|\byou each\b))(?:(?!\b(?:you|don.t|doesn.t|can.t|would) lose\b|\bwould\b|\b(?:each|target|that|an?) (?:other )?(?:player|opponent)\b(?!.s\b| controls?\b)|, you (?!each\b)|\bthe other\b)[^.])*?\bloses? (?:(?!control|the game|all )(?:(?:half|all but|[\w½+,-]+) ){0,5}?life\b))' },
+  { scope = "text", pattern = '(?m)^(?:[^\n—.:]{1,40} — )?(?:whenever|at the beginning of)\b[^\n]*\n(?:if you do|when you do|if they do|if they don.t|if that player do(?:es|esn.t))\b[^\n]*?(?:\bdamage to (?:any (?:other )?target\b|each (?:opponent|player)\b|target (?:player|opponent)\b(?!.s\b| controls\b)|that player\b(?!.s\b| controls\b)|them\b|defending player\b)|\b(?:player|opponent|they) loses? (?:[\w-]+ ){0,3}life\b)' },
+  { scope = "keyword", pattern = '^(?:extort|afflict)$' },
+]
+exclude = [
+  { scope = "sentence", pattern = '\bwould (?:deal|be dealt)\b', reason = "boosts, prevents or redirects damage instead of dealing it" },
+]
+scryfall = ['o:/(whenever|at the beginning of) .*damage.*to/', '(o:/whenever|at the beginning of/ o:/(when|if) (you|they|that player) (do|does)/ o:/damage.*to|loses? .*life/)', 'o:/: .*damage.*to/', 'o:/(whenever|at the beginning of) .*loses? .*life/', 'o:/: .*loses? .*life/', 'kw:extort', 'kw:afflict']
+pairs_with = ["burn.matters", "burn.more"]
+[function.examples]
+must = ["Guttersnipe", "Prodigal Sorcerer", "Zulaport Cutthroat", "Blightspeaker", "Blind Obedience", "Baneful Omen"]
+must_not = ["Lightning Bolt", "Mogg Fanatic", "Curiosity", "Goblin Goliath"]
+
+[[function]]
+id = "burn.more"
+label = "Boosts damage"
+role = "enabler"
+about = "Your sources deal extra or double damage, or opponents lose more life (Torbran, Fiery Emancipation, Bloodletter of Aclazotz)."
+match = [
+  { scope = "sentence", pattern = '\b(?:if|each time) [^.]*\bwould (?:deal|be dealt|lose)\b[^.]*,[^.]*\b(?:deals?|dealt|loses?|receives?)\b[^.]*\b(?:plus|double|twice|triple|three times|additional)\b' },
+  { scope = "sentence", pattern = '\bwould deal an amount of [^.]*\bdamage less than\b[^.]*\binstead\b' },
+  { scope = "sentence", pattern = '\bdouble (?:all |the )?damage\b' },
+  { scope = "sentence", pattern = '\bloses? life equal to the (?:amount of )?(?:life|damage)\b[^.]*\b(?:lost|dealt)\b[^.]*\bthis turn\b' },
+]
+scryfall = ['o:/would (deal|be dealt|lose) .*(plus|double|twice|triple|three times|additional)/', 'o:/doubles? (all |the )?damage/', 'o:/would deal an amount/', 'o:/life equal to the .*(lost|dealt) .*this turn/']
+tagger = ["damage-multiplier", "damage-increaser"]
+pairs_with = ["burn.damage"]
+[function.examples]
+must = ["Torbran, Thane of Red Fell", "Fiery Emancipation", "Raphael, the Muscle", "Wound Reflection", "Ojer Axonil, Deepest Might // Temple of Power"]
+must_not = ["Lightning Bolt"]
+[tagger_known_misses."burn.more"]
+"Ghyrson Starn, Kelermorph" = "deals its own extra damage"
+"Mijo, the Bull" = "see"
+
+[[function]]
+id = "burn.matters"
+label = "Hurting opponents matters"
+role = "payoff"
+about = "Rewards an opponent losing life or taking damage: whenever they do, or if they did this turn (Exquisite Blood, bloodthirst, spectacle, speed)."
+match = [
+  { scope = "clause", pattern = '\b(?:opponents?|players?)\b[^,]*\bloses? (?:[\w-]+ ){0,4}?life\b' },
+  { scope = "clause", pattern = '\b(?:noncombat damage|source you control deals (?!combat\b)[^,]*\bdamage) to (?:an?|another|one or more of your|one or more|your|each|that) (?:opponents?|players?)\b|\b(?:opponents?|players?) (?:is|are) dealt (?:noncombat |\d+ or more )?damage\b(?! this way)' },
+  { scope = "sentence", pattern = '\b(?:opponents?|players?|they)\b[^.]*\b(?:has |have )?lost (?:[\w-]+ ){0,4}?life\b' },
+  { scope = "sentence", pattern = '\b(?:opponents?|players?)\b(?! controls?\b)(?:(?!\bcontrols?\b)[^.])*\b(?:was|were|been) dealt (?:noncombat |\d+ or more |exactly \d+ of that )?damage\b(?! this way)' },
+  { scope = "sentence", pattern = '\bdamage dealt to (?:target opponent|your opponents|an opponent)\b[^.]*\bthis turn\b' },
+  { scope = "sentence", pattern = '\blife (?:your opponents|that player|they|an opponent|each opponent|all players) (?:have |has )?lost\b|\blife lost by (?:your opponents|all players)\b' },
+  { scope = "sentence", pattern = '^start your engines!|\b(?:has|have) (?:bloodthirst|spectacle)\b' },
+  { scope = "keyword", pattern = '^(?:bloodthirst|spectacle)$' },
+]
+scryfall = ['o:/when(ever)? .*(opponent|player)s? .*loses? .*life/', 'o:/noncombat damage to/', 'o:/source you control deals .*damage to/', 'o:/(has|have) (bloodthirst|spectacle)/', 'o:/(opponent|player)s? (is|are) dealt .*damage/', 'o:/(opponent|player|they).* lost .*life/', 'o:/(opponent|player)s? .*(was|were|been) dealt .*damage/', 'o:/lost by (your|all)/', 'o:/damage dealt to .*this turn/', 'o:/lost this turn/', 'kw:bloodthirst', 'kw:spectacle', 'o:"start your engines"']
+tagger = ["opponent-life-loss-matters"]
+pairs_with = ["burn.damage", "burn.lose"]
+[function.examples]
+must = ["Exquisite Blood", "Chandra's Pyreling", "Neheb, the Eternal", "Mounted Dreadknight", "Cryptborn Horror", "Skarrgan Firebird", "Pain Magnification", "Knollspine Dragon", "Howlsquad Heavy", "Twins of Discord"]
+must_not = ["Stingblade Assassin", "Curiosity"]
+[tagger_known_misses."burn.matters"]
+"Bloodletter of Aclazotz" = "doubles the loss (burn.more), doesn't react to it"
+
