@@ -9,6 +9,7 @@ import { TYPE_GROUPS, typeGroup } from './cardFacts';
 import { facetCounts, passes, type Facets } from './facets';
 import { fmtInt } from './format';
 import { treatmentLabels, type GuideCard, type GuideGroup } from './guideCard';
+import { colorName, matchesColors } from './mana';
 import { DECK_STATUS, RECIPE_ORIGINS, type DeckStatus, type DecksSearch } from './search';
 
 export const DECK_GROUPS = ['set', 'year', 'kind', 'type', 'color', 'state'] as const;
@@ -35,7 +36,8 @@ const STATUS_LABEL: Record<DeckStatus, string> = { built: 'Built', buildable: 'B
 /** How many cards short a recipe may be and still count as Buildable (Settings → Decks; the engine's CLOSE_SHORT). */
 export const DEFAULT_BUILDABLE_SHORT = 3;
 
-export type RecipeFilters = Pick<DecksSearch, 'q' | 'origins' | 'status' | 'types' | 'sets'>;
+export type RecipeFilters = Pick<DecksSearch, 'q' | 'origins' | 'status' | 'types' | 'sets' | 'colors' | 'match'>;
+type RecipeFacet = Exclude<keyof RecipeFilters, 'match'>;
 
 /** A recipe's decklist status: Built (an assembled copy), Buildable (not built, read, and your unused
  *  cards leave it at most `threshold` cards short) or Unbuilt (everything else, incl. unread recipes). */
@@ -53,7 +55,7 @@ export function readiness(r: Pick<RecipeOut, 'read' | 'short'>, threshold: numbe
 const readyFromUnused = (r: Pick<RecipeOut, 'built' | 'read' | 'short'>) => r.built === 0 && readiness(r) === 'ready';
 
 /** One predicate per recipe filter (see `core/facets`). */
-function recipeFacets(f: RecipeFilters, threshold: number): Facets<RecipeOut, keyof RecipeFilters> {
+function recipeFacets(f: RecipeFilters, threshold: number): Facets<RecipeOut, RecipeFacet> {
   const q = f.q.trim().toLowerCase();
   const types = effectiveTypes(f);
   return {
@@ -61,7 +63,8 @@ function recipeFacets(f: RecipeFilters, threshold: number): Facets<RecipeOut, ke
     status: (r) => f.status.includes(deckStatus(r, threshold)),
     types: (r) => types == null || types.includes(r.deck_type),
     sets: (r) => !f.sets.length || (!!r.set_code && f.sets.includes(r.set_code)),
-    q: (r) => !q || [r.name, r.set_name, r.set_code, r.source, r.author, r.deck_type, SOURCE_LABEL[r.origin]].some((v) => v?.toLowerCase().includes(q)),
+    colors: (r) => matchesColors(r.color, f.colors, f.match),
+    q: (r) => !q || [r.name, ...r.commanders, r.set_name, r.set_code, r.source, r.author, r.deck_type, SOURCE_LABEL[r.origin]].some((v) => v?.toLowerCase().includes(q)),
   };
 }
 
@@ -86,7 +89,7 @@ export function deckTypeCounts(rows: readonly { deck_type: string }[]): Count[] 
 /** Counts per option of one control, under every OTHER filter. */
 export function optionCounts(rs: readonly RecipeOut[], f: RecipeFilters, threshold: number = DEFAULT_BUILDABLE_SHORT) {
   const facets = recipeFacets(f, threshold);
-  const by = (skip: keyof RecipeFilters, key: (r: RecipeOut) => string | null) => facetCounts(rs, facets, skip, key);
+  const by = (skip: RecipeFacet, key: (r: RecipeOut) => string | null) => facetCounts(rs, facets, skip, key);
   const origins = by('origins', (r) => r.origin);
   const status = by('status', (r) => deckStatus(r, threshold));
   const types = by('types', (r) => r.deck_type);
@@ -108,11 +111,10 @@ export function optionCounts(rs: readonly RecipeOut[], f: RecipeFilters, thresho
   };
 }
 
-const COLOR_NAME: Record<string, string> = { C: 'Colorless', W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const MULTI = 'Multicolor';
 const COLOR_ORDER = ['Colorless', 'White', 'Blue', 'Black', 'Red', 'Green', MULTI];
 /** "White" for mono, the letters ("WU") for multicolor recipes. */
-export const colorLabel = (code: string): string => COLOR_NAME[code] ?? code;
+export const colorLabel = (code: string): string => colorName(code) ?? code;
 
 export type DeckGroup = { key: string; label: string; decks: RecipeOut[]; ready: number };
 
@@ -140,7 +142,7 @@ export function groupRecipes(rs: readonly RecipeOut[], by: DeckGroupBy, threshol
         return [r.deck_type, r.deck_type, ''];
       case 'color': {
         if (!r.color) return ['~', 'Not read yet', ''];
-        const g = COLOR_NAME[r.color] ?? MULTI;
+        const g = colorName(r.color) ?? MULTI;
         return [g, g, String(9 - COLOR_ORDER.indexOf(g))];
       }
     }

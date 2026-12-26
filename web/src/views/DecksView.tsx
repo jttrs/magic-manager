@@ -5,12 +5,13 @@ import { jumpstartQuery, recipesQuery } from '../app/queries';
 import { useJob } from '../app/useJob';
 import { useMediaQuery } from '../app/useMediaQuery';
 import { ViewLayout } from '../components/AppShell';
+import { ColorToggles } from '../components/ColorToggles';
 import type { MarkedCopy } from '../components/CopyMarked';
 import { IconAction } from '../components/IconAction';
 import { InfoTip } from '../components/InfoTip';
 import { MultiSelect } from '../components/MultiSelect';
 import { ProgressRule } from '../components/ProgressRule';
-import { ChipToggles, SideSection, TextField } from '../components/Sidebar';
+import { ChipToggles, Segmented, SideSection, TextField } from '../components/Sidebar';
 import { SplitPanes } from '../components/SplitPanes';
 import { EmptyNote, ErrorNote, GridSkeleton, GuideSheet } from '../components/States';
 import { buyListTargets, type BuyStore } from '../components/buyTargets';
@@ -45,8 +46,8 @@ export function DecksView() {
   const all = useMemo(() => recipes.data?.recipes ?? [], [recipes.data]);
   const threshold = useBuildableShort();
   useDecksSettings();
-  const { q, origins, status, types, sets } = search;
-  const filters = useMemo(() => ({ q, origins, status, types, sets }), [q, origins, status, types, sets]);
+  const { q, origins, status, types, sets, colors, match } = search;
+  const filters = useMemo(() => ({ q, origins, status, types, sets, colors, match }), [q, origins, status, types, sets, colors, match]);
   const shown = useMemo(() => filterRecipes(all, filters, threshold), [all, filters, threshold]);
   const counts = useMemo(() => optionCounts(all, filters, threshold), [all, filters, threshold]);
   const groups = useMemo(() => groupRecipes(shown, search.group, threshold), [shown, search.group, threshold]);
@@ -89,7 +90,7 @@ export function DecksView() {
   const sidebar = (
     <>
       <SideSection title="Find" quiet>
-        <TextField name="q" label="Deck, set or author" value={search.q} placeholder="e.g. Counter Blitz, Angels, fic…" onChange={(q) => set({ q })} />
+        <TextField name="q" label="Deck, commander, set or author" value={search.q} placeholder="e.g. Counter Blitz, Atraxa…" onChange={(q) => set({ q })} />
       </SideSection>
       <SideSection title="Show" quiet>
         <div className="flex flex-col gap-1.5">
@@ -106,6 +107,24 @@ export function DecksView() {
             options={counts.status.map((o) => ({ value: o.value as DeckStatus, label: o.label, count: o.count }))}
           />
         </div>
+        <ColorToggles
+          label="Colors"
+          value={colors}
+          onChange={(colors) => set({ colors })}
+          labelExtra={
+            <InfoTip label="How do colors match?">
+              A deck’s colors are the color identities of all its cards. <b>Includes</b>: has every color you pick, maybe more. <b>Exactly</b>: those colors and no others. <b>Within</b>: no color you didn’t pick. Recipes not read yet have no known colors, so they’re left out.
+            </InfoTip>
+          }
+        />
+        {colors && colors !== 'c' && (
+          <Segmented
+            label="Color match"
+            value={match}
+            onChange={(match) => set({ match })}
+            options={[{ value: 'includes', label: 'Includes' }, { value: 'exact', label: 'Exactly' }, { value: 'within', label: 'Within' }]}
+          />
+        )}
         <MultiSelect
           label="Source"
           noun="sources"

@@ -6,7 +6,7 @@ import { decksSearch, legacyDecksSearch } from './search';
 const recipe = (o: Partial<RecipeOut>): RecipeOut => ({
   key: 's', slug: 's', slugs: ['s'], file_name: 'S_FIC', name: 'Deck', origin: 'precon', deck_type: 'Commander', product_type: 'Commander Deck', source: 'Commander Deck', author: null,
   set_code: 'fic', set_name: 'Final Fantasy Commander', released: '2025-06-13', built: 1, loose: 0, ownership: 'built', pledged_pct: 100, read: true,
-  cards: 100, value_usd: 50, image_uri: null, color: 'WU', have: 90, short: 10, status: 'far', ...o,
+  cards: 100, value_usd: 50, image_uri: null, color: 'WU', commanders: [], have: 90, short: 10, status: 'far', ...o,
 });
 const printing = (o: Partial<PrintingOut> = {}): PrintingOut => ({
   scryfall_id: 'p', oracle_id: 'o', name: 'Card', set_code: 'fic', set_name: null, collector_number: '1', rarity: 'rare',
@@ -25,7 +25,7 @@ describe('recipe list', () => {
     recipe({ key: 'p2', name: 'Pirates', origin: 'precon', deck_type: 'Jumpstart', set_code: 'j25', set_name: 'Foundations Jumpstart', released: '2024-11-15', built: 0, loose: 2, ownership: 'loose', color: 'U', have: 18, short: 2, status: 'close' }),
     recipe({ key: 'mine', file_name: null, name: 'Mine', origin: 'custom', set_code: null, set_name: null, released: null, source: null, author: 'me', built: 0, loose: 1, ownership: 'loose', color: 'B' }),
   ];
-  const f = (o: Partial<RecipeFilters>): string[] => filterRecipes(rs, { q: '', origins: [], status: ['built', 'buildable', 'unbuilt'], types: ['all'], sets: [], ...o }).map((r) => r.key);
+  const f = (o: Partial<RecipeFilters>): string[] => filterRecipes(rs, { q: '', origins: [], status: ['built', 'buildable', 'unbuilt'], types: ['all'], sets: [], colors: '', match: 'includes', ...o }).map((r) => r.key);
 
   it('maps legacy own/cover links to a decklist status', () => {
     expect(legacyDecksSearch({ own: ['built', 'loose'] })).toEqual({ status: ['built', 'buildable', 'unbuilt'] });
@@ -47,14 +47,32 @@ describe('recipe list', () => {
     expect(f({ types: ['Jumpstart'] })).toEqual(['fn:Angels1_J25', 'fn:Angels2_J25', 'p2']);
     expect(f({ status: ['unbuilt'] })).toEqual(['fn:Angels2_J25', 'mine']);
     expect(f({ status: ['buildable'] })).toEqual(['fn:Angels1_J25', 'p2']);
-    expect(filterRecipes(rs, { q: '', origins: [], status: ['buildable'], types: ['all'], sets: [] }, 0).map((r) => r.key)).toEqual(['fn:Angels1_J25']);
+    expect(filterRecipes(rs, { q: '', origins: [], status: ['buildable'], types: ['all'], sets: [], colors: '', match: 'includes' }, 0).map((r) => r.key)).toEqual(['fn:Angels1_J25']);
     expect(f({ types: ['Commander'] })).toEqual(['a', 'mine']);
     expect(f({ sets: ['j25'] })).toEqual(['fn:Angels1_J25', 'fn:Angels2_J25', 'p2']);
     expect(f({ q: 'me' })).toEqual(['mine']);
     expect(f({ q: 'jumpstart' })).toEqual(['fn:Angels1_J25', 'fn:Angels2_J25', 'p2']);
   });
+  it('finds decks by commander name, whatever the deck is called', () => {
+    const tribal = [recipe({ key: 'covid', name: 'COVID Tribal', commanders: ['Vishgraz, the Doomhive'] }), recipe({ key: 'x', name: 'Other' })];
+    const find = (q: string) => filterRecipes(tribal, { q, origins: [], status: ['built', 'buildable', 'unbuilt'], types: ['all'], sets: [], colors: '', match: 'includes' }).map((r) => r.key);
+    expect(find('vishgraz')).toEqual(['covid']);
+    expect(find('covid')).toEqual(['covid']);
+  });
+  it('filters by colour: includes, exactly, within; unread recipes have no colours', () => {
+    expect(f({ colors: 'w' })).toEqual(['a', 'fn:Angels1_J25']);
+    expect(f({ colors: 'w', match: 'exact' })).toEqual(['fn:Angels1_J25']);
+    expect(f({ colors: 'wu', match: 'within' })).toEqual(['a', 'fn:Angels1_J25', 'p2']);
+    expect(f({ colors: 'c' })).toEqual([]);
+    const c = optionCounts(rs, { q: '', origins: [], status: ['built', 'buildable', 'unbuilt'], types: ['all'], sets: [], colors: 'b', match: 'includes' });
+    expect(c.types.map((t) => [t.value, t.count])).toEqual([['Commander', 1]]);
+  });
+  it('reads colours from the URL', () => {
+    expect(decksSearch.parse({ colors: 'GxW', match: 'nope' })).toMatchObject({ colors: 'wg', match: 'includes' });
+    expect(decksSearch.parse({})).toMatchObject({ colors: '', match: 'includes' });
+  });
   it('counts each option under the other filters', () => {
-    const c = optionCounts(rs, { q: '', origins: ['precon'], status: ['built', 'buildable'], types: ['all'], sets: [] });
+    const c = optionCounts(rs, { q: '', origins: ['precon'], status: ['built', 'buildable'], types: ['all'], sets: [], colors: '', match: 'includes' });
     expect(c.status).toEqual([{ value: 'built', label: 'Built', count: 1 }, { value: 'buildable', label: 'Buildable', count: 2 }, { value: 'unbuilt', label: 'Unbuilt', count: 1 }]);
     expect(c.origins.map((k) => k.count)).toEqual([3, 0, 0]);
     expect(c.sets.map((s) => s.label)).toEqual(['Final Fantasy Commander · FIC', 'Foundations Jumpstart · J25']);
@@ -105,7 +123,7 @@ describe('recipe list', () => {
     expect(effectiveTypes({ types: ['Commander', 'Planeswalker'], sets: ['fic'] })).toEqual(['Commander', 'Planeswalker']);
     expect(typesToSearch([])).toEqual(['all']);
     expect(typesToSearch(['Commander'])).toEqual(['Commander']);
-    expect(filterRecipes(rs, { q: '', origins: [], status: ['built', 'buildable', 'unbuilt'], types: [], sets: [] }).map((r) => r.key)).toEqual(['a', 'mine']);
+    expect(filterRecipes(rs, { q: '', origins: [], status: ['built', 'buildable', 'unbuilt'], types: [], sets: [], colors: '', match: 'includes' }).map((r) => r.key)).toEqual(['a', 'mine']);
   });
   it('maps the old source= key to origins', () => {
     expect(legacyDecksSearch({ source: ['custom'] })).toEqual({ origins: ['custom'] });

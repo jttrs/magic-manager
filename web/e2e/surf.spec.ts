@@ -8,7 +8,7 @@ const card = (id: string, name: string, o: Record<string, unknown> = {}) => ({
 });
 
 test('surf random cards: an endless feed with filters, art tags that narrow it, and the URL as state', async ({ page }) => {
-  const bodies: { filters: { art: string[]; flavor: string }; with_total: boolean }[] = [];
+  const bodies: { filters: { art: string[]; flavor: string; colors: string }; with_total: boolean }[] = [];
   let n = 0;
   await page.route('**/api/surf/options', (r) => r.fulfill({ json: {
     families: [{ value: 'dtk', label: 'Dragons of Tarkir', year: '2015' }],
@@ -46,6 +46,10 @@ test('surf random cards: an endless feed with filters, art tags that narrow it, 
   await view.getByRole('radio', { name: 'Has it' }).click();
   await expect.poll(() => bodies.at(-1)?.filters.flavor).toBe('has');
   await expect(view.getByRole('button', { name: 'Reset filters · 2' })).toBeVisible();
+
+  // The mana symbols narrow it by colour identity.
+  await view.getByRole('toolbar', { name: 'Color identity' }).getByRole('button', { name: 'Red' }).click();
+  await expect.poll(() => bodies.at(-1)?.filters.colors).toBe('r');
 
   await page.getByRole('link', { name: 'Rankings' }).click();
   await expect(page.getByRole('feed', { name: 'Random cards' })).toHaveCount(0);

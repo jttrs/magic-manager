@@ -14,7 +14,7 @@ test('recipe list shows your built decks by default; status, source, deck type a
   // The rail reads Find (the search field alone) → Show.
   const rail = page.getByRole('complementary', { name: 'Deck controls' });
   await expect(rail.getByRole('heading', { level: 2 })).toHaveText(['Find', 'Show']);
-  await expect(rail.getByRole('searchbox').first()).toHaveAccessibleName('Deck, set or author');
+  await expect(rail.getByRole('searchbox').first()).toHaveAccessibleName('Deck, commander, set or author');
 
   await page.getByRole('button', { name: /^Buildable/ }).click();
   await page.getByRole('button', { name: /^Unbuilt/ }).click();
@@ -44,14 +44,55 @@ test('recipe list shows your built decks by default; status, source, deck type a
   await page.getByRole('button', { name: /^Source/ }).click();
   await page.getByRole('checkbox', { name: /^Imported/ }).uncheck();
   await page.keyboard.press('Escape');
-  await page.getByRole('searchbox', { name: 'Deck, set or author' }).fill('armed');
+  await page.getByRole('searchbox', { name: 'Deck, commander, set or author' }).fill('armed');
   await expect(list.getByRole('button')).toHaveCount(1);
-  await page.getByRole('searchbox', { name: 'Deck, set or author' }).fill('');
+  await page.getByRole('searchbox', { name: 'Deck, commander, set or author' }).fill('');
   await page.getByRole('button', { name: /^Group by/ }).click();
   await page.getByRole('menuitemradio', { name: 'Color' }).click();
   await expect(page).toHaveURL(/group=color/);
   await expect(list.getByRole('heading', { name: /^Red/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Switch to (list|grid) view$/ })).toHaveCount(1);
+});
+
+test('the mana symbols filter by colour, and search finds a deck by its commander', async ({ page }) => {
+  await page.goto('/decks?status=built,buildable,unbuilt');
+  const list = page.getByRole('navigation', { name: 'Deck recipes' });
+  const colors = page.getByRole('toolbar', { name: 'Colors' });
+  await expect(colors.getByRole('button')).toHaveCount(6);
+  await expect(page.getByRole('radio', { name: 'Exactly' })).toHaveCount(0);
+  await colors.getByRole('button', { name: 'Blue' }).click();
+  await expect(colors.getByRole('button', { name: 'Blue' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(list.getByRole('button')).toHaveCount(2); // Avengers Assemble (WUR), Doom Prevails (UBR)
+  await colors.getByRole('button', { name: 'White' }).click();
+  await expect(page).toHaveURL(/colors=wu/);
+  await expect(list.getByRole('button')).toHaveCount(1);
+  await page.getByRole('radio', { name: 'Exactly' }).click();
+  await expect(list.getByRole('button')).toHaveCount(0);
+  await colors.getByRole('button', { name: 'Red' }).click();
+  await expect(list.getByRole('button', { name: /Avengers Assemble/ })).toBeVisible();
+  // Colourless switches the colours off (and needs no match choice).
+  await colors.getByRole('button', { name: 'Colorless' }).click();
+  await expect(colors.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('radio', { name: 'Exactly' })).toHaveCount(0);
+  await expect(list.getByRole('button')).toHaveCount(0); // no colourless deck here, and unread ones don't count
+  await colors.getByRole('button', { name: 'Colorless' }).click();
+  await page.getByRole('searchbox', { name: 'Deck, commander, set or author' }).fill('latveria');
+  await expect(list.getByRole('button')).toHaveCount(1);
+  await expect(list.getByRole('button', { name: /Doom Prevails/ })).toBeVisible();
+});
+
+test('a narrow deck list never prints a row\u2019s facts over each other', async ({ page }) => {
+  await page.goto('/decks?status=built,buildable,unbuilt&types=all');
+  const list = page.getByRole('navigation', { name: 'Deck recipes' });
+  const row = list.getByRole('button', { name: /My Brew/ });
+  for (const width of ['200px', '260px', '480px']) {
+    await list.evaluate((el, w) => { el.style.width = w; }, width);
+    const box = async (text: string) => (await row.getByText(text, { exact: true }).boundingBox())!;
+    const [mark, cover, edge] = [await box('not built'), await box('60 of 100 unused'), (await row.boundingBox())!];
+    const apart = mark.x + mark.width <= cover.x || mark.y + mark.height <= cover.y;
+    expect(apart, `at ${width}`).toBe(true);
+    expect(Math.max(mark.x + mark.width, cover.x + cover.width), `inside the row at ${width}`).toBeLessThanOrEqual(edge.x + edge.width);
+  }
 });
 
 test('old built-only links keep showing only built recipes', async ({ page }) => {

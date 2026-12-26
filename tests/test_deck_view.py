@@ -117,6 +117,18 @@ def test_deck_type_prefers_format_then_product_type():
     assert deck_type(None, "Enemy Deck") == "Archenemy"
     assert deck_type(None, None) == "Other"
     assert deck_type("canlander", None) == "Canlander"
+    assert deck_type(None, None, has_commander=True) == "Commander"
+    assert deck_type("brawl", None, has_commander=True) == "Brawl"
+    assert deck_type(None, "Starter Kit", has_commander=True) == "Starter / intro"
+
+
+def test_commander_names_and_type_for_imports_without_a_format(world):
+    _deck("imp", [("cmdr", "commander", "nonfoil", 1), ("elf", "commander", "nonfoil", 1), ("bolt", "main", "nonfoil", 1)], source="mythichub")
+    _deck("sixty", [("bolt", "main", "nonfoil", 4)], source="mtggoldfish")
+    by = {d["slug"]: d for d in deck_view.deck_summaries()}
+    assert (by["imp"]["deck_type"], by["imp"]["commanders"]) == ("Commander", ["Boss", "Elf"])
+    assert (by["sixty"]["deck_type"], by["sixty"]["commanders"]) == ("Other", [])
+    assert deck_view.deck_detail("imp")["deck"]["commanders"] == ["Boss", "Elf"]
 
 
 # ---------- kind (deck vs pool) + recipe grouping ----------

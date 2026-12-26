@@ -3,6 +3,7 @@
 // binds these schemas.
 import { z } from 'zod';
 import { BASES, DEAL_SORTS, PRODUCT_TYPES } from './deals';
+import { COLOR_MATCHES, colorLetters } from './mana';
 import { SLD_BASES, SLD_EDITIONS, SLD_SORTS } from './secretLair';
 
 /** Default sort hierarchies (URL form) — the schema defaults and the header SortControl's "changed" baseline. */
@@ -134,6 +135,10 @@ export const decksSearch = z.object({
   types: list(z.string()).catch([]).default([]),
   /** Set codes to keep; empty = all. One Jumpstart set opens its shopping lists. */
   sets: list(z.string()).catch([]).default([]),
+  /** Chosen colours as letters (`wu`; `c` = colourless); empty = all. */
+  colors: z.string().transform(colorLetters).catch('').default(''),
+  /** How `colors` match a deck's: it includes them, is exactly them, or stays within them. */
+  match: z.enum(COLOR_MATCHES).catch('includes').default('includes'),
   q: z.string().catch('').default(''),
   /** Jumpstart shopping list for the one chosen set. */
   shop: z.enum(SHOPS).catch('buildable').default('buildable'),

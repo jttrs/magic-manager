@@ -30,3 +30,41 @@ export function identitySymbols(colors: readonly string[]): string[] {
   const known = colors.filter((c) => WUBRG.includes(c)).sort((a, b) => WUBRG.indexOf(a) - WUBRG.indexOf(b));
   return known.length ? known : ['C'];
 }
+
+/** The colour toggles, in WUBRG order then colourless (letters as filters store them). */
+export const COLORS = ['w', 'u', 'b', 'r', 'g', 'c'] as const;
+export const COLOR_NAME: Record<(typeof COLORS)[number], string> = { w: 'White', u: 'Blue', b: 'Black', r: 'Red', g: 'Green', c: 'Colorless' };
+
+/** One colour letter in words (`W` or `w` → "White"); undefined for anything else (`WU`). */
+export const colorName = (letter: string): string | undefined => COLOR_NAME[letter.toLowerCase() as keyof typeof COLOR_NAME];
+
+/** Colour letters from a URL: known ones only, in WUBRG order; colourless only on its own. */
+export function colorLetters(raw: string): string {
+  const v = raw.toLowerCase();
+  const colors = COLORS.filter((c) => c !== 'c' && v.includes(c)).join('');
+  return colors || (v.includes('c') ? 'c' : '');
+}
+
+/** Toggle one color letter; colorless and colors exclude each other. */
+export function toggleColor(colors: string, letter: string): string {
+  const has = colors.includes(letter);
+  if (letter === 'c') return has ? '' : 'c';
+  const next = has ? colors.replace(letter, '') : colors.replace('c', '') + letter;
+  return COLORS.filter((c) => next.includes(c)).join('');
+}
+
+export const COLOR_MATCHES = ['includes', 'exact', 'within'] as const;
+export type ColorMatch = (typeof COLOR_MATCHES)[number];
+
+/** Does a colour identity (`WUG`, `C` = colourless, null = unknown) fit the chosen letters?
+ *  includes = has all of them, maybe more; exact = those and no others; within = no colour
+ *  outside them (colourless fits). Chosen colourless means colourless only. */
+export function matchesColors(identity: string | null | undefined, chosen: string, match: ColorMatch): boolean {
+  if (!chosen) return true;
+  if (!identity) return false;
+  const have = identity.toLowerCase().replace('c', '');
+  if (chosen === 'c') return !have;
+  const hasAll = [...chosen].every((c) => have.includes(c));
+  const noOther = [...have].every((c) => chosen.includes(c));
+  return match === 'includes' ? hasAll : match === 'exact' ? hasAll && noOther : noOther;
+}

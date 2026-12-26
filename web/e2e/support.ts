@@ -48,6 +48,7 @@ export async function mockApi(
   const draft = newDraft(opts.draft);
   drafts.set(page, draft);
   await page.route('https://cards.scryfall.io/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await page.route('https://svgs.scryfall.io/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>' }));
   await page.route((u) => u.pathname.startsWith('/api/'), (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === DRAFT_PATH && !(DRAFT_PATH in overrides)) {

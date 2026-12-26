@@ -16,7 +16,7 @@ from .decks import _BOARD_ORDER_SQL
 _PLAYABLE_SQL = ",".join(f"'{b}'" for b in decks.PLAYABLE_BOARDS)
 _SUMMARY_SQL = """
 WITH rows_ AS (
-    SELECT d.deck_id, dc.board, dc.count, c.image_uri,
+    SELECT d.deck_id, dc.board, dc.count, c.name, c.image_uri,
            COALESCE(CASE WHEN dc.finish = 'foil' THEN c.prices_usd_foil ELSE c.prices_usd END, 0) AS unit
     FROM decks d
     JOIN deck_cards dc ON dc.deck_version_id = d.current_version_id AND dc.board != 'token'
@@ -33,6 +33,9 @@ WITH rows_ AS (
                                   ORDER BY (board = 'commander') DESC, unit DESC) AS rn
         FROM rows_ WHERE image_uri IS NOT NULL
     ) WHERE rn = 1
+), cmdr AS (
+    SELECT deck_id, json_group_array(DISTINCT name) AS names
+    FROM rows_ WHERE board = 'commander' GROUP BY deck_id
 ), need AS (
     SELECT d.deck_id, dc.scryfall_id, SUM(dc.count) AS n
     FROM decks d
@@ -49,10 +52,11 @@ WITH rows_ AS (
 SELECT d.deck_id, d.slug, d.name, d.format, d.precon_state, d.source_precon_file_name,
        d.source, d.author, d.source_set_code, d.kind,
        COALESCE(agg.cards, 0) AS cards, COALESCE(agg.value, 0) AS value, COALESCE(agg.playable, 0) AS playable,
-       COALESCE(pl.pledged, 0) AS pledged, img.image_uri
+       COALESCE(pl.pledged, 0) AS pledged, img.image_uri, cmdr.names AS commanders
 FROM decks d
 LEFT JOIN agg ON agg.deck_id = d.deck_id
 LEFT JOIN img ON img.deck_id = d.deck_id
+LEFT JOIN cmdr ON cmdr.deck_id = d.deck_id
 LEFT JOIN pl ON pl.deck_id = d.deck_id
 {dwhere}
 """
@@ -98,12 +102,13 @@ _PRODUCT_TYPE_LABEL = {
 }
 
 
-def deck_type(fmt: str | None, product_type: str | None) -> str:
-    """One label for what kind of deck this is (see ``_FORMAT_LABEL``)."""
+def deck_type(fmt: str | None, product_type: str | None, *, has_commander: bool = False) -> str:
+    """One label for what kind of deck this is (see ``_FORMAT_LABEL``). A deck with no
+    format or known product type (deck sites often don't say) is Commander when it has one."""
     key = (fmt or "").strip().lower().replace(" ", "").replace("_", "").replace("-", "")
     if key:
         return _FORMAT_LABEL.get(key, (fmt or "").strip().title())
-    return _PRODUCT_TYPE_LABEL.get(product_type or "", "Other")
+    return _PRODUCT_TYPE_LABEL.get(product_type or "", "Commander" if has_commander else "Other")
 
 
 def _summaries(where: str = "", params: tuple = ()) -> list[dict]:
@@ -128,10 +133,12 @@ def _summaries(where: str = "", params: tuple = ()) -> list[dict]:
             released = None
         sset = sets.get(code) if code else None
         released = released or (sset or {}).get("released_at")
+        commanders = sorted(json.loads(r["commanders"])) if r["commanders"] else []
         cards, playable = int(r["cards"]), int(r["playable"])
         out.append({
             "slug": r["slug"], "name": r["name"], "format": r["format"],
-            "deck_type": deck_type(r["format"], source if origin == "precon" else None),
+            "deck_type": deck_type(r["format"], source if origin == "precon" else None, has_commander=bool(commanders)),
+            "commanders": commanders,
             "state": r["precon_state"], "origin": origin, "source": source,
             "author": r["author"], "set_code": code,
             "set_name": (sset or {}).get("name"), "released": released,

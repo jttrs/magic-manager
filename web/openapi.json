@@ -10717,6 +10717,14 @@
             "title": "Image Uri",
             "description": "Representative art: the commander, else the priciest card."
           },
+          "commanders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Commanders",
+            "description": "The deck's commander names (two for partners); empty without one."
+          },
           "file_name": {
             "anyOf": [
               {
@@ -10748,7 +10756,8 @@
           "cards",
           "value_usd",
           "pledged_pct",
-          "image_uri"
+          "image_uri",
+          "commanders"
         ],
         "title": "DeckSummaryOut"
       },
@@ -16655,6 +16664,14 @@
             "title": "Color",
             "description": "WUBRG letters of the recipe's cards; 'C' = colorless."
           },
+          "commanders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Commanders",
+            "description": "Commander names (two for partners); empty without one, or while the recipe isn't read."
+          },
           "have": {
             "anyOf": [
               {
@@ -16720,6 +16737,7 @@
           "value_usd",
           "image_uri",
           "color",
+          "commanders",
           "have",
           "short",
           "status"

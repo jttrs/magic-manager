@@ -36,6 +36,7 @@ class DeckSummaryOut(BaseModel):
     value_usd: float = Field(description="Sum of non-token cards at their finish's price.")
     pledged_pct: float = Field(description="Share of non-token card copies currently pledged to this deck (0–100).")
     image_uri: str | None = Field(description="Representative art: the commander, else the priciest card.")
+    commanders: list[str] = Field(description="The deck's commander names (two for partners); empty without one.")
     file_name: str | None = Field(None, description="MTGJSON deck fileName for precon copies; None for imports / hand-built decks.")
 
 
@@ -64,6 +65,7 @@ class RecipeOut(BaseModel):
     value_usd: float | None
     image_uri: str | None
     color: str | None = Field(description="WUBRG letters of the recipe's cards; 'C' = colorless.")
+    commanders: list[str] = Field(description="Commander names (two for partners); empty without one, or while the recipe isn't read.")
     have: int | None = Field(description="Recipe cards your free copies cover (each recipe on its own).")
     short: int | None = Field(description="Recipe cards you have no free copy for.")
     status: Literal["build", "close", "far"] | None
