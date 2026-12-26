@@ -56,9 +56,6 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
-- **Price history — web chart:** `price_trends.trend` already returns a weekly series and
-  checkpoints. Surface it as a chart in the card inspector (one printing) and on Collection
-  (the shown families, owned copies), via an `api/` adapter over the same engine.
 - **Price history — daily capture on the server:** `mm prices capture` is manual for now (owner
   decision, 2026-12-04). Once the mini runs, add a `com.magic-manager.hosted.price-capture`
   agent (daily `mm prices capture` against `catalog.db`, notify on failure) following

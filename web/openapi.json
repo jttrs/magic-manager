@@ -2615,6 +2615,74 @@
         }
       }
     },
+    "/api/collection/price-trend": {
+      "get": {
+        "tags": [
+          "collection"
+        ],
+        "summary": "Collection Price Trend",
+        "operationId": "collection_price_trend",
+        "parameters": [
+          {
+            "name": "families",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Families"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "90d",
+                "1y",
+                "all"
+              ],
+              "type": "string",
+              "default": "1y",
+              "title": "Window"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionTrendOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/collection/buy-list": {
       "post": {
         "tags": [
@@ -4290,6 +4358,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HoldingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cards/{scryfall_id}/prices": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Card Prices",
+        "operationId": "card_prices",
+        "parameters": [
+          {
+            "name": "scryfall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scryfall Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardPricesOut"
                 }
               }
             }
@@ -6841,6 +6951,60 @@
         ],
         "title": "CardPriceOut"
       },
+      "CardPriceSeriesOut": {
+        "properties": {
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil"
+            ],
+            "title": "Finish"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/DayPriceOut"
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "Oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "finish",
+          "points"
+        ],
+        "title": "CardPriceSeriesOut"
+      },
+      "CardPricesOut": {
+        "properties": {
+          "scryfall_id": {
+            "type": "string",
+            "title": "Scryfall Id"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/CardPriceSeriesOut"
+            },
+            "type": "array",
+            "title": "Series",
+            "description": "Empty when no price has been stored for this printing."
+          },
+          "presale_dropped": {
+            "type": "boolean",
+            "title": "Presale Dropped",
+            "description": "Prices from before the printing's release exist and were left out."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_id",
+          "series",
+          "presale_dropped"
+        ],
+        "title": "CardPricesOut"
+      },
       "CardProfileOut": {
         "properties": {
           "name": {
@@ -8544,6 +8708,84 @@
         ],
         "title": "CollectionReadIn"
       },
+      "CollectionTrendOut": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "start_moved": {
+            "type": "boolean",
+            "title": "Start Moved",
+            "description": "The window opens later than asked: before `start`, most of these cards had no price."
+          },
+          "printings": {
+            "type": "integer",
+            "title": "Printings",
+            "description": "Owned printings (each finish counted) in these families."
+          },
+          "followed": {
+            "type": "integer",
+            "title": "Followed",
+            "description": "Those priced at both ends; every figure is over these, at the copies owned now."
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/DayPriceOut"
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "Total value at the start, each week, and at the end. Empty when nothing can be followed."
+          },
+          "change_usd": {
+            "type": "number",
+            "title": "Change Usd"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct",
+            "description": "Fraction: 0.05 = up 5%."
+          },
+          "up": {
+            "type": "integer",
+            "title": "Up"
+          },
+          "down": {
+            "type": "integer",
+            "title": "Down"
+          },
+          "flat": {
+            "type": "integer",
+            "title": "Flat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "start_moved",
+          "printings",
+          "followed",
+          "points",
+          "change_usd",
+          "change_pct",
+          "up",
+          "down",
+          "flat"
+        ],
+        "title": "CollectionTrendOut"
+      },
       "ColorOptionOut": {
         "properties": {
           "slug": {
@@ -9733,6 +9975,25 @@
           "n"
         ],
         "title": "DayCount"
+      },
+      "DayPriceOut": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day",
+            "description": "YYYY-MM-DD"
+          },
+          "usd": {
+            "type": "number",
+            "title": "Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "usd"
+        ],
+        "title": "DayPriceOut"
       },
       "DeckCardOut": {
         "properties": {

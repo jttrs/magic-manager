@@ -189,6 +189,16 @@ export function PriceMark(p: MarkProps) {
 }
 
 /** A product box under a magnifier (find the products your cards came from). */
+/** A price line over its axes: price history. */
+export function TrendMark(p: MarkProps) {
+  return (
+    <svg {...base} {...p}>
+      <path d="M3.5 3.5v17h17" />
+      <path d="m7 15.5 4-4.5 3.2 2.6 5.3-7.1" />
+    </svg>
+  );
+}
+
 export function FindProductsMark(p: MarkProps) {
   return (
     <svg {...base} {...p}>

@@ -253,3 +253,81 @@ def test_relative_window_counts_back_from_last_loaded_day(env):
     assert "history ends 2025-06-30 — run mm prices capture to bring it up to date" in r.notes
     r = pt.trend("inventory", owned=True, since="7d", until="2025-06-30", today=late)
     assert not any(n.startswith("history ends") for n in r.notes)
+
+
+# ---------- web charts: card_series, family_basket, settle_start ----------
+
+def test_card_series_per_finish_with_scryfall_only_in_the_gaps(env):
+    _hist([("a1", "nonfoil", "scryfall", "2025-04-05", 77.0),    # TCGplayer price 4 days before: ignored
+           ("a1", "nonfoil", "scryfall", "2025-04-20", 10.5)])   # none within 10 days: fills the gap
+    series, dropped = pt.card_series("a1")
+    assert series == {
+        "nonfoil": [("2025-04-01", 10.0), ("2025-04-20", 10.5), ("2025-05-31", 11.0), ("2025-06-30", 12.0)],
+        "foil": [("2025-04-01", 20.0), ("2025-06-30", 10.0)]}
+    assert not dropped
+    assert pt.card_series("a1b") == ({}, False)   # known printing, nothing stored
+    with pytest.raises(LookupError):
+        pt.card_series("nope")
+
+
+def test_card_series_reads_etched_as_foil(env, make_card, seed_cards):
+    seed_cards([make_card(id="e1", name="Etched Card", collector_number="7", finishes=["etched"])])
+    _hist([("e1", "etched", "tcgplayer", "2025-04-01", 10.0)])
+    assert pt.card_series("e1") == ({"foil": [("2025-04-01", 10.0)]}, False)
+
+
+def test_presale_prices_are_dropped_unless_they_are_all_there_is(env):
+    with db.connect() as conn:
+        conn.execute("UPDATE cards SET released_at = '2025-05-01' WHERE scryfall_id = 'a1'")
+    series, dropped = pt.card_series("a1")
+    assert (series["nonfoil"][0], dropped) == (("2025-05-31", 11.0), True)
+    with db.connect() as conn:
+        conn.execute("UPDATE cards SET released_at = '2026-01-01' WHERE scryfall_id = 'a1'")
+    series, dropped = pt.card_series("a1")
+    assert (len(series["nonfoil"]), dropped) == (3, False)
+
+
+def test_family_basket_is_what_you_own_in_those_families(env, make_card, seed_cards, monkeypatch):
+    from magic_manager import family_status
+    seed_cards([make_card(id="o1", name="Other Set", set="oth", collector_number="1", finishes=["nonfoil"])])
+    with db.connect() as conn:
+        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('o1', 'nonfoil', 2)")
+        home = conn.execute("SELECT set_code FROM cards WHERE scryfall_id = 'a1'").fetchone()[0]
+
+    def resolve(code):
+        if code == "zzz":
+            raise LookupError("unknown set 'zzz'")
+        return code, code.upper(), [{"code": code}]
+    monkeypatch.setattr(family_status, "resolve_family", resolve)
+    ids = lambda fams: {i.scryfall_id: i.weight for i in pt.family_basket(fams)}  # noqa: E731
+    assert ids([]) == {"a1": 3, "a2": 1, "o1": 2}
+    assert ids([home]) == {"a1": 3, "a2": 1}
+    assert ids(["oth"]) == {"o1": 2}
+    with pytest.raises(LookupError):
+        ids(["zzz"])
+
+
+def test_settle_start_waits_for_half_the_basket_and_ignores_presale(env):
+    with db.connect() as conn:
+        conn.execute("UPDATE cards SET released_at = '2025-05-20' WHERE scryfall_id IN ('a1', 'a2')")
+    _hist([("a1", "nonfoil", "tcgplayer", "2025-06-02", 11.5)])
+    r = pt.trend("inventory", owned=True, since="2025-04-01", today=TODAY, settle_start=True)
+    assert (r.start_day, r.start_moved, r.total.priced) == ("2025-06-02", True, 1)   # a1 only; a2 has no price since release
+    assert (r.total.start_value, r.total.end_value) == (pytest.approx(34.5), pytest.approx(36.0))
+    r = pt.trend("inventory", owned=True, since="2025-04-01", today=TODAY)   # the CLI's reading is unchanged
+    assert (r.start_day, r.start_moved, r.total.priced) == ("2025-04-01", False, 2)
+
+
+def test_price_history_routes(env):
+    from fastapi.testclient import TestClient
+    from magic_manager.web.app import create_app
+    with TestClient(create_app()) as c:
+        r = c.get("/api/cards/a1/prices").json()
+        assert [(s["finish"], len(s["points"])) for s in r["series"]] == [("nonfoil", 3), ("foil", 2)]
+        assert r["series"][0]["points"][0] == {"day": "2025-04-01", "usd": 10.0}
+        assert c.get("/api/cards/nope/prices").status_code == 404
+        t = c.get("/api/collection/price-trend", params={"window": "90d"}).json()
+        assert (t["printings"], t["followed"], t["up"], t["flat"]) == (2, 2, 1, 1)
+        assert t["points"][0] == {"day": t["start"], "usd": 130.0} and t["points"][-1] == {"day": "2025-06-30", "usd": 136.0}
+        assert t["change_usd"] == 6.0
+        assert c.get("/api/collection/price-trend", params={"window": "5y"}).status_code == 422

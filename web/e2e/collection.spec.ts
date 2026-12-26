@@ -183,7 +183,7 @@ test('pressing the art inspects a card (large art, facts, Scryfall/TCGplayer lin
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('img', { name })).toHaveAttribute('src', /\/large\//);
   await expect(dialog.getByRole('link', { name: /TCGplayer/ })).toHaveAttribute('href', /tcgplayer\.com\/search\/magic/);
-  await expect(dialog.getByText('Printing')).toBeVisible();
+  await expect(dialog.getByText('Printing', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: `Unmark ${name}` })).toHaveCount(0);

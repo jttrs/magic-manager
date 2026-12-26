@@ -1,5 +1,6 @@
 // Price-history chart geometry for a watched product: framework-free.
 import type { Offer } from './deals';
+import { plotScale } from './priceChart';
 
 /** A store's line, in a 0–100 box (x = time, y = price; 0 is the top). */
 export type Series = {
@@ -29,11 +30,8 @@ export type HistoryChart = {
   summary: string;
 };
 
-export const DASHES = ['', '5 3', '1.5 3', '8 3 1.5 3'];
-
 const usd = (v: number) => v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Null when there's nothing to draw yet (fewer than two readings across every store). */
 export function historyChart(offers: Offer[], targetPrice: number | null = null): HistoryChart | null {
@@ -42,18 +40,7 @@ export function historyChart(offers: Offer[], targetPrice: number | null = null)
     .filter((s) => s.h.length > 0);
   const all = stores.flatMap((s) => s.h);
   if (all.length < 2) return null;
-  const times = all.map((p) => Date.parse(p.at));
-  const t0 = Math.min(...times);
-  const t1 = Math.max(...times);
-  const prices = all.map((p) => p.price);
-  const withTarget = targetPrice != null ? [...prices, targetPrice] : prices;
-  let lo = Math.min(...withTarget);
-  let hi = Math.max(...withTarget);
-  const pad = hi === lo ? Math.max(hi * 0.05, 1) : (hi - lo) * 0.08;
-  lo = Math.max(0, lo - pad);
-  hi += pad;
-  const x = (iso: string) => (t1 === t0 ? 50 : r1(((Date.parse(iso) - t0) / (t1 - t0)) * 100));
-  const y = (price: number) => r1(((hi - price) / (hi - lo)) * 100);
+  const { t0, t1, lo, hi, x, y } = plotScale(all, targetPrice != null ? [targetPrice] : []);
   // The store with today's cheapest price draws solid; the rest take dash patterns in offer order.
   const nowPrice = (h: { price: number }[]) => h[h.length - 1].price;
   const bestIdx = stores.reduce((b, s, i) => (nowPrice(s.h) < nowPrice(stores[b].h) ? i : b), 0);
@@ -65,7 +52,7 @@ export function historyChart(offers: Offer[], targetPrice: number | null = null)
     if (pts[pts.length - 1].x < 100 && t1 !== t0) path += ' H100';
     const name = s.o.store ?? new URL(s.o.url).hostname.replace(/^www\./, '');
     return {
-      store: name, url: s.o.url, style: i === bestIdx ? 0 : Math.min(dash++, DASHES.length - 1), path, points: pts,
+      store: name, url: s.o.url, style: i === bestIdx ? 0 : Math.min(dash++, 3), path, points: pts,
       now: nowPrice(s.h), first: s.o.first ?? s.h[0].price, low: s.o.low ?? Math.min(...s.h.map((p) => p.price)),
       high: s.o.high ?? Math.max(...s.h.map((p) => p.price)), readings: s.h.length,
     };

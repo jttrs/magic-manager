@@ -29,6 +29,10 @@ _ANCHORS = (("90d", 90), ("30d", 30), ("7d", 7))
 # the constant basket has a real price near it; below that it would read as
 # "unchanged" because the missing items keep their start price.
 ANCHOR_MIN_COVERAGE = 0.9
+# ``settle_start``: a window opens no earlier than the first Monday at least this
+# share of the basket's currently priced items had a price (a set released halfway
+# through would otherwise leave almost nothing to follow).
+SETTLED_START_SHARE = 0.5
 _UNIT_DAYS = {"d": 1, "w": 7, "m": 30, "y": 365}
 _SOURCE_LABEL = {"tcgplayer": "TCGplayer market", "scryfall": "Scryfall"}
 
@@ -107,6 +111,7 @@ class TrendResult:
     notes: list[str]
     by: str | None = None
     history_since: str | None = None
+    start_moved: bool = False  # `settle_start` opened the window later than asked
     title: str | None = None   # display name (e.g. a card name) in place of the selector
 
 
@@ -145,6 +150,21 @@ def basket(selector: str, *, owned: bool) -> list[Item]:
     return list(merged.values())
 
 
+def family_basket(families: Iterable[str]) -> list[Item]:
+    """Every copy you own in these set families (Collection's family rule, promos
+    and tokens included), weighted by copies; no families = everything you own.
+    ``LookupError`` for a code no family has."""
+    from . import family_status
+    codes: set[str] = set()
+    asked = False
+    for code in families:
+        asked = True
+        parent, _name, related = family_status.resolve_family(code)
+        codes |= family_status._family_code_set(parent, related)
+    items = basket("inventory", owned=True)
+    return [i for i in items if i.set_code.lower() in codes] if asked else items
+
+
 # ---------- history lookups ----------
 
 class _PriceIndex:
@@ -181,6 +201,24 @@ class _PriceIndex:
                         vals.append(cents)
         return index
 
+    def drop_presale(self, conn=None) -> set[str]:
+        """Forget prices dated before their printing's release: presale listings run
+        many times the price a card settles at. Returns the printings it dropped any
+        from; an unknown release date drops nothing."""
+        released: dict[str, int] = {}
+        with db.transaction(conn) as c:
+            for chunk in util.chunks(sorted({sid for sid, _fin, _src in self._series}), 500):
+                released.update((sid, price_history.day_num(day[:10])) for sid, day in c.execute(
+                    f"SELECT scryfall_id, released_at FROM cards WHERE released_at IS NOT NULL "
+                    f"AND scryfall_id IN ({','.join('?' * len(chunk))})", chunk))
+        trimmed: set[str] = set()
+        for key, (days, vals) in self._series.items():
+            i = bisect.bisect_left(days, released.get(key[0], 0))
+            if i:
+                self._series[key] = (days[i:], vals[i:])
+                trimmed.add(key[0])
+        return trimmed
+
     def _find(self, sid: str, finish: str, day_n: int) -> float | None:
         for src in self.sources:
             s = self._series.get((sid, finish, src))
@@ -189,6 +227,19 @@ class _PriceIndex:
                 if i >= 0 and s[0][i] >= day_n - TOLERANCE_DAYS:
                     return s[1][i] / 100
         return None
+
+    def series(self, sid: str, finish: str) -> list[tuple[str, float]]:
+        """Every loaded price of one finish, each source's day kept only where
+        :meth:`at` would read it."""
+        merged: dict[int, int] = {}
+        for src in self.sources:
+            days, vals = self._series.get((sid, finish, src), ([], []))
+            taken = sorted(merged)
+            for d, cents in zip(days, vals):
+                i = bisect.bisect_right(taken, d) - 1
+                if i < 0 or taken[i] < d - TOLERANCE_DAYS:
+                    merged[d] = cents
+        return [(price_history.day_iso(d), merged[d] / 100) for d in sorted(merged)]
 
     def at(self, day: date, keys: Iterable[tuple[str, str]] | None = None) -> dict[tuple[str, str], float]:
         day_n = price_history.day_num(day)
@@ -221,6 +272,28 @@ def _history_bounds(conn=None) -> tuple[date | None, date | None]:
             lo, hi = c.execute("SELECT MIN(day), MAX(day) FROM card_price_history").fetchone()
             lo, hi = (None, None) if lo is None else (price_history.day_iso(lo), price_history.day_iso(hi))
     return (date.fromisoformat(lo) if lo else None, date.fromisoformat(hi) if hi else None)
+
+
+def card_series(scryfall_id: str) -> tuple[dict[str, list[tuple[str, float]]], bool]:
+    """One printing's stored prices per finish (``nonfoil`` / ``foil``), oldest first:
+    ``[(YYYY-MM-DD, usd)]``. The basket rules apply — TCGplayer first, Scryfall only on
+    days no TCGplayer price is near, a foil-less printing's etched prices as its foil.
+    A finish with no prices is left out. Presale prices are dropped (the second value
+    says so) unless they are all there is. ``LookupError`` for an unknown printing."""
+    with db.connect() as conn:
+        if conn.execute("SELECT 1 FROM cards WHERE scryfall_id = ?", (scryfall_id,)).fetchone() is None:
+            raise LookupError(f"unknown printing {scryfall_id!r}")
+        idx = _PriceIndex.load([(scryfall_id, "nonfoil"), (scryfall_id, "foil")],
+                               date.min, date.max, "tcgplayer", conn)
+
+        def read() -> dict[str, list[tuple[str, float]]]:
+            series = {"nonfoil": idx.series(scryfall_id, "nonfoil"),
+                      "foil": idx.series(scryfall_id, "foil") or idx.series(scryfall_id, "etched")}
+            return {finish: points for finish, points in series.items() if points}
+        everything = read()
+        dropped = bool(idx.drop_presale(conn))
+        settled = read()
+    return (settled, dropped) if settled else (everything, False)
 
 
 # ---------- the trend ----------
@@ -266,7 +339,11 @@ def as_dict(r: TrendResult) -> dict:
 
 def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str | None = None,
           by: str | None = None, top: int = 10, source: str = "tcgplayer",
-          today: date | None = None) -> TrendResult:
+          today: date | None = None, items: list[Item] | None = None,
+          settle_start: bool = False) -> TrendResult:
+    """The window's trend over ``selector``'s basket (or ``items``, a ready basket
+    that ``selector`` only names). ``settle_start`` ignores presale prices and moves
+    the start forward to when at least half of today's priced items had a price."""
     if by not in BREAKDOWNS:
         raise ValueError(f"bad --by {by!r}: use rarity|set|finish|treatment")
     if source not in _SOURCE_LABEL:
@@ -283,7 +360,8 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
     start = parse_since(since, today=end, first_day=first)
     if start > end:
         raise ValueError(f"window starts {start} after it ends {end}")
-    items = basket(selector, owned=owned)
+    if items is None:
+        items = basket(selector, owned=owned)
     notes: list[str] = []
     if not until and last is not None and last < today - timedelta(days=TOLERANCE_DAYS):
         notes.append(f"history ends {last} — run mm prices capture to bring it up to date")
@@ -294,8 +372,19 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
 
     keys = [(i.scryfall_id, i.finish) for i in items]
     idx = _PriceIndex.load(keys, start - timedelta(days=TOLERANCE_DAYS), end, source)
+    if settle_start:
+        idx.drop_presale()
     p_start = idx.at(start)
     p_end = idx.at(end)
+    start_moved = False
+    if settle_start and p_end:
+        def settled(prices: dict) -> bool:
+            return sum(1 for k in p_end if k in prices) >= SETTLED_START_SHARE * len(p_end)
+        d = start
+        while not settled(p_start) and d < end:
+            d = min(end, d + timedelta(days=7 - d.weekday()))
+            p_start = idx.at(d, p_end)
+        start_moved, start = d != start, d
     movers = [Mover(i, p_start[(i.scryfall_id, i.finish)], p_end[(i.scryfall_id, i.finish)])
               for i in items if (i.scryfall_id, i.finish) in p_start and (i.scryfall_id, i.finish) in p_end]
     unpriced = [i for i in items if (i.scryfall_id, i.finish) not in p_start
@@ -350,7 +439,7 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
         selector=selector, owned=owned, source=source, start_day=start.isoformat(), end_day=end.isoformat(),
         total=total, breakdown=breakdown, risers=risers,
         fallers=fallers, unpriced=unpriced, weekly=weekly, notes=notes,
-        by=by, history_since=first.isoformat() if first else None)
+        by=by, history_since=first.isoformat() if first else None, start_moved=start_moved)
 
 
 def card_selector(name: str, *, conn=None) -> str:

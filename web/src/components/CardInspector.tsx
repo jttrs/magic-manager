@@ -8,6 +8,7 @@ import { edhrecCardUrl, tcgplayerSearch } from '../core/surf';
 import { rarityLetter, type GuideCard } from '../core/guideCard';
 import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type SVGProps } from 'react';
 import { Holdings, Tags } from './CardFace';
+import { CardPriceHistory } from './CardPriceHistory';
 import { CheapestPrinting } from './CheapestPrinting';
 import { EarmarkSection } from './EarmarkSection';
 import { SimilarCards } from './SimilarCards';
@@ -138,6 +139,8 @@ export function CardInspector({ card, onClose, nav, back }: { card: GuideCard | 
               {parts
                 ? parts.map((p) => <PairPart key={p.name} part={p} onLeave={onClose} />)
                 : card.scryfallId && <YourCopies scryfallId={card.scryfallId} onLeave={onClose} />}
+
+              {!parts && card.scryfallId && <CardPriceHistory key={card.scryfallId} scryfallId={card.scryfallId} />}
 
               <nav aria-labelledby="inspect-view-on" className="mt-auto flex flex-col gap-1 pt-2">
                 <span id="inspect-view-on" className="text-xs voice-semi text-ink-muted">View on</span>

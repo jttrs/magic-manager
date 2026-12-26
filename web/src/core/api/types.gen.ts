@@ -837,6 +837,44 @@ export type CardPriceOut = {
 };
 
 /**
+ * CardPriceSeriesOut
+ */
+export type CardPriceSeriesOut = {
+    /**
+     * Finish
+     */
+    finish: 'nonfoil' | 'foil';
+    /**
+     * Points
+     *
+     * Oldest first.
+     */
+    points: Array<DayPriceOut>;
+};
+
+/**
+ * CardPricesOut
+ */
+export type CardPricesOut = {
+    /**
+     * Scryfall Id
+     */
+    scryfall_id: string;
+    /**
+     * Series
+     *
+     * Empty when no price has been stored for this printing.
+     */
+    series: Array<CardPriceSeriesOut>;
+    /**
+     * Presale Dropped
+     *
+     * Prices from before the printing's release exist and were left out.
+     */
+    presale_dropped: boolean;
+};
+
+/**
  * CardProfileOut
  */
 export type CardProfileOut = {
@@ -1842,6 +1880,66 @@ export type CollectionReadIn = {
 };
 
 /**
+ * CollectionTrendOut
+ */
+export type CollectionTrendOut = {
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Start Moved
+     *
+     * The window opens later than asked: before `start`, most of these cards had no price.
+     */
+    start_moved: boolean;
+    /**
+     * Printings
+     *
+     * Owned printings (each finish counted) in these families.
+     */
+    printings: number;
+    /**
+     * Followed
+     *
+     * Those priced at both ends; every figure is over these, at the copies owned now.
+     */
+    followed: number;
+    /**
+     * Points
+     *
+     * Total value at the start, each week, and at the end. Empty when nothing can be followed.
+     */
+    points: Array<DayPriceOut>;
+    /**
+     * Change Usd
+     */
+    change_usd: number;
+    /**
+     * Change Pct
+     *
+     * Fraction: 0.05 = up 5%.
+     */
+    change_pct: number | null;
+    /**
+     * Up
+     */
+    up: number;
+    /**
+     * Down
+     */
+    down: number;
+    /**
+     * Flat
+     */
+    flat: number;
+};
+
+/**
  * ColorOptionOut
  */
 export type ColorOptionOut = {
@@ -2540,6 +2638,22 @@ export type DayCount = {
      * N
      */
     n: number;
+};
+
+/**
+ * DayPriceOut
+ */
+export type DayPriceOut = {
+    /**
+     * Day
+     *
+     * YYYY-MM-DD
+     */
+    day: string;
+    /**
+     * Usd
+     */
+    usd: number;
 };
 
 /**
@@ -10407,6 +10521,40 @@ export type CollectionResponses = {
 
 export type CollectionResponse = CollectionResponses[keyof CollectionResponses];
 
+export type CollectionPriceTrendData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Families
+         */
+        families?: Array<string> | null;
+        /**
+         * Window
+         */
+        window?: '90d' | '1y' | 'all';
+    };
+    url: '/api/collection/price-trend';
+};
+
+export type CollectionPriceTrendErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CollectionPriceTrendError = CollectionPriceTrendErrors[keyof CollectionPriceTrendErrors];
+
+export type CollectionPriceTrendResponses = {
+    /**
+     * Successful Response
+     */
+    200: CollectionTrendOut;
+};
+
+export type CollectionPriceTrendResponse = CollectionPriceTrendResponses[keyof CollectionPriceTrendResponses];
+
 export type CollectionBuyListData = {
     body: BuyListIn;
     path?: never;
@@ -11468,6 +11616,36 @@ export type CardHoldingsResponses = {
 };
 
 export type CardHoldingsResponse = CardHoldingsResponses[keyof CardHoldingsResponses];
+
+export type CardPricesData = {
+    body?: never;
+    path: {
+        /**
+         * Scryfall Id
+         */
+        scryfall_id: string;
+    };
+    query?: never;
+    url: '/api/cards/{scryfall_id}/prices';
+};
+
+export type CardPricesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CardPricesError = CardPricesErrors[keyof CardPricesErrors];
+
+export type CardPricesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CardPricesOut;
+};
+
+export type CardPricesResponse = CardPricesResponses[keyof CardPricesResponses];
 
 export type CardFacesData = {
     body?: never;
