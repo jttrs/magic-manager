@@ -64,6 +64,31 @@ test('picking a function asks for more of its cards and keeps the others on offe
   await expect(page.getByText('Puts lands').first()).toBeVisible();          // still in the picker
 });
 
+test('a commander picked from Rankings starts without the last one’s choices, under its catalog name', async ({ page }) => {
+  const asked = await mock(page);
+  // The server reads a typed name loosely and answers with the catalog's.
+  await page.route('**/api/explore/card?*', (r) => {
+    const u = new URL(r.request().url());
+    if (u.searchParams.get('a') !== 'tifa lockhart') return r.fallback();
+    u.searchParams.set('a', 'Tifa Lockhart');
+    return r.fallback({ url: u.toString() });
+  });
+  await page.goto('/explore?a=tifa%20lockhart&role=commander&by=text&only=land.put&skip=evasion.self.trample');
+  await expect.poll(() => asked.at(-1)?.get('name')).toBe('Tifa Lockhart');      // typed in lower case
+  await page.getByRole('link', { name: 'Rankings' }).click();
+  await page.getByRole('button', { name: 'List view' }).or(page.getByRole('button', { name: 'Switch to list view' })).first().click();
+  await page.getByRole('link', { name: 'Cloud, Ex-SOLDIER' }).or(page.getByRole('main').locator('th a')).first().click();
+  await expect(page).toHaveURL(/mode=card/);
+  await expect(page).not.toHaveURL(/only=|skip=/);
+});
+
+test('a Rules text link works when the card can’t be read from EDHREC', async ({ page }) => {
+  await mock(page);
+  await page.route('**/api/explore/card?*', (r) => r.fulfill({ status: 502, json: { detail: 'EDHREC is down' } }));
+  await page.goto('/explore?a=Tifa%20Lockhart&by=text');
+  await expect(page.getByRole('region', { name: 'Cards that suit Tifa Lockhart' })).toBeVisible({ timeout: 20_000 });
+});
+
 test('says when the tags aren’t stored, or the card has no known function', async ({ page }) => {
   let answer: unknown = { ...ANSWER, synced: false, functions: [], sections: [], cards: {}, best: { total: 0, cards: [] } };
   await mock(page, () => answer);

@@ -263,12 +263,14 @@ _RELATIONS = ("same", "payoff", "enabler")
 def _leaders(name: str) -> tuple[str, list[str]]:
     """A commander's name, or a partner pairing ("A // B"), as ``(name, oracle ids)``.
     Local cards only. Raises ``LookupError`` when it isn't one."""
-    from . import edhrec
+    from . import edhrec, explore
 
-    ident = edhrec.resolve_names_to_oracle([name], local_only=True).get(name.casefold())
-    if ident is None:
-        raise LookupError(f"no card named {name!r} in the local catalog")
-    return ident["name"], [p["oracle_id"] for p in ident.get("partners") or [ident] if p["oracle_id"]]
+    name = name.strip()
+    row = explore.local_row(name)
+    rows = [row] if row else [explore.local_row(half) for half in edhrec.partner_halves(name) or ()]
+    if not rows or not all(rows):
+        raise LookupError(f"{name} isn't in your card catalog yet: sync its set first")
+    return row["name"] if row else name, [r["oracle_id"] for r in rows if r["oracle_id"]]
 
 
 def for_commander(name: str, *, skip: Iterable[str] = (), only: Iterable[str] = (), own: Own = "all",
@@ -282,7 +284,8 @@ def for_commander(name: str, *, skip: Iterable[str] = (), only: Iterable[str] = 
 
     ``best`` = cards doing two or more of these things, rarer functions counting more
     (flying says little about a card, proliferate a lot). ``skip`` = functions of the
-    commander to ignore; ``only`` = the sections to return (then without ``best``);
+    commander to ignore; ``only`` = the sections to return (then without ``best``; ids that
+    aren't this commander's are ignored);
     ``own`` and ``q`` narrow the cards; ``limit`` = cards per section.
 
     Returns ``{synced, name, rule, functions: [{id, label, on}], best: {total, cards},
@@ -316,6 +319,7 @@ def for_commander(name: str, *, skip: Iterable[str] = (), only: Iterable[str] = 
                 members[keep] |= members.pop(g)
                 links[keep] += [f for f in links[g] if f not in links[keep]]
                 wanted.remove(g)
+        only &= set(wanted)
         facts = card_earmarks.oracle_facts(conn, sorted(set().union(*members.values(), leaders)))
         colours = {c for o in leaders if o in facts for c in facts[o]["ci"]}
         fits = {o for o, f in facts.items()
@@ -348,7 +352,7 @@ def for_commander(name: str, *, skip: Iterable[str] = (), only: Iterable[str] = 
     sections = []
     for g in wanted:
         hits = sorted(members[g] & shown, key=rank)
-        if hits and (not only or g in only):
+        if members[g] & fits and (not only or g in only):     # listed even when a filter empties it
             sections.append((g, cf.commander_relation(g, mine, cat), len(members[g] & fits), hits))
     sections.sort(key=lambda s: (_RELATIONS.index(s[1]), s[2]))
     listed = dict.fromkeys(o for *_, hits in sections for o in hits[:limit])

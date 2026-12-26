@@ -12,19 +12,22 @@ import type { GuideCard } from '../../core/guideCard';
 import type { CompareSearch, RankOwn } from '../../core/search';
 
 type Args = {
+  /** The commander as the catalog names it (what was typed may differ). */
+  name: string;
   search: CompareSearch;
   set: (patch: Partial<CompareSearch>) => void;
   active: boolean;
-  /** The card itself has been read, so the server knows it. */
+  /** The card itself has been read (or failed to), so `name` is settled. */
   ready: boolean;
+  retry: () => void;
   selected: ReadonlySet<string>;
   toggle: (key: string) => void;
 };
 
 /** Explore, As commander, Cards from Rules text: the rail filters, the sheet and the cards on it. */
-export function useCommanderCards({ search, set, active, ready, selected, toggle }: Args): { filters: ReactNode; sectionFilter: ReactNode; body: ReactNode; cards: GuideCard[] } {
+export function useCommanderCards({ name, search, set, active, ready, retry, selected, toggle }: Args): { filters: ReactNode; sectionFilter: ReactNode; body: ReactNode; cards: GuideCard[] } {
   const q = useDeferredValue(search.q.trim());
-  const ask = { name: search.a ?? '', skip: search.skip, own: search.fits, q };
+  const ask = { name, skip: search.skip, own: search.fits, q };
   const res = useQuery({ ...commanderCardsQuery({ ...ask, only: search.only, limit: search.only.length ? PICKED_CARDS : FIRST_CARDS }), enabled: active && ready });
   // Every section, so the picker still offers the others once some are picked.
   const all = useQuery({ ...commanderCardsQuery({ ...ask, only: [], limit: FIRST_CARDS }), enabled: active && ready });
@@ -70,7 +73,7 @@ export function useCommanderCards({ search, set, active, ready, selected, toggle
 
   let body: ReactNode;
   if (res.isPending) body = <GridSkeleton label="Finding cards that suit it…" />;
-  else if (res.isError) body = <ErrorNote error={res.error} onRetry={() => res.refetch()} />;
+  else if (res.isError) body = <ErrorNote error={res.error} onRetry={() => { retry(); void res.refetch(); }} />;
   else if (!res.data.synced) {
     body = <EmptyNote title="No card functions stored yet">Run <Link to="/jobs" className="text-ink underline">Sync card functions</Link>, then come back.</EmptyNote>;
   } else if (!functions.length) {

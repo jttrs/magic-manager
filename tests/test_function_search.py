@@ -235,7 +235,7 @@ def leader(tmp_db, seed_cards, make_card):
 
 
 def _sections(res):
-    return {s["id"]: [res["cards"][o]["printing"]["name"] for o in s["cards"]] for s in res["sections"]}
+    return {s["id"]: [res["cards"][o]["printing"]["name"] for o in s["cards"]] for s in res["sections"] if s["cards"]}
 
 
 def test_commander_sections_follow_its_functions_and_the_deck_rules(leader):
@@ -262,6 +262,9 @@ def test_commander_filters(leader):
     assert _sections(find("Boss", own="owned"))[TREASURE] == ["Both", "Maker"]
     assert _sections(find("Boss", own="unused")) == {TREASURE: ["Maker"]}
     assert _sections(find("Boss", q="mak")) == {TREASURE: ["Maker"]}
+    emptied = {s["id"]: s["total"] for s in find("Boss", q="mak")["sections"]}
+    assert emptied[OUTLET] == 0                                      # still on offer, so a pick can be named and undone
+    assert _sections(find("Boss", only=["land.landfall.yours"])) == _sections(find("Boss"))      # not this commander's
     one = next(s for s in find("Boss", limit=1)["sections"] if s["id"] == TREASURE)
     assert one["total"] == 2 and len(one["cards"]) == 1
     _edhrec(("o-boss", "o-maker", "t", 50, 40.0))
@@ -295,3 +298,16 @@ def test_commander_route(leader):
     assert [s["id"] for s in got["sections"]] == [OUTLET] and set(got["cards"]) == {"o-both"}
     assert c.get("/api/card-functions/commander", params={"name": "Nobody"}).status_code == 404
     assert c.get("/api/card-functions/commander", params={"name": "Boss", "limit": 301}).status_code == 422
+
+
+def test_commander_name_is_never_read_as_a_token_or_art_card(tmp_db, seed_cards, make_card):
+    """Embalm tokens and art cards share their card's name."""
+    from magic_manager import explore
+    seed_cards([make_card(id="tok", oracle_id="o-tok", name="Temmet", collector_number="1", layout="token", released_at="2000-01-01"),
+                make_card(id="art", oracle_id="o-art", name="Temmet // Temmet", collector_number="2", layout="art_series",
+                          type_line="Card // Card", released_at="2000-01-01"),
+                make_card(id="real", oracle_id="o-real", name="Temmet", collector_number="3", color_identity=["W"],
+                          legalities=LEGAL, released_at="2020-01-01")])
+    _tag((TREASURE, "o-real"))
+    assert [f["id"] for f in function_search.for_commander("  temmet ")["functions"]] == [TREASURE]
+    assert explore.local_row("Temmet")["oracle_id"] == "o-real"

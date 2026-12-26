@@ -58,10 +58,12 @@ export function ExploreView() {
   const prof = cards.data;
   const hint = !search.b && picked && picked.name === search.a ? picked.commander_eligible : undefined;
   const canLead = prof ? prof.a.commander_eligible && (!prof.b || prof.b.commander_eligible) : hint;
-  const role = resolveRole(search.role, canLead, Boolean(search.a) && mode === 'card' && cards.isPending);
+  // A Rules text link means the commander role, also when EDHREC can't say whether the card leads.
+  const chosen = search.role ?? (search.by === 'text' && !search.b ? 'commander' : undefined);
+  const role = resolveRole(chosen, canLead, Boolean(search.a) && mode === 'card' && cards.isPending);
   // A commander's cards by its rules text (one card only; comparing stays on what decks run).
   const byText = search.by === 'text' && !search.b && mode === 'card' && role === 'commander' && canLead !== false;
-  const text = useCommanderCards({ search, set, active: byText, ready: !cards.isPending, selected, toggle });
+  const text = useCommanderCards({ name: prof?.a.name ?? search.a ?? '', search, set, active: byText, ready: !cards.isPending, retry: () => { if (cards.isError) void cards.refetch(); }, selected, toggle });
   const cmd = useQuery({ ...compareQuery(search.a, search.b), enabled: Boolean(search.a) && mode === 'card' && role === 'commander' && canLead !== false && !byText });
 
   const names = {

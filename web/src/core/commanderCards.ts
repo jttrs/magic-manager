@@ -40,7 +40,7 @@ export function commanderSections(d: CommanderCardsOut): Section[] {
     out.push({ key: 'best', label: 'Best fits', level: 1, noun: 'group', items: items(d.best.cards), meta: count(d.best.cards.length, d.best.total) });
   }
   for (const r of RELATIONS) {
-    const sections = d.sections.filter((s) => s.relation === r.id);
+    const sections = d.sections.filter((s) => s.relation === r.id && s.cards.length > 0);
     if (!sections.length) continue;
     out.push({ key: r.id, label: r.label, level: 1, noun: 'group', items: [], meta: `${sections.length} ${sections.length === 1 ? 'function' : 'functions'}` });
     for (const s of sections) out.push({ key: s.id, label: s.label, level: 2, noun: 'function', items: items(s.cards, s.label), meta: count(s.cards.length, s.total) });
