@@ -1447,6 +1447,35 @@ def _edge_targets(ref: str, catalog: Catalog) -> list[str]:
     return [ref] if ref in catalog.functions else catalog.resolve(ref)
 
 
+def commander_links(functions: Iterable[str], catalog: Catalog) -> dict[str, list[str]]:
+    """``{function: [the given functions that lead there]}``: each function itself,
+    plus every function linked to one by ``pairs_with``, in either direction."""
+    functions = list(functions)
+    because: dict[str, list[str]] = {f: [f] for f in functions}
+    for f in functions:
+        reach = {f, *catalog.implied(f)}
+        linked = [g for ref in catalog.functions[f].pairs_with for g in _edge_targets(ref, catalog)]   # f pairs with
+        linked += [o.id for o in catalog.functions.values()                                            # pairs with f
+                   if any(reach & set(_edge_targets(ref, catalog)) for ref in o.pairs_with)]
+        for g in linked:
+            because.setdefault(g, []).append(f)
+    return {g: list(dict.fromkeys(fs)) for g, fs in because.items()}
+
+
+def commander_relation(fn_id: str, functions: Iterable[str], catalog: Catalog) -> str:
+    """``same`` | ``payoff`` | ``enabler``: what a linked function is to a commander doing ``functions``."""
+    if fn_id in functions:
+        return "same"
+    return "payoff" if function_role(fn_id, catalog) == "payoff" else "enabler"
+
+
+def most_specific(functions: Iterable[str], catalog: Catalog) -> list[str]:
+    """One fact counts once: drop a function another of these implies (a group of
+    its member, ``forces.opponent`` of ``each_player``, …)."""
+    fs = list(functions)
+    return [f for f in fs if not any(f in catalog.implied(g) for g in fs if g != f)]
+
+
 @dataclass(frozen=True)
 class Section:
     function: str                      # the function these cards have
@@ -1480,31 +1509,16 @@ def commander_interest(commander: Card, tagged: dict[str, dict[str, Evidence]],
     direct = sorted(f for f, e in own.items() if not e.via)
     if filters is None:
         filters = Filters(colors=frozenset(commander.color_identity), commander_legal=True)
-    because: dict[str, list[str]] = collections.defaultdict(list)
-    for f in direct:
-        because[f].append(f)
-    for f in direct:
-        reach = {f, *catalog.implied(f)}
-        for ref in catalog.functions[f].pairs_with:        # what f pairs with
-            for g in _edge_targets(ref, catalog):
-                because[g].append(f)
-        for other in catalog.functions.values():           # what pairs with f
-            if any(reach & set(_edge_targets(ref, catalog)) for ref in other.pairs_with):
-                because[other.id].append(f)
+    because = commander_links(direct, catalog)
     sections = []
     seen: dict[str, list[str]] = collections.defaultdict(list)
     order = sorted(because, key=lambda g: (g not in direct, g))
     for g in order:
         hits = tuple(search([g], tagged, cards, filters, exclude=[commander.oracle_id]))
-        rel = "same" if g in direct else (
-            "payoff" if function_role(g, catalog) == "payoff" else "enabler")
-        sections.append(Section(g, rel, tuple(dict.fromkeys(because[g])), hits))
+        sections.append(Section(g, commander_relation(g, direct, catalog), tuple(because[g]), hits))
         for h in hits:
             seen[h.card.oracle_id].append(g)
-    # one fact counts once: drop a function another of the card's sections
-    # implies (a group of its member, `forces.opponent` of `each_player`, …)
-    specific = {o: tuple(f for f in fs if not any(f in catalog.implied(g) for g in fs if g != f))
-                for o, fs in seen.items()}
+    specific = {o: tuple(most_specific(fs, catalog)) for o, fs in seen.items()}
     overlap = sorted(((cards[o], fs) for o, fs in specific.items() if len(fs) > 1),
                      key=lambda cf_: (-len(cf_[1]), *rank_key(cf_[0])))
     return CommanderInterest(commander, tuple(direct), filters, tuple(sections), tuple(overlap))

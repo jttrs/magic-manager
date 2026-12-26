@@ -254,7 +254,7 @@ def blockers(fmt: str | None, commander_ci: set[str] | None, facts: dict | None)
     return out
 
 
-def _rule(fmt: str, commander_ci: set[str] | None) -> str:
+def rule_words(fmt: str, commander_ci: set[str] | None) -> str:
     """The filter in words, for the tab's header."""
     from . import deck_view
 
@@ -288,7 +288,7 @@ def deck_rules(slug: str, draft) -> DeckRules:
     if leaders and fmt in legality._COMMANDER_LIKE_FORMATS:
         ci = {c for r in leaders for c in r["color_identity"]}
     return DeckRules(fmt, ci, {r["oracle_id"] for r in leaders if r["oracle_id"]},
-                     {r["oracle_id"] for r in rows}, _rule(fmt, ci))
+                     {r["oracle_id"] for r in rows}, rule_words(fmt, ci))
 
 
 def for_deck(slug: str, draft) -> dict:

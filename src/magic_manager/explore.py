@@ -79,17 +79,25 @@ def _pct(num, pot) -> float | None:
     return round(100.0 * num / pot, 2) if num is not None and pot else None
 
 
-def _local_card(ref: str) -> tuple[str, dict | None]:
-    """Resolve ``ref`` to its oracle name locally (front face, case-insensitive);
-    falls back to Scryfall via :func:`edhrec.resolve_oracle_card`."""
+def local_row(ref: str) -> dict | None:
+    """The local card called ``ref`` (full name or front face, case-insensitive), or
+    None. A token or art card of the same name never wins over the card itself."""
     with db.connect() as conn:
         row = conn.execute(
             """SELECT name, type_line, oracle_text, oracle_id FROM cards
                WHERE lower(name) = lower(?) OR lower(substr(name, 1, instr(name || ' // ', ' // ') - 1)) = lower(?)
-               ORDER BY released_at LIMIT 1""", (ref, ref),
+               ORDER BY is_token, COALESCE(layout, '') = 'art_series', COALESCE(type_line, '') LIKE 'Card%',
+                        oracle_id IS NULL, released_at LIMIT 1""", (ref, ref),
         ).fetchone()
+    return dict(row) if row else None
+
+
+def _local_card(ref: str) -> tuple[str, dict | None]:
+    """Resolve ``ref`` to its oracle name locally (front face, case-insensitive);
+    falls back to Scryfall via :func:`edhrec.resolve_oracle_card`."""
+    row = local_row(ref)
     if row:
-        return util.front_face(row["name"]), dict(row)
+        return util.front_face(row["name"]), row
     return edhrec.resolve_oracle_card(ref)
 
 

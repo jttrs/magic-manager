@@ -3,13 +3,15 @@
 What the web's *Card functions* picker reads: the catalog with how many cards do
 each thing (:func:`catalog`), the cards behind a choice (:func:`cards_with`), and
 the ones that fit a deck being edited (:func:`for_deck`); and for the card inspector,
-the cards that do the same things as a card (:func:`similar_to`). Tagging lives in
+the cards that do the same things as a card (:func:`similar_to`); for Explore, the
+cards that suit a commander by what it does (:func:`for_commander`). Tagging lives in
 ``card_functions``, storage in ``card_function_store``.
 """
 from __future__ import annotations
 
 import functools
 import json
+import math
 from typing import Iterable, Literal
 
 from . import card_functions as cf
@@ -166,8 +168,7 @@ def _main_functions(conn, oracle_id: str) -> list[str]:
     direct = [f for f, in conn.execute(
         "SELECT function_id FROM card_function_tags WHERE oracle_id = ? AND direct = 1", (oracle_id,))
         if f in cat.functions]
-    implied = {i for f in direct for i in cat.implied(f)}
-    return [f for f in cat.functions if f in direct and f not in implied]
+    return [f for f in cat.functions if f in set(cf.most_specific(direct, cat))]
 
 
 def _card_of(conn, scryfall_id: str) -> str | None:
@@ -253,3 +254,130 @@ def similar_to(scryfall_id: str, *, owned_only: bool = False, limit: int = 6) ->
          "free": sum(free.get(s, 0) for s, _ in owned_by.get(o, [])), "same": does[o] == does[target],
          "shared": labels(f for f in mine if f in does[o])}
         for o in page if pick[o] in printings]}
+
+
+Own = Literal["all", "owned", "unused"]
+_RELATIONS = ("same", "payoff", "enabler")
+
+
+def _leaders(name: str) -> tuple[str, list[str]]:
+    """A commander's name, or a partner pairing ("A // B"), as ``(name, oracle ids)``.
+    Local cards only. Raises ``LookupError`` when it isn't one."""
+    from . import edhrec, explore
+
+    name = name.strip()
+    row = explore.local_row(name)
+    rows = [row] if row else [explore.local_row(half) for half in edhrec.partner_halves(name) or ()]
+    if not rows or not all(rows):
+        raise LookupError(f"{name} isn't in your card catalog yet: sync its set first")
+    return row["name"] if row else name, [r["oracle_id"] for r in rows if r["oracle_id"]]
+
+
+def for_commander(name: str, *, skip: Iterable[str] = (), only: Iterable[str] = (), own: Own = "all",
+                  q: str = "", limit: int = 24) -> dict:
+    """Cards that suit a commander by what its text does: the engine of ``mm functions
+    commander`` over the stored tags, for a page. One section per function the commander
+    has (``same``) or that ``pairs_with`` links to one of those (``payoff`` / ``enabler``),
+    narrowest first; a linked group covers its members, so they get no section of their
+    own. Cards are Commander-legal and within its colours, ordered by how often its decks
+    run them, then popularity, then name (both from EDHREC pages already read).
+
+    ``best`` = cards doing two or more of these things, rarer functions counting more
+    (flying says little about a card, proliferate a lot). ``skip`` = functions of the
+    commander to ignore; ``only`` = the sections to return (then without ``best``; ids that
+    aren't this commander's are ignored);
+    ``own`` and ``q`` narrow the cards; ``limit`` = cards per section.
+
+    Returns ``{synced, name, rule, functions: [{id, label, on}], best: {total, cards},
+    sections: [{id, label, about, relation, because: [label], total, cards}], cards:
+    {oracle_id: {printing, owned, free, inclusion_pct, does: [label]}}}`` where each
+    ``cards`` list holds oracle ids. Raises ``LookupError`` for an unknown card."""
+    from . import addcards, card_earmarks, deck_edit
+
+    cat = _catalog()
+    title, leaders = _leaders(name)
+    skip, only, needle = set(skip), set(only), q.strip().lower()
+    with db.connect() as conn:
+        synced = conn.execute("SELECT 1 FROM card_function_tags LIMIT 1").fetchone() is not None
+        mine = cf.most_specific(dict.fromkeys(f for o in leaders for f in _main_functions(conn, o)), cat)
+        off = {cat.functions[f].label for f in skip if f in cat.functions}
+        used = [f for f in mine if cat.functions[f].label not in off]
+        links = cf.commander_links(used, cat)
+        # What the commander does is listed as itself, never again as a link to one of its other functions.
+        linked = [g for g in links if g not in mine]
+        wanted = used + [g for g in linked if not set(cat.implied(g)) & set(linked)]
+        members: dict[str, set[str]] = {g: set() for g in wanted}
+        for fid, oid in conn.execute(
+                f"SELECT function_id, oracle_id FROM card_function_tags WHERE function_id IN ({','.join('?' * len(wanted))})",
+                wanted):
+            members[fid].add(oid)
+        # Two families can have a function by the same name (extra land drops): one section, counted once.
+        first: dict[str, str] = {}
+        for g in list(wanted):
+            keep = first.setdefault(cat.functions[g].label, g)
+            if keep != g:
+                members[keep] |= members.pop(g)
+                links[keep] += [f for f in links[g] if f not in links[keep]]
+                wanted.remove(g)
+        only &= set(wanted)
+        facts = card_earmarks.oracle_facts(conn, sorted(set().union(*members.values(), leaders)))
+        colours = {c for o in leaders if o in facts for c in facts[o]["ci"]}
+        fits = {o for o, f in facts.items()
+                if o not in leaders and not card_earmarks.blockers("commander", colours, f)}
+        # How telling a function is, over every card that fits, so the filters below don't move the ranking.
+        telling = {g: math.log(len(fits) / n) for g, os in members.items() if (n := len(os & fits))}
+        shown = {o for o in fits if needle in facts[o]["name"].lower()}
+        if own != "all":
+            mine_owned = {r[0] for r in conn.execute(
+                "SELECT DISTINCT c.oracle_id FROM inventory i JOIN cards c ON c.scryfall_id = i.scryfall_id "
+                "WHERE i.quantity > 0")}
+            shown &= mine_owned
+        if own == "unused":
+            _, owned_by, free = deck_edit.usable_printings(sorted(shown))
+            shown = {o for o in shown if any(free.get(s, 0) for s, _ in owned_by.get(o, []))}
+        popular = _popularity(conn, sorted(shown), set(leaders))
+
+    def rank(o: str):
+        pct, decks = popular.get(o, (0.0, 0))
+        return (-pct, -decks, facts[o]["name"])
+
+    does: dict[str, list[str]] = {}
+    for g in wanted:
+        for o in members[g] & shown:
+            does.setdefault(o, []).append(g)
+    does = {o: cf.most_specific(gs, cat) for o, gs in does.items()}
+    best = sorted((o for o, gs in does.items() if len(gs) > 1),
+                  key=lambda o: (-round(sum(telling[g] for g in does[o])), *rank(o)))
+
+    sections = []
+    for g in wanted:
+        hits = sorted(members[g] & shown, key=rank)
+        if members[g] & fits and (not only or g in only):     # listed even when a filter empties it
+            sections.append((g, cf.commander_relation(g, mine, cat), len(members[g] & fits), hits))
+    sections.sort(key=lambda s: (_RELATIONS.index(s[1]), s[2]))
+    listed = dict.fromkeys(o for *_, hits in sections for o in hits[:limit])
+    if not only:
+        listed |= dict.fromkeys(best[:limit])
+    pick, owned_by, free = deck_edit.usable_printings(listed)
+    printings = addcards.printings_for_ids(pick.values())
+
+    def label(g: str) -> str:
+        return cat.functions[g].label
+
+    cards = {o: {"printing": printings[pick[o]], "owned": sum(n for _, n in owned_by.get(o, [])),
+                 "free": sum(free.get(s, 0) for s, _ in owned_by.get(o, [])),
+                 "inclusion_pct": popular.get(o, (0.0, 0))[0] or None,
+                 "does": list(dict.fromkeys(label(g) for g in does[o]))}
+             for o in listed if pick.get(o) in printings}
+
+    def page(oids: list[str]) -> dict:
+        return {"total": len(oids), "cards": [o for o in oids[:limit] if o in cards]}
+
+    return {"synced": synced, "name": title, "rule": card_earmarks.rule_words("commander", colours),
+            "functions": [{"id": f, "label": name_, "on": name_ not in off}
+                          for name_, f in {label(f): f for f in reversed(mine)}.items()][::-1],
+            "best": page([] if only else best),
+            "sections": [{"id": g, "label": label(g), "about": cat.functions[g].about, "relation": rel,
+                          "because": list(dict.fromkeys(label(f) for f in links[g] if label(f) != label(g))), **page(hits)}
+                         for g, rel, _, hits in sections],
+            "cards": cards}

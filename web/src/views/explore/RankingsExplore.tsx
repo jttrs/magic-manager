@@ -306,7 +306,7 @@ function RankingList({ r, rows, cards, selected, onToggle, onInspect, footer }: 
                   <CardHover card={c}>
                     <Link
                       to="/explore"
-                      search={((s: CompareSearch) => ({ ...s, mode: 'card', a: x.name.split(' // ')[0], b: undefined, role })) as never}
+                      search={((s: CompareSearch) => ({ ...s, mode: 'card', a: x.name.split(' // ')[0], b: undefined, role, skip: [], only: [] })) as never}
                       className="line-clamp-2 w-fit max-w-full break-words voice-semi leading-snug text-ink no-underline hover:underline @[30rem]:line-clamp-1"
                       title={`Explore ${x.name} ${role === 'commander' ? 'as a commander' : 'as a card'}`}
                     >

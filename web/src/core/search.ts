@@ -31,6 +31,10 @@ export type GroupBy = (typeof GROUP_BYS)[number];
 const ROLES = ['commander', 'card'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** Where a commander's cards come from: what its decks run, or what its rules text does. */
+const CARD_SOURCES = ['decks', 'text'] as const;
+export type CardSource = (typeof CARD_SOURCES)[number];
+
 const EXPLORE_MODES = ['card', 'rankings', 'earmarked', 'surf'] as const;
 export const EARMARK_REASONS = ['all', 'collect', 'deck', 'none'] as const;
 export type EarmarkReasonFilter = (typeof EARMARK_REASONS)[number];
@@ -68,6 +72,12 @@ export const compareSearch = z.object({
   /** Encoded sort rules (core/sort.ts), e.g. `inclusion,name`. */
   sort: z.string().catch(COMPARE_SORT_DEFAULT).default(COMPARE_SORT_DEFAULT),
   groupBy: z.enum(GROUP_BYS).catch('lists').default('lists'),
+  /** Commander role, one card: the source of its cards. Rules text: `skip` = functions of the
+   *  commander left out, `only` = the sections to show in full, `fits` = ownership. */
+  by: z.enum(CARD_SOURCES).catch('decks').default('decks'),
+  skip: list(z.string()).catch([]).default([]),
+  only: list(z.string()).catch([]).default([]),
+  fits: z.enum(RANK_OWN).catch('all').default('all'),
   view,
   /** Card surfer (the Surfer tab): its source + filters (core/surf.ts codec). */
   surf: z.string().optional().catch(undefined),

@@ -1,6 +1,6 @@
 """Card functions in the typed API: the catalog with counts, the cards behind a
-choice, the ones that fit a deck being edited, the cards similar to one, and the job that refreshes the
-stored tags. Adapts ``function_search`` / ``card_function_store`` — no logic here."""
+choice, the ones that fit a deck being edited, the cards similar to one,
+the cards that suit a commander, and the job that refreshes the stored tags. Adapts ``function_search`` / ``card_function_store`` — no logic here."""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -15,6 +15,7 @@ from .ingest import PrintingOut
 from .jobs import Artifact, JobResult, JobSpec, ProgressEvent, ProgressFn, register
 
 MatchIn = Literal["any", "all"]
+OwnIn = Literal["all", "owned", "unused"]
 
 
 class CardFunctionOut(BaseModel):
@@ -97,6 +98,48 @@ class SimilarCardsOut(BaseModel):
 
 def similar(scryfall_id: str, owned_only: bool = False, limit: int = 6) -> SimilarCardsOut:
     return SimilarCardsOut.model_validate(function_search.similar_to(scryfall_id, owned_only=owned_only, limit=limit))
+
+
+class CommanderFunctionOut(BaseModel):
+    id: str
+    label: str
+    on: bool = Field(description="False when the request skipped it.")
+
+
+class CommanderCardOut(BaseModel):
+    printing: PrintingOut
+    owned: int = Field(description="Copies owned across every printing of the card.")
+    free: int = Field(description="Owned copies no built deck has pledged, across printings.")
+    inclusion_pct: float | None = Field(description="Share of this commander's decks running it, when known.")
+    does: list[str] = Field(description="Which of the listed functions it does (labels).")
+
+
+class CommanderPageOut(BaseModel):
+    total: int = Field(description="Every card that matches, also past the limit.")
+    cards: list[str] = Field(description="Oracle ids, in order; look them up in the response's `cards`.")
+
+
+class CommanderSectionOut(CommanderPageOut):
+    id: str
+    label: str
+    about: str
+    relation: Literal["same", "payoff", "enabler"]
+    because: list[str] = Field(description="The commander's functions that lead here (labels).")
+
+
+class CommanderCardsOut(BaseModel):
+    synced: bool = Field(description="False until the tags are stored (job `functions.sync`).")
+    name: str
+    rule: str = Field(description="The deck rule the cards follow, in words.")
+    functions: list[CommanderFunctionOut] = Field(description="What the commander does; empty when no function covers it.")
+    best: CommanderPageOut = Field(description="Cards doing two or more of these things, best first.")
+    sections: list[CommanderSectionOut]
+    cards: dict[str, CommanderCardOut] = Field(description="Every listed card, by oracle id.")
+
+
+def for_commander(name: str, skip: list[str], only: list[str], own: OwnIn, q: str, limit: int) -> CommanderCardsOut:
+    return CommanderCardsOut.model_validate(
+        function_search.for_commander(name, skip=skip, only=only, own=own, q=q, limit=limit))
 
 
 class SyncFunctionsInput(BaseModel):
