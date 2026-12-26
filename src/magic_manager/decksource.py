@@ -1,5 +1,5 @@
-"""Read a deck from an external builder (Moxfield / Archidekt / MTGGoldfish) into
-the local DB.
+"""Read a deck from an external builder (Moxfield / Archidekt / MTGGoldfish /
+ManaBox / Scryfall / MythicHub) into the local DB.
 
 This is the **offline core**: source detection, per-source payload → normalized
 cards, and the shared orchestrator that resolves those cards against Scryfall and
@@ -33,12 +33,13 @@ from __future__ import annotations
 
 import html
 import re
+import uuid
 from typing import Literal
 from urllib.parse import urlparse
 
-from . import db, decks as decks_mod, scryfall
+from . import db, decks as decks_mod, scryfall, util
 
-Source = Literal["moxfield", "archidekt", "mtggoldfish", "manabox", "scryfall"]
+Source = Literal["moxfield", "archidekt", "mtggoldfish", "manabox", "scryfall", "mythichub"]
 
 # ---------------------------------------------------------------------------
 # Board vocab — the target is deck_cards' CHECK set (decks._ALLOWED_BOARDS):
@@ -67,20 +68,22 @@ ARCHIDEKT_CATEGORY_BOARD_MAP = {
     "companion": "companion",
     "sideboard": "side",
     "maybeboard": "maybe",
-    "tokens": "token",
-    "token": "token",
 }
+# "Tokens" is also what builders call their token MAKERS (Doubling Season), so
+# the category alone never makes a card a token: its layout does.
+_ARCHIDEKT_TOKEN_CATEGORIES = {"tokens", "token"}
 
 _FOIL_MODIFIERS = {"foil", "etched"}
 
 # ManaBox keys board membership by an integer ``boardCategory`` in its embedded
-# payload. Observed on Commander decks: 0 = commander, 3 = mainboard. Codes for
-# sideboard/companion/maybe are UNVERIFIED (only Commander decks were sampled);
+# payload. Observed on Commander decks: 0 = commander, 3 = mainboard, 5 =
+# maybeboard. Codes for sideboard/companion are UNVERIFIED;
 # unknown codes fall back to "main" via the .get() default in parse_manabox — add
 # a mapping here if a 60-card deck later surfaces a sideboard code.
 MANABOX_BOARD_MAP = {
     0: "commander",
     3: "main",
+    5: "maybe",
 }
 
 # Scryfall's deck export keys entries by section name. commanders → commander,
@@ -93,6 +96,15 @@ SCRYFALL_SECTION_BOARD_MAP = {
     "nonlands": "main",
     "lands": "main",
     "maybeboard": "maybe",
+}
+
+# MythicHub gives each card a ``role``. Seen live (2026-12-26): MAINBOARD,
+# SIDEBOARD, COMMANDER. An unknown role stops the import (see parse_mythichub):
+# guessing "main" would add cards that aren't in the deck.
+MYTHICHUB_ROLE_BOARD_MAP = {
+    "MAINBOARD": "main",
+    "SIDEBOARD": "side",
+    "COMMANDER": "commander",
 }
 
 
@@ -113,9 +125,11 @@ def source_of(url_or_id: str) -> Source:
         return "manabox"
     if "scryfall.com" in host:
         return "scryfall"
+    if host == "mythichub.com" or host.endswith(".mythichub.com"):
+        return "mythichub"
     raise ValueError(
         f"unrecognized deck source in {url_or_id!r}; expected a moxfield.com / "
-        f"archidekt.com / mtggoldfish.com / manabox.app / scryfall.com URL"
+        f"archidekt.com / mtggoldfish.com / manabox.app / scryfall.com / mythichub.com URL"
     )
 
 
@@ -127,12 +141,14 @@ def deck_id_from_url(url: str) -> str:
     MTGGoldfish: mtggoldfish.com/deck/<id>[#...]
     ManaBox:     manabox.app/decks/<base64url-id>
     Scryfall:    scryfall.com/@<user>/decks/<uuid>
+    MythicHub:   mythichub.com/decks/<uuid>
 
     The id is the segment immediately AFTER the ``decks``/``deck`` marker (so a
     trailing ``/primer`` etc. doesn't get mistaken for the id, and Scryfall's
-    ``@user`` segment before ``decks`` is ignored). ManaBox's base64url ids and
-    Scryfall's uuids can contain ``-``/``_``; the Archidekt slug-strip below only
-    fires when the head is all-digits, so those ids are returned intact.
+    ``@user`` segment before ``decks`` is ignored). A uuid is returned whole, even
+    when its first block is all digits. ManaBox's base64url ids can contain
+    ``-``/``_``; the Archidekt slug-strip below only fires when the head is
+    all-digits, so those ids are returned intact.
     """
     parts = [p for p in urlparse(url).path.split("/") if p]
     if not parts:
@@ -142,6 +158,13 @@ def deck_id_from_url(url: str) -> str:
         if p.lower() in ("decks", "deck") and i + 1 < len(parts):
             seg = parts[i + 1]
             break
+    try:
+        return str(uuid.UUID(seg)) if seg.count("-") == 4 else _strip_slug(seg)
+    except ValueError:
+        return _strip_slug(seg)
+
+
+def _strip_slug(seg: str) -> str:
     # Archidekt appends a slug: "12345-my-deck" → the leading integer is the id.
     head = seg.split("-", 1)[0]
     return head if head.isdigit() else seg
@@ -228,7 +251,7 @@ def parse_archidekt(data: dict) -> list[dict]:
         qty = _first(item, "quantity", "qty", default=1)
         modifier = str(item.get("modifier") or "").lower()
         finish = "foil" if modifier in _FOIL_MODIFIERS else "nonfoil"
-        board, category = _archidekt_board(item.get("categories") or [])
+        board, category = _archidekt_board(item.get("categories") or [], _first(oracle, "layout") or _first(card, "layout"))
         out.append(_norm(
             qty, board, finish,
             scryfall_id=_first(card, "uid", "scryfallId", "scryfall_id"),
@@ -240,14 +263,18 @@ def parse_archidekt(data: dict) -> list[dict]:
     return out
 
 
-def _archidekt_board(categories: list) -> tuple[str, str | None]:
+def _archidekt_board(categories: list, layout: str | None = None) -> tuple[str, str | None]:
     """Map an Archidekt category list to (board, preserved_category_string).
 
     A reserved category (Commander/Sideboard/Maybeboard/…) picks the board;
     everything else is a mainboard card whose (first) category we preserve for
-    reference. The first reserved match wins.
+    reference. The first reserved match wins. A card in a "Tokens" category goes
+    on the token board only when its ``layout`` is a token's; without a layout
+    (the companion's payload) it stays main and :func:`import_deck` settles it.
     """
     cats = [str(c) for c in categories if c]
+    if util.is_token_layout(layout):
+        return "token", (cats[0] if cats else None)
     for c in cats:
         board = ARCHIDEKT_CATEGORY_BOARD_MAP.get(c.lower())
         if board is not None:
@@ -373,12 +400,47 @@ def deck_name_scryfall(deck: dict) -> str | None:
     return deck.get("name") or None
 
 
+def parse_mythichub(deck: dict) -> list[dict]:
+    """MythicHub deck object (the page's own embedded ``getUserDeck`` data) →
+    normalized cards.
+
+    ``deck["cards"]`` is a list; each entry has ``amount``, ``finish``
+    (nonfoil/foil/etched), ``role`` and a ``multiverseCard`` with the exact
+    printing (``scryfallId``, ``setCode``, ``collectorNumberStr``). The page's
+    separate ``tokens`` list is what the cards CAN create, not part of the
+    decklist, so it is left out. Raises ``ValueError`` on a role we don't know.
+    """
+    out: list[dict] = []
+    for entry in deck.get("cards") or []:
+        card = entry.get("multiverseCard") or {}
+        role = str(entry.get("role") or "").upper()
+        board = MYTHICHUB_ROLE_BOARD_MAP.get(role)
+        if board is None:
+            raise ValueError(f"MythicHub put {card.get('name')!r} in an unknown section ({role or 'none'})")
+        out.append(_norm(
+            entry["amount"], board,
+            "foil" if str(entry.get("finish") or "").lower() in _FOIL_MODIFIERS else "nonfoil",
+            scryfall_id=card.get("scryfallId"),
+            set_code=card.get("setCode"),
+            collector_number=card.get("collectorNumberStr"),
+            name=card.get("name"),
+        ))
+    return out
+
+
+def payload_from_mythichub(deck: dict) -> dict:
+    """A MythicHub deck object → the normalized deck payload."""
+    return {"source": "mythichub", "id": deck.get("id"), "name": deck.get("name"),
+            "author": (deck.get("owner") or {}).get("username"), "cards": parse_mythichub(deck)}
+
+
 PARSERS = {
     "moxfield": parse_moxfield,
     "archidekt": parse_archidekt,
     "mtggoldfish": parse_mtggoldfish,
     "manabox": parse_manabox,
     "scryfall": parse_scryfall,
+    "mythichub": parse_mythichub,
 }
 
 
@@ -546,7 +608,11 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
                 })
                 continue
             sid = card["id"]
-            r = decks_mod.deck_add_card(slug, sid, c["board"], c["finish"], c["qty"], conn=conn)
+            board = c["board"]
+            if (board == "main" and (c.get("category") or "").lower() in _ARCHIDEKT_TOKEN_CATEGORIES
+                    and util.is_token_layout(card.get("layout"))):
+                board = "token"
+            r = decks_mod.deck_add_card(slug, sid, board, c["finish"], c["qty"], conn=conn)
             if r["action"] == "inserted":
                 added += 1
             else:

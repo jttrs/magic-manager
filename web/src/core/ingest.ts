@@ -123,10 +123,10 @@ export function sourceLine(l: Pick<ReviewLine, 'raw' | 'name' | 'note' | 'status
 // ---------- "Add decklist or product": one field, two meanings ----------
 
 const SITE_NAMES: Record<string, string> = {
-  archidekt: 'Archidekt', moxfield: 'Moxfield', mtggoldfish: 'MTGGoldfish', manabox: 'ManaBox', scryfall: 'Scryfall',
+  archidekt: 'Archidekt', moxfield: 'Moxfield', mtggoldfish: 'MTGGoldfish', manabox: 'ManaBox', scryfall: 'Scryfall', mythichub: 'MythicHub',
 };
 /** The deck builders a link can come from, in prose. */
-export const DECK_SITES = 'Archidekt, Moxfield, MTGGoldfish, ManaBox or Scryfall';
+export const DECK_SITES = 'Archidekt, Moxfield, MTGGoldfish, ManaBox, MythicHub or Scryfall';
 
 export type DeckQuery =
   | { kind: 'search'; q: string }

@@ -107,9 +107,9 @@ def reported_key(code: str, store: str | None = None) -> str:
         key = key.format(store=store)
     return key
 
-DECK_SOURCES = ("archidekt", "mtggoldfish", "manabox", "scryfall", "moxfield")
+DECK_SOURCES = ("archidekt", "mtggoldfish", "manabox", "scryfall", "moxfield", "mythichub")
 _DECK_SITE_NAMES = {"archidekt": "Archidekt", "mtggoldfish": "MTGGoldfish", "manabox": "ManaBox",
-                    "scryfall": "Scryfall", "moxfield": "Moxfield"}
+                    "scryfall": "Scryfall", "moxfield": "Moxfield", "mythichub": "MythicHub"}
 
 
 @dataclass(frozen=True)

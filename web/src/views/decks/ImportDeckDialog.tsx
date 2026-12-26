@@ -13,8 +13,9 @@ import { Check } from '../../components/controls/Check';
 import { TextInput } from '../../components/controls/TextField';
 import { dialogContentClass, dialogOverlayClass, dialogTitleClass } from '../../components/controls/surfaces';
 import { deckImport, type ResolveOut } from '../../core/api';
+import { DECK_SITES } from '../../core/ingest';
 
-const DECK_URL = /^https?:\/\/([\w-]+\.)*(archidekt\.com|moxfield\.com|mtggoldfish\.com|manabox\.app|scryfall\.com)\//i;
+const DECK_URL = /^https?:\/\/([\w-]+\.)*(archidekt\.com|moxfield\.com|mtggoldfish\.com|manabox\.app|scryfall\.com|mythichub\.com)\//i;
 
 /** Import a decklist from a deck builder. Saves the RECIPE only (never built);
  *  "I have these cards" continues into the add-to-collection review. */
@@ -68,7 +69,7 @@ export function ImportDeckDialog({ trigger }: { trigger: ReactNode }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!DECK_URL.test(url.trim())) {
-      setError('Paste a deck link from Archidekt, Moxfield, MTGGoldfish, ManaBox or Scryfall.');
+      setError(`Paste a deck link from ${DECK_SITES}.`);
       return;
     }
     if (blocked) return;
@@ -101,7 +102,7 @@ export function ImportDeckDialog({ trigger }: { trigger: ReactNode }) {
             <Dialog.Title className={dialogTitleClass}>Import a deck</Dialog.Title>
             <Dialog.Description className="text-md leading-relaxed">Saves the decklist to Decks. It isn’t marked built — build it from your cards whenever you assemble it.</Dialog.Description>
             <label className="flex flex-col gap-1.5 text-sm voice-semi text-ink-muted">
-              Deck link — Archidekt, Moxfield, MTGGoldfish, ManaBox or Scryfall
+              Deck link — {DECK_SITES}
               <TextInput
                 tone="paper"
                 autoFocus
@@ -117,6 +118,7 @@ export function ImportDeckDialog({ trigger }: { trigger: ReactNode }) {
             {url.includes('moxfield') && !blocked && (
               <p className="text-xs text-ink-muted">{browser.handles(url) ? 'Read in this browser by the companion — you approve what it sends.' : 'Moxfield opens a Chrome window to read the deck.'}</p>
             )}
+            {url.includes('mythichub') && <p className="text-xs text-ink-muted">MythicHub is read from your open Chrome tab, so open the deck there first.</p>}
             {browser.awaiting != null && <AwaitingNote summary={browser.awaiting} />}
             {browser.error && <FailureNote error={browser.error} />}
             {running && <p aria-live="polite" className="text-sm text-ink-muted">{live?.log.at(-1)?.msg ?? 'Reading the deck…'}</p>}

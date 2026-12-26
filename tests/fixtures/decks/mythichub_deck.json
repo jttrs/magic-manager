@@ -1,0 +1,78 @@
+{
+ "title": "🌳🪺🫣 SLOPPIN' UP THE BIRD NEST | MythicHub",
+ "deck": {
+  "id": "b4fb2a82-9a2a-471e-a10d-2253983bcecf",
+  "name": "🌳🪺🫣 SLOPPIN' UP THE BIRD NEST",
+  "owner": {
+   "username": "kiyootie_pie"
+  },
+  "cards": [
+   {
+    "amount": 1,
+    "finish": "foil",
+    "role": "COMMANDER",
+    "multiverseCard": {
+     "scryfallId": "af5105ee-09e2-4344-ab39-00f0e9034c47",
+     "name": "Kodama of the East Tree",
+     "setCode": "CMR",
+     "collectorNumberStr": "239"
+    }
+   },
+   {
+    "amount": 1,
+    "finish": "foil",
+    "role": "COMMANDER",
+    "multiverseCard": {
+     "scryfallId": "8acdce6e-ca27-4b4a-b4d9-a4ceed3bf0e3",
+     "name": "Ishai, Ojutai Dragonspeaker",
+     "setCode": "BLC",
+     "collectorNumberStr": "89"
+    }
+   },
+   {
+    "amount": 1,
+    "finish": "nonfoil",
+    "role": "SIDEBOARD",
+    "multiverseCard": {
+     "scryfallId": "715ad2ff-7eae-42f1-bb3c-a3afc2c9b82a",
+     "name": "Risen Reef",
+     "setCode": "ECC",
+     "collectorNumberStr": "132"
+    }
+   },
+   {
+    "amount": 1,
+    "finish": "etched",
+    "role": "MAINBOARD",
+    "multiverseCard": {
+     "scryfallId": "f2bdcfec-d412-442c-91c8-53022c8e316d",
+     "name": "Giver of Runes",
+     "setCode": "H1R",
+     "collectorNumberStr": "3"
+    }
+   },
+   {
+    "amount": 2,
+    "finish": "nonfoil",
+    "role": "MAINBOARD",
+    "multiverseCard": {
+     "scryfallId": "acc778ae-a2d0-493f-963d-e946bd7cacd9",
+     "name": "Forest",
+     "setCode": "NEO",
+     "collectorNumberStr": "301"
+    }
+   },
+   {
+    "amount": 1,
+    "finish": "foil",
+    "role": "MAINBOARD",
+    "multiverseCard": {
+     "scryfallId": "648da53a-5cce-4133-9779-62d18783dd67",
+     "name": "Knight of the Reliquary",
+     "setCode": "DDG",
+     "collectorNumberStr": "1"
+    }
+   }
+  ]
+ }
+}

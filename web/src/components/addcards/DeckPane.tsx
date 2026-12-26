@@ -161,6 +161,8 @@ function DeckLink({ query, onFetched, onStarted, reader }: { query: DeckLinkQuer
         <p className="text-xs text-ink-muted">Read in this browser by the companion, so your private decks work too. You approve what it sends.</p>
       ) : query.site === 'Moxfield' ? (
         <p className="text-xs text-ink-muted">Moxfield opens a Chrome window to read the deck.</p>
+      ) : query.site === 'MythicHub' ? (
+        <p className="text-xs text-ink-muted">MythicHub is read from your open Chrome tab, so open the deck there first.</p>
       ) : null)}
       {deck && <p className="text-xs text-ink-muted">Nothing is added yet — <span className="voice-semi">Add…</span> opens the cards to check printings first.</p>}
       {browser.awaiting != null && <AwaitingNote summary={browser.awaiting} />}

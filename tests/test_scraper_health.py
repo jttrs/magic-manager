@@ -60,6 +60,7 @@ PINS = {
     "deck-import/mtggoldfish": ("test_decksource.py", "test_parse_mtggoldfish_delegates_to_parse_text"),
     "deck-import/manabox": ("test_decksource.py", "test_parse_manabox_shape"),
     "deck-import/scryfall": ("test_decksource.py", "test_parse_scryfall_shape"),
+    "deck-import/mythichub": ("test_decksource.py", "test_parse_mythichub_real_deck"),
     "deck-import/moxfield": ("test_decksource.py", "test_parse_moxfield_boards_and_finishes"),
     "companion-deck/moxfield": ("test_companion.py", "test_moxfield_reader_output_becomes_deck_lines"),
     "companion-deck/archidekt": ("test_companion_imports.py", "test_archidekt_reader_output_becomes_the_same_payload_as_the_api_import"),
@@ -97,11 +98,11 @@ def test_canary_samples_are_valid_for_their_scraper():
         assert v.mode == "rendered", f"{key}: server-read stores use sample_url in vendors.toml"
         assert v.is_product(urlsplit(sample["url"]).path), key
     assert samples["cart"]["manapool"]["expect_code"] == "cart.empty"
-    # Only eBay (listings end) and the signed-in order-history readers (no public sample)
-    # have no live canary; everything else is reached.
+    # Only eBay (listings end), the signed-in order-history readers (no public sample) and
+    # MythicHub (its bot check refuses automated reads) have no live canary; everything else is reached.
     assert {s.key for s in sh.registry() if s.canary == "none"} <= (
         {f"store-price/{v.key}" for v in vendors.catalog() if v.mode == "rendered"}
-        | {f"companion-orders/{k}" for k in sh.ORDER_STORES})
+        | {f"companion-orders/{k}" for k in sh.ORDER_STORES} | {"deck-import/mythichub"})
 
 
 # ---------- the status machine ----------

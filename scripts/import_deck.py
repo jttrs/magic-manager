@@ -1,4 +1,4 @@
-"""Fetch a deck from Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall and emit normalized cards.
+"""Fetch a deck from Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub and emit normalized cards.
 
 This is the NETWORK front door for deck import. It owns all external fetching (per
 the repo's sanctioned-wrapper rule: the CLI does no network except rate-limited
@@ -17,6 +17,9 @@ Per-source strategy (see the module-level design doc in decksource.py):
   - MOXFIELD    — Playwright authed context → api2.moxfield.com/v3/decks/all/{id}
                   (Cloudflare-gated; needs a real browser). Session cascade lives
                   in moxfield_session.py: persisted → auto-login → headed manual.
+  - MYTHICHUB   — read from the deck's tab already open in Chrome (AppleScript;
+                  the site's bot check refuses plain fetches, and we don't work
+                  around it). A sleeping tab is reloaded in place.
 
 Fallbacks that need no browser (always available if the above breaks):
   --file -/PATH  — pass through JSON the Moxfield BOOKMARKLET copied to clipboard.
@@ -37,6 +40,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -179,6 +183,48 @@ def fetch_moxfield(deck_id: str, *, fresh: bool) -> tuple[list[dict], str | None
     return _moxfield_cards(data), data.get("name"), decksource.author_moxfield(data)
 
 
+# ---------- MythicHub: the deck's open Chrome tab ----------
+
+# The page embeds the deck it was loaded with. Only the entry whose id is the
+# address's deck counts: after in-page navigation the embedded data is the old deck.
+_MYTHICHUB_JS = (
+    "(function(id){"
+    "var el = document.getElementById('__NEXT_DATA__'), d = null;"
+    "try { d = JSON.parse(el.textContent).props.pageProps.trpcState.json.queries"
+    ".map(function(q){return q.state.data}).filter(function(x){return x && x.id === id && Array.isArray(x.cards)})[0] } catch (e) {}"
+    "return JSON.stringify({title: document.title, deck: d ? {id: d.id, name: d.name, owner: {username: (d.owner || {}).username},"
+    "cards: d.cards.map(function(c){var m = c.multiverseCard || {};"
+    "return {amount: c.amount, finish: c.finish, role: c.role, multiverseCard: {scryfallId: m.scryfallId, name: m.name,"
+    "setCode: m.setCode, collectorNumberStr: m.collectorNumberStr}}})} : null})"
+    "})('%s')"
+)
+
+
+def fetch_mythichub(deck_id: str) -> tuple[list[dict], str | None, str | None]:
+    from magic_manager import storefetch, tabs
+    from magic_manager.browser_launch import refused
+    if refused():
+        raise RuntimeError("MythicHub decks are read from an open Chrome tab on your own Mac, which this app can't "
+                           "reach. Use the deck's Export on MythicHub and paste the list instead.")
+    uuid.UUID(deck_id)  # goes into the page script: never anything but a uuid
+    read = tabs.read_tabs("chrome")
+    url = next((t.url for t in read.tabs if t.host.endswith("mythichub.com") and decksource.deck_id_from_url(t.url) == deck_id), None)
+    gone = "Open the MythicHub deck in Chrome, then import it again: it's read from the open tab."
+    if url is None:
+        raise RuntimeError(" ".join([gone, *read.warnings]))
+    storefetch.wake_tab(url, gone=gone)
+    data = storefetch.run_in_tab(url, _MYTHICHUB_JS % deck_id, gone=gone)
+    if not data["deck"]:
+        storefetch.wake_tab(url, gone=gone, reload=True)
+        data = storefetch.run_in_tab(url, _MYTHICHUB_JS % deck_id, gone=gone)
+    if not data["deck"]:
+        if "just a moment" in str(data.get("title")).lower():
+            raise RuntimeError("MythicHub blocked the page behind its browser check: finish the check in the tab, then import again.")
+        return [], None, None  # → "no cards parsed": the page's data changed shape
+    p = decksource.payload_from_mythichub(data["deck"])
+    return _cards_or_empty(p["cards"], data["deck"]["cards"] == []), p["name"], p["author"]
+
+
 def _moxfield_cards(data: dict) -> list[dict]:
     boards = data.get("boards")
     known = [b for k, b in boards.items() if str(k).lower() in decksource.MOXFIELD_BOARD_MAP] if isinstance(boards, dict) else []
@@ -199,7 +245,7 @@ def fetch_from_file(path: str) -> tuple[list[dict], str | None, str | None]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Fetch a deck from Moxfield/Archidekt/MTGGoldfish.")
-    ap.add_argument("url", nargs="?", help="Deck URL (moxfield/archidekt/mtggoldfish/manabox/scryfall).")
+    ap.add_argument("url", nargs="?", help="Deck URL (moxfield/archidekt/mtggoldfish/manabox/scryfall/mythichub).")
     ap.add_argument("--file", help="Read normalized-cards JSON from a file, or '-' for stdin (bookmarklet path).")
     ap.add_argument("--fresh", action="store_true", help="Moxfield: force re-login (ignore persisted session).")
     ap.add_argument("--no-browser", action="store_true",
@@ -226,18 +272,21 @@ def main() -> int:
                 cards, name, author = fetch_manabox(deck_id)
             elif source == "scryfall":
                 cards, name, author = fetch_scryfall(deck_id)
+            elif source == "mythichub":
+                cards, name, author = fetch_mythichub(deck_id)
             else:
                 cards, name, author = fetch_moxfield(deck_id, fresh=args.fresh)
         except (urllib.error.HTTPError, urllib.error.URLError) as e:
             print(f"import_deck: fetch failed: {e}", file=sys.stderr)
             return 1
-        except RuntimeError as e:  # includes EmptyDeck → "import_deck: deck is empty"
+        except (RuntimeError, ValueError) as e:  # includes EmptyDeck → "import_deck: deck is empty"
             print(f"import_deck: {e}", file=sys.stderr)
             return 1
     else:
         ap.error("provide a deck URL or --file")
         return 2
 
+    name = (name or "").strip() or None  # Moxfield names can carry line breaks
     if not cards:
         print("import_deck: no cards parsed (empty deck, or the payload shape changed)", file=sys.stderr)
         return 1
