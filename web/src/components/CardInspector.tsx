@@ -6,10 +6,11 @@ import type { HoldingsOut } from '../core/api';
 import { fmtInt, fmtUsd } from '../core/format';
 import { edhrecCardUrl, tcgplayerSearch } from '../core/surf';
 import { rarityLetter, type GuideCard } from '../core/guideCard';
-import { useId, useState, type ComponentType, type KeyboardEvent, type SVGProps } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type SVGProps } from 'react';
 import { Holdings, Tags } from './CardFace';
 import { CheapestPrinting } from './CheapestPrinting';
 import { EarmarkSection } from './EarmarkSection';
+import { SimilarCards } from './SimilarCards';
 import { Pressable } from './controls/Pressable';
 import { dialogOverlayClass, dialogPanelClass, dialogShellClass } from './controls/surfaces';
 import { Chevron } from './icons/Chevron';
@@ -22,14 +23,18 @@ export type InspectorNav = { prev: GuideCard | null; next: GuideCard | null; go:
 
 const large = (url: string) => url.replace('/normal/', '/large/');
 /** Inspect one card: large art, then its facts and outbound links — never over the art. */
-export function CardInspector({ card, onClose, nav }: { card: GuideCard | null; onClose: () => void; nav?: InspectorNav }) {
+export function CardInspector({ card, onClose, nav, back }: { card: GuideCard | null; onClose: () => void; nav?: InspectorNav; /** The card this one was opened from. */ back?: { name: string; go: () => void } }) {
   const parts = card ? pairParts(card) : null;
+  // Opening a similar card, or going back from it, starts at the top (the list sits at the bottom).
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { panel.current?.scrollTo(0, 0); }, [back]);
   // ArrowLeft / ArrowRight step, unless the user is typing or holding a modifier.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || !nav || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const t = e.target as HTMLElement;
-    if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+    const typing = t instanceof HTMLInputElement ? t.type !== 'checkbox' : ['TEXTAREA', 'SELECT'].includes(t.tagName);
+    if (t.isContentEditable || typing) return;
     const to = e.key === 'ArrowLeft' ? nav.prev : nav.next;
     if (!to) return;
     e.preventDefault();
@@ -43,7 +48,7 @@ export function CardInspector({ card, onClose, nav }: { card: GuideCard | null; 
           <Dialog.Content onKeyDown={onKeyDown} className={dialogShellClass('lg')}>
             {nav && <NavButton dir="left" to={nav.prev} go={nav.go} className="max-[60rem]:hidden -left-14" />}
             {nav && <NavButton dir="right" to={nav.next} go={nav.go} className="max-[60rem]:hidden -right-14" />}
-            <div className={`${dialogPanelClass()} sm:flex-row`}>
+            <div ref={panel} className={`${dialogPanelClass()} sm:flex-row`}>
             <div className="mx-auto flex w-full max-w-[22rem] shrink-0 flex-col gap-2 sm:mx-0 sm:w-[min(22rem,45%)]">
               {parts ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -65,6 +70,12 @@ export function CardInspector({ card, onClose, nav }: { card: GuideCard | null; 
             <div className="flex min-w-0 flex-1 flex-col gap-4">
               <div className="flex items-start gap-3 border-b-2 border-rule-strong pb-2">
                 <div className="min-w-0">
+                  {back && (
+                    <Pressable onClick={back.go} className="mb-1.5 flex max-w-full items-center gap-1 text-sm text-accent-ink underline-offset-4 hover:underline">
+                      <Chevron dir="left" className="size-icon-sm shrink-0" />
+                      <span className="truncate">Back to {back.name}</span>
+                    </Pressable>
+                  )}
                   <Dialog.Title className="text-3xl voice-condensed font-bold leading-none">{card.name}</Dialog.Title>
                   <Dialog.Description className="mt-1.5 text-sm text-ink-muted">{card.typeLine ?? card.typeGroup}</Dialog.Description>
                 </div>
@@ -151,6 +162,8 @@ export function CardInspector({ card, onClose, nav }: { card: GuideCard | null; 
                   </Link>
                 </div>
               </nav>
+
+              {!parts && card.scryfallId && <SimilarCards scryfallId={card.scryfallId} />}
             </div>
             </div>
           </Dialog.Content>

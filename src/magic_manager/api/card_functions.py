@@ -1,5 +1,5 @@
 """Card functions in the typed API: the catalog with counts, the cards behind a
-choice, the ones that fit a deck being edited, and the job that refreshes the
+choice, the ones that fit a deck being edited, the cards similar to one, and the job that refreshes the
 stored tags. Adapts ``function_search`` / ``card_function_store`` — no logic here."""
 from __future__ import annotations
 
@@ -78,6 +78,25 @@ def for_deck(slug: str, body: DeckFunctionsIn) -> DeckFunctionsOut:
     draft = [DraftCard(c.scryfall_id, c.board, c.finish, c.count) for c in body.cards]
     return DeckFunctionsOut.model_validate(function_search.for_deck(
         slug, draft, body.functions, match=body.match, q=body.q, unused_only=body.unused_only, limit=body.limit))
+
+
+class SimilarCardOut(BaseModel):
+    printing: PrintingOut
+    owned: int = Field(description="Copies owned across every printing of the card.")
+    free: int = Field(description="Owned copies no built deck has pledged, across printings.")
+    same: bool = Field(description="Does exactly what the card does, no more and no less.")
+    shared: list[str] = Field(description="Which of `functions` it does (labels).")
+
+
+class SimilarCardsOut(BaseModel):
+    synced: bool = Field(description="False until the tags are stored (job `functions.sync`).")
+    functions: list[str] = Field(description="What the card does (labels); empty when no catalogued function covers it.")
+    more: bool = Field(description="There are more than were asked for.")
+    cards: list[SimilarCardOut]
+
+
+def similar(scryfall_id: str, owned_only: bool = False, limit: int = 6) -> SimilarCardsOut:
+    return SimilarCardsOut.model_validate(function_search.similar_to(scryfall_id, owned_only=owned_only, limit=limit))
 
 
 class SyncFunctionsInput(BaseModel):

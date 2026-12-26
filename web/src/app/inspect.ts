@@ -7,6 +7,8 @@ type InspectOptions = {
   list?: readonly GuideCard[];
   /** Runs when stepping to another card (e.g. scroll it into view). */
   onGo?: (card: GuideCard) => void;
+  /** Opened from inside the inspector: keep a way back to the card (and list) it showed. */
+  back?: boolean;
 };
 export type Inspect = (card: GuideCard, options?: InspectOptions) => void;
 

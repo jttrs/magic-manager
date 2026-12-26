@@ -530,6 +530,11 @@ fits the deck (its format, its commander's colours), your unused cards first; in
 Suggestions it narrows the EDHREC picks. Jobs → *Sync card functions* refreshes
 the tags. It is separate from *Card tags*, which are Scryfall Tagger's.
 
+The card inspector's *Similar cards* section lists cards that do the same things
+(`function_search.similar_to`, `GET /api/cards/{id}/similar`): the same score as
+`mm functions similar`, computed over the stored tags. Ties go by card type, then
+colours, mana value and popularity.
+
 ## 7. Drift: new sets and errata
 
 A committed baseline, `reference/card-functions/baseline.json.gz`, records what
