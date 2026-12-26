@@ -10,6 +10,8 @@ Covers, with no network (scryfall.collection is monkeypatched via fake_scryfall)
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -553,7 +555,7 @@ def test_fetch_mythichub_reads_the_open_tab(mythichub_tab):
 
 def test_fetch_mythichub_reloads_a_page_holding_another_decks_data(mythichub_tab):
     script, state, url = mythichub_tab
-    state["answers"] = [{"title": "Deck", "deck": None}, _MH]
+    state["answers"] = [{"title": "Deck", "state": "absent", "deck": None}, _MH]
     assert len(script.fetch_mythichub(_MH["deck"]["id"])[0]) == 6
     assert state["wakes"] == [(url, False), (url, True)]
 
@@ -562,15 +564,19 @@ def test_fetch_mythichub_failures_say_what_to_do(mythichub_tab, monkeypatch):
     from magic_manager import browser_launch, scraper_health
     script, state, _ = mythichub_tab
     did = _MH["deck"]["id"]
-    state["answers"] = [{"title": "Just a moment...", "deck": None}] * 2
+    state["answers"] = [{"title": "Just a moment...", "state": "unloaded", "deck": None}] * 2
     with pytest.raises(RuntimeError, match="finish the check in the tab") as e:
         script.fetch_mythichub(did)
     assert scraper_health.classify_error(str(e.value)) == ("unverified", "scrape.blocked")
-    state["answers"] = [{"title": "Not found", "deck": None, "absent": True}] * 2
+    state["answers"] = [{"title": "Not found", "state": "absent", "deck": None}] * 2
     with pytest.raises(RuntimeError, match="private or removed") as e:
         script.fetch_mythichub(did)
     assert scraper_health.classify_error(str(e.value))[0] == "unverified"  # never flags the importer down
-    state["answers"] = [{"title": "Deck", "deck": None}] * 2  # changed page → "no cards parsed" → flagged
+    state["answers"] = [{"title": "mythichub.com", "state": "unloaded", "deck": None}] * 2  # offline / error page
+    with pytest.raises(RuntimeError, match="didn't load") as e:
+        script.fetch_mythichub(did)
+    assert scraper_health.classify_error(str(e.value))[0] == "unverified"
+    state["answers"] = [{"title": "Deck", "state": "changed", "deck": None}] * 2  # changed page → "no cards parsed" → flagged
     assert script.fetch_mythichub(did)[0] == []
     state["tabs"] = []
     with pytest.raises(RuntimeError, match="Open the MythicHub deck in Chrome"):
@@ -578,6 +584,75 @@ def test_fetch_mythichub_failures_say_what_to_do(mythichub_tab, monkeypatch):
     monkeypatch.setattr(browser_launch, "refused", lambda: True)
     with pytest.raises(RuntimeError, match="paste the list"):
         script.fetch_mythichub(did)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="runs the page script under node")
+def test_mythichub_page_script_reads_the_embedded_data(mythichub_tab):
+    script, _, _ = mythichub_tab
+    deck = _MH["deck"]
+
+    def read(data):
+        el = "null" if data is None else json.dumps({"textContent": data if isinstance(data, str) else json.dumps(data)})
+        js = f"globalThis.document = {{title: 'T', getElementById: () => ({el})}}; console.log({script._MYTHICHUB_JS % deck['id']})"
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30, check=True)
+        return json.loads(out.stdout)
+
+    def page(*decks, route="/decks/[deckId]"):
+        return {"page": route, "props": {"pageProps": {"trpcState": {"json": {"queries": [{"state": {"data": d}} for d in decks]}}}}}
+
+    assert read(page(None, {**deck, "secret": 1})) == {"title": "T", "state": "deck", "deck": deck}
+    assert read(page({**deck, "id": "another"}))["state"] == "absent"
+    assert read({"page": "/404", "props": {}})["state"] == "absent"
+    assert read({"page": "/_error", "props": {}})["state"] == "unloaded"
+    assert read(None)["state"] == "unloaded"
+    assert read({"page": "/decks/[deckId]", "props": {}})["state"] == "changed"
+    assert read(page({**deck, "cards": {}})) == {"title": "T", "state": "changed", "deck": None}
+
+
+@pytest.mark.parametrize("error, outcome", [
+    (json.JSONDecodeError("Expecting value", "<html>", 0), ("fail", "scrape.shape_changed")),
+    (ValueError("MythicHub put 'X' in an unknown section (NEW)"), ("fail", "scrape.shape_changed")),
+    (RuntimeError("deck is empty"), ("unverified", "scrape.empty_deck")),
+])
+def test_import_script_failures_keep_their_health_code(mythichub_tab, monkeypatch, capsys, error, outcome):
+    from magic_manager import scraper_health
+    script, _, url = mythichub_tab
+
+    def fail(_id):
+        raise error
+    monkeypatch.setattr(script, "fetch_mythichub", fail)
+    monkeypatch.setattr("sys.argv", ["import_deck.py", url])
+    assert script.main() == 1
+    assert scraper_health.classify_error(capsys.readouterr().err.strip().splitlines()[-1]) == outcome
+
+
+def test_wake_tab_waits_for_the_new_page_after_a_reload(monkeypatch):
+    from magic_manager import storefetch
+    monkeypatch.setattr(storefetch.time, "sleep", lambda _s: None)
+    page = {"old": False, "after": None}
+    reads = []
+
+    def run(script):
+        if "reload t" in script:
+            page["after"] = 2  # two more answers from the old page, then a half-loaded one
+            return "ok"
+        if "__mmOld = true" in script:
+            page["old"] = True
+            return '{"old": true}'
+        reads.append(1)
+        if page["after"]:
+            page["after"] -= 1
+            return json.dumps({"ready": "complete", "old": page["old"]})
+        if page["after"] == 0:
+            page.update(after=None, old=False)
+            return "missing value"
+        return '{"ready": "complete", "old": false}'
+
+    storefetch.wake_tab("https://x.test/a", gone="gone", reload=True, runner=run)
+    assert len(reads) == 4
+    monkeypatch.setattr(storefetch, "WAKE_LOAD_SECONDS", 0)
+    with pytest.raises(storefetch.TabUnreadable, match="finish loading"):
+        storefetch.wake_tab("https://x.test/a", gone="gone", reload=True, runner=run)
 
 
 def test_wake_tab_reloads_only_a_tab_that_does_not_answer(monkeypatch):

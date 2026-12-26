@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import html as htmllib
 import json
@@ -141,7 +142,7 @@ tell application "Google Chrome"
   repeat with w in windows
     repeat with t in tabs of w
       if (URL of t) is "{url}" then
-        return execute t javascript "{js}"
+        {action}
       end if
     end repeat
   end repeat
@@ -178,26 +179,20 @@ def read_tab(url: str, *, runner: Callable[[str], str] | None = None) -> tuple[s
 def run_in_tab(url: str, js: str, *, gone: str, runner: Callable[[str], str] | None = None) -> dict:
     """The JSON ``js`` returns from the open Chrome tab at exactly ``url`` (the
     one tab reader: store pages, articles). Raises :class:`TabGone` with ``gone``."""
-    esc = lambda s: s.replace("\\", "\\\\").replace('"', '\\"')  # noqa: E731
-    out = (runner or _osascript)(_TAB_SCRIPT.format(url=esc(url), js=esc(js)))
+    return json.loads(_tell_tab(url, f'return execute t javascript "{_as_str(js)}"', gone=gone, runner=runner))
+
+
+def _as_str(s: str) -> str:
+    """``s`` as the inside of an AppleScript string literal."""
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _tell_tab(url: str, action: str, *, gone: str, runner: Callable[[str], str] | None = None) -> str:
+    """Run one AppleScript ``action`` on the open tab ``t`` at exactly ``url``."""
+    out = (runner or _osascript)(_TAB_SCRIPT.format(url=_as_str(url), action=action))
     if out == "__GONE__" or not out:
         raise TabGone(gone)
-    return json.loads(out)
-
-
-_RELOAD_SCRIPT = '''
-tell application "Google Chrome"
-  repeat with w in windows
-    repeat with t in tabs of w
-      if (URL of t) is "{url}" then
-        reload t
-        return "ok"
-      end if
-    end repeat
-  end repeat
-  return "__GONE__"
-end tell
-'''
+    return out
 
 
 def wake_tab(url: str, *, gone: str, reload: bool = False, runner: Callable[[str], str] | None = None) -> None:
@@ -209,23 +204,29 @@ def wake_tab(url: str, *, gone: str, reload: bool = False, runner: Callable[[str
     probe = runner or (lambda script: _osascript(script, timeout=WAKE_PROBE_TIMEOUT))
 
     def ready() -> bool:
-        return run_in_tab(url, "JSON.stringify({ready: document.readyState})", gone=gone, runner=probe)["ready"] == "complete"
+        d = run_in_tab(url, "JSON.stringify({ready: document.readyState, old: !!window.__mmOld})", gone=gone, runner=probe)
+        return d["ready"] == "complete" and not d.get("old")
 
+    asleep = False
     if not reload:
         try:
             if ready():
                 return
         except TabUnreadable:
-            reload = True
-    if reload and probe(_RELOAD_SCRIPT.format(url=url.replace("\\", "\\\\").replace('"', '\\"'))) == "__GONE__":
-        raise TabGone(gone)
+            asleep = True
+    if reload or asleep:
+        # The old page keeps answering until the new one arrives: mark it, so it can't pass for the new one.
+        if not asleep:  # asleep: there is no old page
+            with contextlib.suppress(TabUnreadable):
+                run_in_tab(url, "JSON.stringify({old: window.__mmOld = true})", gone=gone, runner=probe)
+        _tell_tab(url, 'reload t\n        return "ok"', gone=gone, runner=probe)
     deadline = time.monotonic() + WAKE_LOAD_SECONDS
     while time.monotonic() < deadline:
         time.sleep(1)
         try:
             if ready():
                 return
-        except (TabUnreadable, TabGone):  # still loading
+        except (TabUnreadable, TabGone, json.JSONDecodeError):  # still loading
             continue
     raise TabUnreadable("the tab didn’t finish loading — click into it in Chrome, then read again")
 

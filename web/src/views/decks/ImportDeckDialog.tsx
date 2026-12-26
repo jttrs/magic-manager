@@ -10,6 +10,7 @@ import { DeckSourceHealth } from '../../components/DeckSourceHealth';
 import { AwaitingNote, FailureNote } from '../../components/companion/CompanionNotes';
 import { CompanionRequired } from '../../components/companion/CompanionRequired';
 import { Check } from '../../components/controls/Check';
+import { MythicHubNote } from '../../components/addcards/MythicHubNote';
 import { TextInput } from '../../components/controls/TextField';
 import { dialogContentClass, dialogOverlayClass, dialogTitleClass } from '../../components/controls/surfaces';
 import { deckImport, type ResolveOut } from '../../core/api';
@@ -34,7 +35,9 @@ export function ImportDeckDialog({ trigger }: { trigger: ReactNode }) {
   const navigate = useNavigate();
   const browser = useBrowserDeck();
   const [saving, setSaving] = useState(false);
-  const blocked = !browser.handles(url) && browser.needsCompanion(url.trim());
+  const needsCompanion = !browser.handles(url) && browser.needsCompanion(url.trim());
+  const isMythicHub = url.includes('mythichub.com');
+  const blocked = needsCompanion || (isMythicHub && !browser.readsTabs);
   const running = saving || browser.pending || (live != null && live.status !== 'succeeded' && live.status !== 'failed');
 
   /** Save a fetched deck's recipe (server fetch or companion read), then open it. */
@@ -114,11 +117,11 @@ export function ImportDeckDialog({ trigger }: { trigger: ReactNode }) {
             </label>
             <Check checked={haveCards} onChange={(c) => { haveCardsRef.current = c; setHaveCards(c); }} hint="You’ll review the printings before anything is added.">Also add these cards to my collection</Check>
             <DeckSourceHealth url={url} viaBrowser={browser.handles(url)} settled={live?.status === 'succeeded' || live?.status === 'failed' ? live.status : browser.error ? 'error' : ''} />
-            {blocked && <CompanionRequired what="Moxfield decks" />}
+            {needsCompanion && <CompanionRequired what="Moxfield decks" />}
             {url.includes('moxfield') && !blocked && (
               <p className="text-xs text-ink-muted">{browser.handles(url) ? 'Read in this browser by the companion — you approve what it sends.' : 'Moxfield opens a Chrome window to read the deck.'}</p>
             )}
-            {url.includes('mythichub') && <p className="text-xs text-ink-muted">MythicHub is read from your open Chrome tab, so open the deck there first.</p>}
+            {isMythicHub && <MythicHubNote readable={browser.readsTabs} />}
             {browser.awaiting != null && <AwaitingNote summary={browser.awaiting} />}
             {browser.error && <FailureNote error={browser.error} />}
             {running && <p aria-live="polite" className="text-sm text-ink-muted">{live?.log.at(-1)?.msg ?? 'Reading the deck…'}</p>}

@@ -41,7 +41,8 @@ cards to the deck) stays a separate, explicit `mm deck compose <slug>`.
 - **MythicHub** (`mythichub.com/decks/<uuid>`) — read from the deck's tab **already
   open in the user's Chrome** (macOS; Chrome → View → Developer → *Allow JavaScript
   from Apple Events*). The site refuses plain fetches, so with no open tab the script
-  says to open the deck first. A sleeping tab is reloaded in place. Full printing
+  says to open the deck first. A sleeping tab is reloaded in place; an awake one is
+  read as it was loaded, so a deck edited in that tab needs a reload by the user first. Full printing
   fidelity + author. Fetch these before or after Moxfield decks, never at the same
   time: the Chrome window Moxfield opens hides the user's tabs from the script.
 - **Moxfield** (`moxfield.com/decks/<id>`) — Cloudflare-gated; `import_deck.py` drives

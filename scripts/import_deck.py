@@ -187,18 +187,26 @@ def fetch_moxfield(deck_id: str, *, fresh: bool) -> tuple[list[dict], str | None
 
 # The page embeds the deck it was loaded with. Only the entry whose id is the
 # address's deck counts: after in-page navigation the embedded data is the old deck.
-_MYTHICHUB_JS = (
-    "(function(id){"
-    "var el = document.getElementById('__NEXT_DATA__'), d = null, read = false;"
-    "try { d = JSON.parse(el.textContent).props.pageProps.trpcState.json.queries"
-    ".map(function(q){return q.state.data}).filter(function(x){return x && x.id === id})[0]; read = !d; } catch (e) {}"
-    "if (d && !Array.isArray(d.cards)) d = null;"
-    "return JSON.stringify({title: document.title, absent: read, deck: d ? {id: d.id, name: d.name, owner: {username: (d.owner || {}).username},"
-    "cards: d.cards.map(function(c){var m = c.multiverseCard || {};"
-    "return {amount: c.amount, finish: c.finish, role: c.role, multiverseCard: {scryfallId: m.scryfallId, name: m.name,"
-    "setCode: m.setCode, collectorNumberStr: m.collectorNumberStr}}})} : null})"
-    "})('%s')"
-)
+# ``state``: deck | absent (the page holds no such deck) | unloaded (an error,
+# offline or check page) | changed (a deck page whose data we can't read).
+_MYTHICHUB_JS = """(function(id){
+var state = 'unloaded', d = null, el = document.getElementById('__NEXT_DATA__');
+try {
+  var data = el && JSON.parse(el.textContent);
+  if (data && data.page === '/decks/[deckId]') {
+    state = 'changed';
+    d = data.props.pageProps.trpcState.json.queries.map(function(q){return q.state.data})
+      .filter(function(x){return x && x.id === id})[0];
+    if (!d) state = 'absent';
+    else if (Array.isArray(d.cards)) state = 'deck';
+  } else if (data && data.page !== '/_error') state = 'absent';
+} catch (e) {}
+return JSON.stringify({title: document.title, state: state, deck: state !== 'deck' ? null :
+  {id: d.id, name: d.name, owner: {username: (d.owner || {}).username}, cards: d.cards.map(function(c){
+    var m = c.multiverseCard || {};
+    return {amount: c.amount, finish: c.finish, role: c.role, multiverseCard: {scryfallId: m.scryfallId, name: m.name,
+      setCode: m.setCode, collectorNumberStr: m.collectorNumberStr}}})}});
+})('%s')"""
 
 
 def _is_mythichub(url: str) -> bool:
@@ -228,8 +236,10 @@ def fetch_mythichub(deck_id: str) -> tuple[list[dict], str | None, str | None]:
     if not data["deck"]:
         if "just a moment" in str(data.get("title")).lower():
             raise RuntimeError("MythicHub blocked the page behind its browser check: finish the check in the tab, then import again.")
-        if data.get("absent"):  # the page reads fine, it just holds no such deck
+        if data["state"] == "absent":
             raise RuntimeError("MythicHub's page doesn't show this deck: it may be private or removed.")
+        if data["state"] == "unloaded":
+            raise RuntimeError("MythicHub's page didn't load: check the tab in Chrome, then import again.")
         return [], None, None  # → "no cards parsed": the page's data changed shape
     p = decksource.payload_from_mythichub(data["deck"])
     return _cards_or_empty(p["cards"], data["deck"]["cards"] == []), p["name"], p["author"]
@@ -288,6 +298,9 @@ def main() -> int:
                 cards, name, author = fetch_moxfield(deck_id, fresh=args.fresh)
         except (urllib.error.HTTPError, urllib.error.URLError) as e:
             print(f"import_deck: fetch failed: {e}", file=sys.stderr)
+            return 1
+        except json.JSONDecodeError as e:  # "non-JSON" is what flags the importer down (scraper_health)
+            print(f"import_deck: the site returned non-JSON, so its page or API changed: {e}", file=sys.stderr)
             return 1
         except (RuntimeError, ValueError) as e:  # includes EmptyDeck → "import_deck: deck is empty"
             print(f"import_deck: {e}", file=sys.stderr)

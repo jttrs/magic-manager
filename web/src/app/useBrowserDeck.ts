@@ -47,6 +47,8 @@ export function useBrowserDeck() {
     /** Only the companion may read this URL for you here (a Moxfield deck, when the server's
      *  browser is the owner's): offer its setup, never the server fetch. */
     needsCompanion: (url: string) => companionOnly && isMoxfieldHost(url),
+    /** The server may read your own Chrome's open tabs (MythicHub): never when hosted. */
+    readsTabs: !companionOnly,
     read: m.mutateAsync,
     pending: m.isPending,
     awaiting,
