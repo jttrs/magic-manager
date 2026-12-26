@@ -129,6 +129,64 @@ def test_descendants_and_roll_up_through_hierarchy(tmp_db, bulk):
     assert "no-such-oracle" not in up
 
 
+def _store(*rows: tuple[str, str], full: bool = True) -> None:
+    """Store function rows; ``full`` gives every id the roots name a card, as a sync does."""
+    if full:
+        rows += tuple((f, "filler") for r in config.function_tags()["roots"] for f in r["functions"])
+    with db.connect() as conn:
+        conn.executemany("INSERT OR IGNORE INTO card_function_tags (function_id, oracle_id, direct) VALUES (?, ?, 1)", rows)
+
+
+def test_card_functions_define_the_roots_once_synced(tmp_db, bulk):
+    """Card functions win over a root's tags; a card with no Tagger tag still gets its roots."""
+    scryfall_tags.sync()
+    # As stored: a card's function rows include their parents.
+    _store(("ramp.mana", SOL_RING), ("ramp.mana.rock", SOL_RING),
+           ("removal.target", SWORDS), ("removal.target.exile", SWORDS),
+           ("ramp.ritual", "untagged"), ("land.landfall", "no-root"))
+    ids = [SOL_RING, WRATH, SWORDS, "untagged", "no-root", SOL_RING]
+    up = scryfall_tags.roll_up(ids)
+    assert up[SOL_RING] == ["ramp", "mana-rock"]
+    assert up[SWORDS] == ["removal"]                # Tagger's `lifegain` no longer counts
+    assert up[WRATH] == ["removal", "board-wipe"]   # no function stored: the kept `sweeper` tag
+    assert up["untagged"] == ["ramp"] and "no-root" not in up
+    summ = scryfall_tags.card_summaries(ids)
+    assert {o: s.functions for o, s in summ.items()} == up
+    assert summ["untagged"].tags == []
+    # The preview tags stay Scryfall's.
+    assert summ[SOL_RING].tags[0].slug == "mana-rock"
+
+
+def test_a_root_the_stored_functions_dont_cover_stays_on_its_tags(tmp_db, bulk):
+    """A table built before the catalog had a function must not drop that root's cards."""
+    scryfall_tags.sync()
+    _store(("ramp.mana.rock", WRATH), ("removal.target", SWORDS), full=False)
+    up = scryfall_tags.roll_up([SOL_RING, WRATH, SWORDS])
+    assert up[SOL_RING] == ["ramp"]                       # `ramp` lacks ids → tags
+    assert up[WRATH] == ["mana-rock", "removal", "board-wipe"]
+    assert up[SWORDS] == ["removal", "lifegain"]
+
+
+def test_a_root_without_functions_stays_on_its_tags(tmp_db, bulk, monkeypatch):
+    scryfall_tags.sync()
+    _store(("ramp.mana", WRATH))
+    tag = {"id": MANA_ROCK, "slug": "mana-rock"}
+    cfg = {**config.function_tags(), "roots": [
+        {"key": "tags", "label": "T", "functions": [], "tags": [tag]},
+        {"key": "both", "label": "B", "functions": ["ramp.mana"], "tags": [{**tag, "keep": True}]},
+        {"key": "fns", "label": "F", "functions": ["ramp.mana"], "tags": [tag]}]}
+    monkeypatch.setattr(config, "function_tags", lambda **k: cfg)
+    assert scryfall_tags.roll_up([SOL_RING, WRATH]) == {SOL_RING: ["tags", "both"], WRATH: ["both", "fns"]}
+
+
+def test_groups_span_query_chunks(tmp_db, bulk):
+    scryfall_tags.sync()
+    ids = [f"o{i}" for i in range(2000)]
+    _store(*(("draw.you", o) for o in ids))
+    up = scryfall_tags.roll_up(ids)
+    assert len(up) == 2000 and set(map(tuple, up.values())) == {("draw",)}
+
+
 def test_function_root_falls_back_to_slug_when_uuid_renamed(tmp_db, bulk, monkeypatch):
     scryfall_tags.sync()
     cfg = config.function_tags()
@@ -173,6 +231,78 @@ def test_function_tags_toml_matches_baked_default(tmp_path):
                     "extra-combat", "sac-outlet", "death-trigger", "lifegain",
                     "cost-reduction", "mana-sink", "utility-land"]
     assert len(set(keys)) == len(keys)
+
+
+def test_function_roots_name_real_card_functions():
+    """Every id exists, only the five roots the catalog can't define lack one,
+    every root keeps tags for an unsynced database, and a narrower root sits
+    inside its umbrella."""
+    from magic_manager import card_functions
+
+    known = card_functions.load_catalog().functions
+    roots = {r["key"]: r for r in config.function_tags()["roots"]}
+    assert [f for r in roots.values() for f in r["functions"] if f not in known] == []
+    assert {k for k, r in roots.items() if not r["functions"]} == {
+        "cantrip", "combat-trick", "extra-combat", "mana-sink", "utility-land"}
+    assert all(r["tags"] for r in roots.values())
+
+    def inside(f: str, group: list[str]) -> bool:
+        return any(f == g or f.startswith(g + ".") for g in group)
+
+    kept = {k: {t["slug"] for t in r["tags"] if t["keep"]} for k, r in roots.items()}
+    assert "cantrip" in kept["draw"]
+    for narrow, wide in (("mana-rock", "ramp"), ("mana-creature", "ramp"), ("land-ramp", "ramp"),
+                         ("board-wipe", "removal"), ("reanimation", "recursion")):
+        assert all(inside(f, roots[wide]["functions"]) for f in roots[narrow]["functions"]), narrow
+        if narrow != "reanimation":  # Tagger's `reanimate` sits under recursion's tags
+            assert kept[narrow] <= kept[wide], narrow
+
+
+def test_real_cards_land_in_the_right_function_roots():
+    """What each root's card functions catch, on real card text (tags left out)."""
+    from magic_manager import card_functions
+
+    corpus = Path(__file__).parent / "fixtures" / "card_functions" / "corpus_sample.jsonl"
+    cards = card_functions.by_name(card_functions.corpus(corpus))
+    catalog = card_functions.load_catalog()
+    roots = [r for r in config.function_tags()["roots"] if r["functions"]]
+
+    def groups(name: str) -> set[str]:
+        got = {".".join(p[:n]) for f in card_functions.tag(cards[name.lower()], catalog)
+               for p in [f.split(".")] for n in range(1, len(p) + 1)}
+        return {r["key"] for r in roots if got & set(r["functions"])}
+
+    assert {n: groups(n) for n in EXPECTED_ROOTS} == EXPECTED_ROOTS
+
+
+EXPECTED_ROOTS: dict[str, set[str]] = {
+    "Sol Ring": {"ramp", "mana-rock"},
+    "Llanowar Elves": {"ramp", "mana-creature"},
+    "Cultivate": {"ramp", "land-ramp", "tutor"},
+    "Path to Exile": {"removal"},
+    "Wrath of God": {"removal", "board-wipe"},
+    "Diabolic Edict": {"removal"},
+    "Lightning Bolt": {"removal", "burn"},
+    "Lava Spike": {"burn"},
+    "Counterspell": {"counterspell"},
+    "Demonic Tutor": {"tutor"},
+    "Divination": {"draw"},
+    "Duress": {"discard"},
+    "Raise Dead": {"recursion"},
+    "Surgical Extraction": set(),      # graveyard hate, by its kept tag — not recursion
+    "Tragic Slip": {"removal"},        # morbid is not a death trigger
+    "Fog Bank": set(),                 # protects only itself
+    "Fog": {"protection"},
+    "Heroic Intervention": {"protection"},
+    "Cloudshift": {"blink"},
+    "Glorious Anthem": {"anthem"},
+    "Zulaport Cutthroat": {"death-trigger", "lifegain"},
+    "Hardened Scales": {"counters"},
+    "Glimpse the Unthinkable": {"mill"},
+    "Bojuka Bog": {"graveyard-hate"},
+    "Lightning Greaves": {"haste", "protection"},
+    "Goblin Electromancer": {"cost-reduction"},
+}
 
 
 # ---------- compare enrichment (one batched lookup) ----------

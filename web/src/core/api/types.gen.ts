@@ -1562,7 +1562,7 @@ export type CollectionCardOut = {
     /**
      * Functions
      *
-     * Function root keys (Scryfall Tagger roll-up).
+     * Function group keys (card functions + Scryfall Tagger).
      */
     functions?: Array<string>;
     /**
@@ -2325,7 +2325,7 @@ export type CompareCardOut = {
     /**
      * Functions
      *
-     * Function root keys (Scryfall Tagger roll-up).
+     * Function group keys (card functions + Scryfall Tagger).
      */
     functions?: Array<string>;
     /**

@@ -8054,7 +8054,7 @@
             },
             "type": "array",
             "title": "Functions",
-            "description": "Function root keys (Scryfall Tagger roll-up)."
+            "description": "Function group keys (card functions + Scryfall Tagger)."
           },
           "card_owned": {
             "type": "integer",
@@ -9360,7 +9360,7 @@
             },
             "type": "array",
             "title": "Functions",
-            "description": "Function root keys (Scryfall Tagger roll-up)."
+            "description": "Function group keys (card functions + Scryfall Tagger)."
           },
           "oracle_tags": {
             "items": {

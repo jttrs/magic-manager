@@ -13,12 +13,12 @@ import { CaretMark } from '../../components/icons/marks';
 import { InfoTip } from '../../components/InfoTip';
 import { fmtInt, tagLabel } from '../../core/format';
 
-/** A Function root; `tags` = the Tagger slugs it is built on (Blink = flicker), searched too. */
+/** A Function root; `tags` = its Scryfall Tagger slugs (Blink = flicker), searched too. */
 export type FunctionOption = { value: string; label: string; count: number; tags?: readonly string[] };
 export type CardTagValue = { fn: string[]; ot: string[] };
 
 /**
- * One picker for Scryfall Tagger card tags: the curated Function roots are the shortlist
+ * One picker for functions and Scryfall Tagger card tags: the curated Function groups are the shortlist
  * shown when the search is empty; typing searches the shortlist AND every other tag
  * (the server's tag cache), each in its own section. Choices are kept as two URL keys,
  * `fn` (function roots) and `ot` (any tag slug), and a card matches ANY of them.
@@ -90,8 +90,7 @@ export function CardTagPicker({ functions, value, onChange, loading }: {
       labelId={`${id}-l`}
       extra={
         <InfoTip label="Where do card tags come from?">
-          From <b>Scryfall Tagger</b>, where Scryfall’s community tags what each card does. They load from Scryfall’s daily tag file when you run “Sync card and art tags” in Jobs.{' '}
-          <b>Functions</b> are a shortlist of common roles; search to pick any other tag. A tag includes its more specific tags, and a card shows when it has <b>any</b> tag you pick.
+          <b>Functions</b> are common deck roles, read mostly from each card’s rules text. Search to pick any other tag from <b>Scryfall Tagger</b>, where Scryfall’s community tags what each card does. Both load from Jobs: “Sync card functions” and “Sync card and art tags”. A tag includes its more specific tags, and a card shows when it has <b>any</b> tag you pick.
         </InfoTip>
       }
     >

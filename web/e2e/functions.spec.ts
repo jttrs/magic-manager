@@ -3,7 +3,7 @@ import { COLLECTION_ALL_URL, COLLECTION_URL, COMPARE_URL, expect, fixtures, mock
 const card = (name: string) => fixtures.compare.cards.find((c) => c.name === name)!;
 const label = (key: string) => fixtures.compare.functions.find((f) => f.key === key)!.label;
 
-test('Group by Function regroups each column under Tagger function roots (P4)', async ({ page }) => {
+test('Group by Function regroups each column under function groups (P4)', async ({ page }) => {
   await page.goto(COMPARE_URL);
   await expect(page).not.toHaveURL(/groupBy=/);
   const aOnly = page.locator('section[aria-labelledby="col-a_only"]');
@@ -44,7 +44,8 @@ test('without synced tags, Function grouping explains how to sync', async ({ pag
   const untagged = { ...fixtures.compare, cards: fixtures.compare.cards.map((c) => ({ ...c, functions: [], oracle_tags: [] })) };
   await mockApi(page, { '/api/edhrec/compare': () => ({ json: untagged }) });
   await page.goto(`${COMPARE_URL}&groupBy=function`);
-  await expect(page.getByRole('note')).toContainText('No Scryfall function tags yet');
+  await expect(page.getByRole('note')).toContainText('No card functions yet');
+  await expect(page.getByRole('link', { name: 'Sync card functions' })).toHaveAttribute('href', '/jobs');
   await expect(page.getByRole('link', { name: 'Sync card and art tags' })).toHaveAttribute('href', '/jobs');
   await expect(page.locator('section[aria-labelledby="col-a_only"]').getByRole('heading', { name: /^No tagged function/, level: 3 })).toBeVisible();
 });

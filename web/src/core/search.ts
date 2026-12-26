@@ -94,7 +94,7 @@ export const collectionSearch = z.object({
   /** Unchecked card-type traits (core/collection.ts TRAITS keys). */
   exclude: list(z.string()).catch([]).default([]),
   q: z.string().catch('').default(''),
-  /** Scryfall Tagger function roots to keep (OR); empty = all. */
+  /** Function groups to keep (OR); empty = all. */
   fn: list(z.string()).catch([]).default([]),
   /** Scryfall Tagger oracle-tag slugs to keep (any of; each rolls up its child tags). */
   ot: list(z.string()).catch([]).default([]),

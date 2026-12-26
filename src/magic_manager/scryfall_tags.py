@@ -11,9 +11,10 @@ stable key; slugs/labels can be renamed), ``slug``, ``label``, the hierarchy
 ``{oracle_id, weight}``. ``sync`` fully re-derives ``scryfall_tags`` +
 ``card_oracle_tags`` from the file (idempotent).
 
-On top of the raw tags sit curated FUNCTION roots (``config/function_tags.toml``:
-Ramp, Card draw, Removal, …). A card's functions = every root whose subtree tags
-it (:func:`roll_up`). :func:`card_summaries` is the ONE batched lookup consumers
+On top sit curated FUNCTION roots (``config/function_tags.toml``: Ramp, Card
+draw, Removal, …), most of them defined by the app's own card functions
+(``card_function_tags``, V40) and the rest by Tagger subtrees; :func:`_groups`
+is the one rule. :func:`card_summaries` is the ONE batched lookup consumers
 (e.g. ``edhrec.compare_commanders``) call for functions + top preview tags.
 """
 from __future__ import annotations
@@ -75,10 +76,14 @@ class Tag:
 @dataclass(frozen=True)
 class FunctionRoot:
     """A curated function root resolved against the local tag hierarchy:
-    ``tag_ids`` is the root tag(s) PLUS every descendant."""
+    ``tag_ids`` is the root tag(s) PLUS every descendant. With ``function_ids``
+    (card functions) the root is those plus ``keep_ids`` (the subtrees of its
+    ``keep`` tags) once the stored card functions have them; without, its tags alone."""
     key: str
     label: str
     tag_ids: frozenset[str]
+    function_ids: frozenset[str] = frozenset()
+    keep_ids: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -253,11 +258,15 @@ def function_roots(*, conn: sqlite3.Connection | None = None,
     out = []
     for r in cfg["roots"]:
         ids: set[str] = set()
+        keep: set[str] = set()
         for ref in r["tags"]:
             tid = _resolve_ref(h, ref)
             if tid:
-                ids |= h.subtree(tid)
-        out.append(FunctionRoot(r["key"], r["label"], frozenset(ids)))
+                sub = h.subtree(tid)
+                ids |= sub
+                keep |= sub if ref.get("keep") else set()
+        out.append(FunctionRoot(r["key"], r["label"], frozenset(ids),
+                                frozenset(r.get("functions") or ()), frozenset(keep)))
     return out
 
 
@@ -272,6 +281,38 @@ def _taggings(c: sqlite3.Connection, oracle_ids: Sequence[str]) -> dict[str, lis
              f"WHERE oracle_id IN ({','.join('?' * len(chunk))})")
         for oid, tid, w in c.execute(q, chunk):
             out.setdefault(oid, []).append((tid, w))
+    return out
+
+
+def _groups(c: sqlite3.Connection, roots: Sequence[FunctionRoot], oracle_ids: Sequence[str],
+            raw: dict[str, list[tuple[str, str | None]]]) -> dict[str, list[str]]:
+    """``{oracle_id: [root_key…]}`` in config order — the ONE rule for which
+    function roots a card is in. A root with card functions: any of them (their
+    parents are stored rows, so a group id matches everything below it) or any
+    ``keep`` tag. Any other root is its tags; so is one naming an id the table has
+    no card for (never synced, or synced before the catalog had that function —
+    every function has cards). Cards in no root are absent."""
+    stored = {f for f in {f for r in roots for f in r.function_ids}
+              if c.execute("SELECT 1 FROM card_function_tags WHERE function_id = ? LIMIT 1", (f,)).fetchone()}
+    by_function = {r.key for r in roots if r.function_ids and r.function_ids <= stored}
+    wanted = sorted({f for r in roots if r.key in by_function for f in r.function_ids})
+    ids = list(dict.fromkeys(o for o in oracle_ids if o))
+    fns: dict[str, set[str]] = {}
+    if wanted:
+        size = _CHUNK - len(wanted)
+        for i in range(0, len(ids), size):
+            chunk = ids[i:i + size]
+            for oid, fid in c.execute(
+                    f"SELECT oracle_id, function_id FROM card_function_tags WHERE oracle_id IN ({','.join('?' * len(chunk))})"
+                    f" AND +function_id IN ({','.join('?' * len(wanted))})", [*chunk, *wanted]):
+                fns.setdefault(oid, set()).add(fid)
+    out: dict[str, list[str]] = {}
+    for oid in ids:
+        tids, fids = {t for t, _ in raw.get(oid, ())}, fns.get(oid, set())
+        keys = [r.key for r in roots
+                if ((r.function_ids & fids or r.keep_ids & tids) if r.key in by_function else r.tag_ids & tids)]
+        if keys:
+            out[oid] = keys
     return out
 
 
@@ -293,18 +334,11 @@ def tags_for_oracles(oracle_ids: Iterable[str], *,
 
 def roll_up(oracle_ids: Iterable[str], roots: Sequence[FunctionRoot] | None = None, *,
             conn: sqlite3.Connection | None = None) -> dict[str, list[str]]:
-    """``{oracle_id: [root_key…]}`` — each card's function roots (config order)
-    via the tag hierarchy. Cards with no function are absent."""
+    """``{oracle_id: [root_key…]}`` — each card's function roots (:func:`_groups`)."""
+    ids = list(oracle_ids)
     with db.transaction(conn) as c:
         roots = roots if roots is not None else function_roots(conn=c)
-        raw = _taggings(c, list(oracle_ids))
-    out: dict[str, list[str]] = {}
-    for oid, pairs in raw.items():
-        tids = {t for t, _ in pairs}
-        keys = [r.key for r in roots if r.tag_ids & tids]
-        if keys:
-            out[oid] = keys
-    return out
+        return _groups(c, roots, ids, _taggings(c, ids))
 
 
 def card_summaries(oracle_ids: Iterable[str], *,
@@ -312,7 +346,7 @@ def card_summaries(oracle_ids: Iterable[str], *,
                    limit: int | None = None) -> dict[str, CardTagSummary]:
     """ONE batched lookup → ``{oracle_id: CardTagSummary(functions, tags)}``.
 
-    ``functions`` = rolled-up root keys; ``tags`` = the top
+    ``functions`` = its function roots (:func:`_groups`); ``tags`` = the top
     ``preview_limit`` tags for a card preview: strongest weight first, then tags
     inside a function subtree, then label — skipping structural/meta subtrees
     (``preview_exclude``) unless the tag is ALSO inside a function subtree (e.g.
@@ -322,14 +356,15 @@ def card_summaries(oracle_ids: Iterable[str], *,
     with db.transaction(conn) as c:
         h = _hierarchy(c)
         roots = function_roots(conn=c, _h=h)
-        raw = _taggings(c, list(oracle_ids))
+        ids = list(oracle_ids)
+        raw = _taggings(c, ids)
+        groups = _groups(c, roots, ids, raw)
     excluded = _excluded(h)
     functional = frozenset().union(*(r.tag_ids for r in roots)) if roots else frozenset()
     limit = max(0, cfg["preview_limit"] if limit is None else limit)
     out: dict[str, CardTagSummary] = {}
-    for oid, pairs in raw.items():
-        tids = {t for t, _ in pairs}
-        funcs = [r.key for r in roots if r.tag_ids & tids]
+    for oid in dict.fromkeys((*raw, *groups)):
+        pairs, funcs = raw.get(oid, []), groups.get(oid, [])
         cands = [(tid, w) for tid, w in pairs
                  if tid in h.by_id and (tid not in excluded or tid in functional)]
         cands.sort(key=lambda p: (-WEIGHT_RANK.get(p[1] or "", 1),

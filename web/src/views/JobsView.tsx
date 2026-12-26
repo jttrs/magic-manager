@@ -83,13 +83,13 @@ export function JobsView() {
       </SideSection>
     </form>
     <SideSection title="Sync card and art tags">
-      <p className="text-sm leading-relaxed text-on-chrome-muted">Download Scryfall’s daily oracle-tag file so Commanders can group cards by function.</p>
+      <p className="text-sm leading-relaxed text-on-chrome-muted">Download Scryfall’s daily tag files, for the Card tags filter, art tags and a few of the function groups.</p>
       <Button type="button" disabled={submitting || !tagsOk} onClick={onSyncTags}>Sync tags</Button>
       {!tagsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
       {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}
     </SideSection>
     <SideSection title="Sync card functions">
-      <p className="text-sm leading-relaxed text-on-chrome-muted">Work out what every card does from its rules text, for the Card functions filter. Run it after a new set comes out; it takes about a minute.</p>
+      <p className="text-sm leading-relaxed text-on-chrome-muted">Work out what every card does from its rules text, for the Card functions filter and for grouping cards by function. Run it after a new set comes out; it takes about a minute.</p>
       <Button type="button" disabled={submitting || !functionsOk} onClick={onSyncFunctions}>Sync functions</Button>
       {!functionsOk && <p className="text-sm text-on-chrome-muted">{ADMIN_JOB_NOTE}</p>}
       {functionError && <p role="alert" className="text-sm text-danger">{functionError}</p>}

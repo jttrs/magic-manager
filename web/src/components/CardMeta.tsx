@@ -1,7 +1,7 @@
 import type { GuideCard } from '../core/guideCard';
 import { CardArt } from './CardFace';
 
-/** Hover preview: card art, then (never over the art) its Tagger functions + top tags. */
+/** Hover preview: card art, then (never over the art) its functions + top Scryfall tags. */
 export function CardPreview({ card }: { card: GuideCard }) {
   const fns = card.functions ?? [];
   const tags = card.oracleTags ?? [];
