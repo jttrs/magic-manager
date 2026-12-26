@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import html as htmllib
 import json
@@ -31,6 +32,8 @@ from . import owner_machine, storepage, vendors
 PACE_SECONDS = 1.0
 CACHE_SECONDS = 30 * 60
 OSASCRIPT_TIMEOUT = 30
+WAKE_PROBE_TIMEOUT = 5     # an awake tab answers at once; a sleeping one never does
+WAKE_LOAD_SECONDS = 25
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36 magic-manager/0.1"
 
 _last_hit: dict[str, float] = {}
@@ -139,7 +142,7 @@ tell application "Google Chrome"
   repeat with w in windows
     repeat with t in tabs of w
       if (URL of t) is "{url}" then
-        return execute t javascript "{js}"
+        {action}
       end if
     end repeat
   end repeat
@@ -148,13 +151,13 @@ end tell
 '''
 
 
-def _osascript(script: str) -> str:
+def _osascript(script: str, timeout: float = OSASCRIPT_TIMEOUT) -> str:
     owner_machine.require("deals.mac_tabs")  # the server Mac's Chrome: off for everyone when hosted
     try:
         res = subprocess.run(["osascript", "-e", script], text=True, capture_output=True, check=False,
-                             timeout=OSASCRIPT_TIMEOUT)
+                             timeout=timeout)
     except subprocess.TimeoutExpired as e:
-        raise TabUnreadable(f"Chrome didn’t answer in {OSASCRIPT_TIMEOUT} s — close any open Chrome dialog "
+        raise TabUnreadable(f"Chrome didn’t answer in {timeout:g} s — close any open Chrome dialog "
                             "and read again") from e
     if res.returncode != 0:
         err = res.stderr.strip()
@@ -176,11 +179,56 @@ def read_tab(url: str, *, runner: Callable[[str], str] | None = None) -> tuple[s
 def run_in_tab(url: str, js: str, *, gone: str, runner: Callable[[str], str] | None = None) -> dict:
     """The JSON ``js`` returns from the open Chrome tab at exactly ``url`` (the
     one tab reader: store pages, articles). Raises :class:`TabGone` with ``gone``."""
-    esc = lambda s: s.replace("\\", "\\\\").replace('"', '\\"')  # noqa: E731
-    out = (runner or _osascript)(_TAB_SCRIPT.format(url=esc(url), js=esc(js)))
+    return json.loads(_tell_tab(url, f'return execute t javascript "{_as_str(js)}"', gone=gone, runner=runner))
+
+
+def _as_str(s: str) -> str:
+    """``s`` as the inside of an AppleScript string literal."""
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _tell_tab(url: str, action: str, *, gone: str, runner: Callable[[str], str] | None = None) -> str:
+    """Run one AppleScript ``action`` on the open tab ``t`` at exactly ``url``."""
+    out = (runner or _osascript)(_TAB_SCRIPT.format(url=_as_str(url), action=action))
     if out == "__GONE__" or not out:
         raise TabGone(gone)
-    return json.loads(out)
+    return out
+
+
+def wake_tab(url: str, *, gone: str, reload: bool = False, runner: Callable[[str], str] | None = None) -> None:
+    """Make the open tab at exactly ``url`` readable. Chrome puts background tabs
+    to sleep (Memory Saver), and a sleeping tab never answers a read: it is
+    reloaded in place, never brought to the front. ``reload`` reloads an awake
+    tab too. Raises :class:`TabGone`, or :class:`TabUnreadable` when the page
+    doesn't finish loading."""
+    probe = runner or (lambda script: _osascript(script, timeout=WAKE_PROBE_TIMEOUT))
+
+    def ready() -> bool:
+        d = run_in_tab(url, "JSON.stringify({ready: document.readyState, old: !!window.__mmOld})", gone=gone, runner=probe)
+        return d["ready"] == "complete" and not d.get("old")
+
+    asleep = False
+    if not reload:
+        try:
+            if ready():
+                return
+        except TabUnreadable:
+            asleep = True
+    if reload or asleep:
+        # The old page keeps answering until the new one arrives: mark it, so it can't pass for the new one.
+        if not asleep:  # asleep: there is no old page
+            with contextlib.suppress(TabUnreadable):
+                run_in_tab(url, "JSON.stringify({old: window.__mmOld = true})", gone=gone, runner=probe)
+        _tell_tab(url, 'reload t\n        return "ok"', gone=gone, runner=probe)
+    deadline = time.monotonic() + WAKE_LOAD_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        try:
+            if ready():
+                return
+        except (TabUnreadable, TabGone, json.JSONDecodeError):  # still loading
+            continue
+    raise TabUnreadable("the tab didn’t finish loading — click into it in Chrome, then read again")
 
 
 def page_from_extract(data: dict) -> tuple[str, str]:

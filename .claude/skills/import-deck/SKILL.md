@@ -1,6 +1,6 @@
 ---
 name: import-deck
-description: "Read a deck from Moxfield, Archidekt, MTGGoldfish, ManaBox, or Scryfall into the local DB (creating/appending a deck), or push a local deck back to Moxfield. Archidekt/MTGGoldfish/ManaBox/Scryfall fetch directly; Moxfield uses a Playwright browser session (Cloudflare-gated) with a clipboard-bookmarklet + UI-export fallback. Re-pulling a deck already imported from a source is refused unless --force (which replaces its cards). Triggers: \"import my moxfield/archidekt/mtggoldfish/manabox/scryfall deck\", \"pull this deck <url>\", \"add this decklist from <url>\", \"load <deck url> into a deck\", \"push <deck> to moxfield\", \"sync <deck> to moxfield\"."
+description: "Read a deck from Moxfield, Archidekt, MTGGoldfish, ManaBox, Scryfall, or MythicHub into the local DB (creating/appending a deck), or push a local deck back to Moxfield. Archidekt/MTGGoldfish/ManaBox/Scryfall fetch directly; Moxfield uses a Playwright browser session (Cloudflare-gated) with a clipboard-bookmarklet + UI-export fallback. Re-pulling a deck already imported from a source is refused unless --force (which replaces its cards). Triggers: \"import my moxfield/archidekt/mtggoldfish/manabox/scryfall/mythichub deck\", \"pull this deck <url>\", \"add this decklist from <url>\", \"load <deck url> into a deck\", \"push <deck> to moxfield\", \"sync <deck> to moxfield\"."
 ---
 
 # import-deck
@@ -11,9 +11,9 @@ lives in `scripts/import_deck.py`, the resolve+write lives in
 `src/magic_manager/decksource.py` behind `mm deck import-deck`, and this skill only
 wires the pipeline and relays output.
 
-## Read a deck (Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall → DB)
+## Read a deck (Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub → DB)
 
-One pipeline for all five. `import_deck.py` detects the source from the URL and
+One pipeline for all six. `import_deck.py` detects the source from the URL and
 fetches; the CLI resolves cards against Scryfall and writes them:
 
 ```
@@ -38,6 +38,13 @@ cards to the deck) stays a separate, explicit `mm deck compose <slug>`.
   Full printing fidelity (scryfall_id + set + CN + foil). Sections map
   commanders→commander, nonlands/lands→main, maybeboard→maybe; the "outside"
   (considering) bucket is skipped. Carries no author.
+- **MythicHub** (`mythichub.com/decks/<uuid>`) — read from the deck's tab **already
+  open in the user's Chrome** (macOS; Chrome → View → Developer → *Allow JavaScript
+  from Apple Events*). The site refuses plain fetches, so with no open tab the script
+  says to open the deck first. A sleeping tab is reloaded in place; an awake one is
+  read as it was loaded, so a deck edited in that tab needs a reload by the user first. Full printing
+  fidelity + author. Fetch these before or after Moxfield decks, never at the same
+  time: the Chrome window Moxfield opens hides the user's tabs from the script.
 - **Moxfield** (`moxfield.com/decks/<id>`) — Cloudflare-gated; `import_deck.py` drives
   a real (headed) Chrome via Playwright and intercepts the deck page's own api2 call
   (clears Cloudflare with no interaction). A browser window flashes briefly — that's

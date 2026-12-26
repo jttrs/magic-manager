@@ -9,6 +9,11 @@ Covers, with no network (scryfall.collection is monkeypatched via fake_scryfall)
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from magic_manager import decksource
@@ -30,6 +35,12 @@ from magic_manager import decksource
     # Scryfall — the @user segment precedes 'decks'; the uuid (with '-') survives.
     ("https://scryfall.com/@fakeality/decks/438f7793-6d9d-49c3-bcfb-92ea42e00141",
      "scryfall", "438f7793-6d9d-49c3-bcfb-92ea42e00141"),
+    ("https://mythichub.com/decks/4144944c-f224-4c27-913c-597677de4fab?utm_source=spotlight_image&utm_medium=qr",
+     "mythichub", "4144944c-f224-4c27-913c-597677de4fab"),
+    # A uuid whose first block is all digits is not an Archidekt "<id>-<slug>".
+    ("https://mythichub.com/decks/41449440-f224-4c27-913c-597677de4fab",
+     "mythichub", "41449440-f224-4c27-913c-597677de4fab"),
+    ("https://archidekt.com/decks/123-a-b-c-d", "archidekt", "123"),
 ])
 def test_source_and_id(url, src, deck_id):
     assert decksource.source_of(url) == src
@@ -118,6 +129,42 @@ def test_parse_archidekt_categories_and_modifier():
     # A non-reserved category → mainboard, but the category string is preserved.
     assert by_board["main"]["qty"] == 4
     assert by_board["main"]["category"] == "Ramp"
+
+
+def test_archidekt_tokens_category_only_holds_tokens_that_are_tokens(tmp_db, fake_scryfall, make_card):
+    """Builders file token MAKERS under "Tokens": those are deck cards."""
+    def item(sid, name, cats, layout):
+        oracle = {"name": name} | ({"layout": layout} if layout else {})
+        return {"quantity": 1, "modifier": "Normal", "categories": cats,
+                "card": {"uid": sid, "collectorNumber": sid, "edition": {"editioncode": "tst"}, "oracleCard": oracle}}
+
+    data = {"cards": [item("1", "Doubling Season", ["Tokens"], "normal"), item("2", "Saproling", ["Tokens"], "token"),
+                      item("3", "Mycoloth", ["Tokens", "Maybeboard"], "normal")]}
+    assert [c["board"] for c in decksource.parse_archidekt(data)] == ["main", "token", "maybe"]
+
+    # Without layouts (the companion's payload) the resolved card settles it.
+    for i in data["cards"]:
+        del i["card"]["oracleCard"]["layout"]
+    cards = decksource.parse_archidekt(data)
+    assert [c["board"] for c in cards] == ["main", "main", "maybe"]
+    fake_scryfall(collection_found=[
+        make_card(id="1", set="tst", collector_number="1", name="Doubling Season"),
+        make_card(id="2", set="ttst", collector_number="2", name="Saproling", layout="token"),
+        make_card(id="3", set="tst", collector_number="3", name="Mycoloth"),
+    ])
+    decksource.import_deck(cards, slug="toks")
+    from magic_manager import decks as decks_mod
+    assert {r.scryfall_id: r.board for r in decks_mod.deck_show("toks")} == {"1": "main", "2": "token", "3": "maybe"}
+
+
+def test_archidekt_categories_left_out_of_the_deck_are_maybes():
+    def item(name, cats):
+        return {"quantity": 1, "categories": cats, "card": {"uid": name, "oracleCard": {"name": name, "layout": "normal"}}}
+
+    data = {"categories": [{"name": "Extras", "includedInDeck": False}, {"name": "Ramp", "includedInDeck": True},
+                           {"name": "Commander", "includedInDeck": True}],
+            "cards": [item("a", ["Extras"]), item("b", ["Ramp", "Extras"]), item("c", ["Commander"]), item("d", [])]}
+    assert [c["board"] for c in decksource.parse_archidekt(data)] == ["maybe", "main", "commander", "main"]
 
 
 def test_parse_mtggoldfish_delegates_to_parse_text():
@@ -265,6 +312,12 @@ def test_parse_manabox_etched_is_foil():
     cards = decksource.parse_manabox(html_text)
     anger = next(c for c in cards if c["name"] == "Anger")
     assert anger["finish"] == "foil"  # Etched also maps to foil
+
+
+def test_parse_manabox_maybeboard_stays_out_of_the_deck():
+    text = _MANABOX_HTML.replace("boardCategory&quot;:[0,3]", "boardCategory&quot;:[0,5]")
+    assert text != _MANABOX_HTML
+    assert {c["board"] for c in decksource.parse_manabox(text)} == {"commander", "maybe"}
 
 
 def test_deck_name_manabox():
@@ -447,3 +500,182 @@ def test_import_deck_bad_identifier_does_not_sink_batch(tmp_db, monkeypatch, mak
     res = decksource.import_deck(cards, slug="bad-batch", name="BB")  # must NOT raise
     assert res["added"] == 1
     assert len(res["not_found"]) == 1 and res["not_found"][0]["name"] == "Bad"
+
+
+# ---------------------------------------------------------------------------
+# MythicHub — the deck data embedded in the page, read from the open Chrome tab
+# ---------------------------------------------------------------------------
+
+_MH = json.loads((Path(__file__).parent / "fixtures" / "decks" / "mythichub_deck.json").read_text(encoding="utf-8"))
+
+
+def test_parse_mythichub_real_deck():
+    p = decksource.payload_from_mythichub(_MH["deck"])
+    assert (p["source"], p["id"], p["author"]) == ("mythichub", "b4fb2a82-9a2a-471e-a10d-2253983bcecf", "kiyootie_pie")
+    assert [(c["name"], c["qty"], c["board"], c["finish"], c["set"], c["collector_number"]) for c in p["cards"]] == [
+        ("Kodama of the East Tree", 1, "commander", "foil", "CMR", "239"),
+        ("Ishai, Ojutai Dragonspeaker", 1, "commander", "foil", "BLC", "89"),
+        ("Risen Reef", 1, "side", "nonfoil", "ECC", "132"),
+        ("Giver of Runes", 1, "main", "foil", "H1R", "3"),  # etched counts as foil
+        ("Forest", 2, "main", "nonfoil", "NEO", "301"),
+        ("Knight of the Reliquary", 1, "main", "foil", "DDG", "1"),
+    ]
+    assert p["cards"][0]["scryfall_id"] == "af5105ee-09e2-4344-ab39-00f0e9034c47"
+
+
+def test_parse_mythichub_refuses_an_unknown_section():
+    deck = {"cards": [{"amount": 1, "finish": "nonfoil", "role": "ATTIC", "multiverseCard": {"name": "Sol Ring"}}]}
+    with pytest.raises(ValueError, match="'Sol Ring' in an unknown section .ATTIC"):
+        decksource.parse_mythichub(deck)
+
+
+@pytest.fixture()
+def mythichub_tab(monkeypatch):
+    """The import script with a fake Chrome: one MythicHub tab whose page reads
+    return ``answers`` in turn."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "scripts"))
+    import import_deck
+    from magic_manager import browser_launch, storefetch, tabs
+    url = f"https://mythichub.com/decks/{_MH['deck']['id']}?utm_medium=qr"
+    state = {"answers": [], "wakes": [], "tabs": [("https://mythichub.com/", "Home", 1, 1), ("https://mythichub.com/decks", "Decks", 1, 2), (url, "Deck", 1, 3)]}
+    monkeypatch.setattr(browser_launch, "refused", lambda: False)
+    monkeypatch.setattr(tabs, "read_tabs", lambda *_a, **_k: tabs.collect(state["tabs"], browser="chrome"))
+    monkeypatch.setattr(storefetch, "wake_tab", lambda u, *, gone, reload=False: state["wakes"].append((u, reload)))
+    monkeypatch.setattr(storefetch, "run_in_tab", lambda u, js, *, gone: state["answers"].pop(0))
+    return import_deck, state, url
+
+
+def test_fetch_mythichub_reads_the_open_tab(mythichub_tab):
+    script, state, url = mythichub_tab
+    state["answers"] = [_MH]
+    cards, name, author = script.fetch_mythichub(_MH["deck"]["id"])
+    assert (len(cards), name, author) == (6, _MH["deck"]["name"], "kiyootie_pie")
+    assert state["wakes"] == [(url, False)]
+
+
+def test_fetch_mythichub_reloads_a_page_holding_another_decks_data(mythichub_tab):
+    script, state, url = mythichub_tab
+    state["answers"] = [{"title": "Deck", "state": "absent", "deck": None}, _MH]
+    assert len(script.fetch_mythichub(_MH["deck"]["id"])[0]) == 6
+    assert state["wakes"] == [(url, False), (url, True)]
+
+
+def test_fetch_mythichub_failures_say_what_to_do(mythichub_tab, monkeypatch):
+    from magic_manager import browser_launch, scraper_health
+    script, state, _ = mythichub_tab
+    did = _MH["deck"]["id"]
+    state["answers"] = [{"title": "Just a moment...", "state": "unloaded", "deck": None}] * 2
+    with pytest.raises(RuntimeError, match="finish the check in the tab") as e:
+        script.fetch_mythichub(did)
+    assert scraper_health.classify_error(str(e.value)) == ("unverified", "scrape.blocked")
+    state["answers"] = [{"title": "Not found", "state": "absent", "deck": None}] * 2
+    with pytest.raises(RuntimeError, match="private or removed") as e:
+        script.fetch_mythichub(did)
+    assert scraper_health.classify_error(str(e.value))[0] == "unverified"  # never flags the importer down
+    state["answers"] = [{"title": "mythichub.com", "state": "unloaded", "deck": None}] * 2  # offline / error page
+    with pytest.raises(RuntimeError, match="didn't load") as e:
+        script.fetch_mythichub(did)
+    assert scraper_health.classify_error(str(e.value))[0] == "unverified"
+    state["answers"] = [{"title": "Deck", "state": "changed", "deck": None}] * 2  # changed page → "no cards parsed" → flagged
+    assert script.fetch_mythichub(did)[0] == []
+    state["tabs"] = []
+    with pytest.raises(RuntimeError, match="Open the MythicHub deck in Chrome"):
+        script.fetch_mythichub(did)
+    monkeypatch.setattr(browser_launch, "refused", lambda: True)
+    with pytest.raises(RuntimeError, match="paste the list"):
+        script.fetch_mythichub(did)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="runs the page script under node")
+def test_mythichub_page_script_reads_the_embedded_data(mythichub_tab):
+    script, _, _ = mythichub_tab
+    deck = _MH["deck"]
+
+    def read(data):
+        el = "null" if data is None else json.dumps({"textContent": data if isinstance(data, str) else json.dumps(data)})
+        js = f"globalThis.document = {{title: 'T', getElementById: () => ({el})}}; console.log({script._MYTHICHUB_JS % deck['id']})"
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30, check=True)
+        return json.loads(out.stdout)
+
+    def page(*decks, route="/decks/[deckId]"):
+        return {"page": route, "props": {"pageProps": {"trpcState": {"json": {"queries": [{"state": {"data": d}} for d in decks]}}}}}
+
+    assert read(page(None, {**deck, "secret": 1})) == {"title": "T", "state": "deck", "deck": deck}
+    assert read(page({**deck, "id": "another"}))["state"] == "absent"
+    assert read({"page": "/404", "props": {}})["state"] == "absent"
+    assert read({"page": "/_error", "props": {}})["state"] == "unloaded"
+    assert read(None)["state"] == "unloaded"
+    assert read({"page": "/decks/[deckId]", "props": {}})["state"] == "changed"
+    assert read(page({**deck, "cards": {}})) == {"title": "T", "state": "changed", "deck": None}
+
+
+@pytest.mark.parametrize("error, outcome", [
+    (json.JSONDecodeError("Expecting value", "<html>", 0), ("fail", "scrape.shape_changed")),
+    (ValueError("MythicHub put 'X' in an unknown section (NEW)"), ("fail", "scrape.shape_changed")),
+    (RuntimeError("deck is empty"), ("unverified", "scrape.empty_deck")),
+])
+def test_import_script_failures_keep_their_health_code(mythichub_tab, monkeypatch, capsys, error, outcome):
+    from magic_manager import scraper_health
+    script, _, url = mythichub_tab
+
+    def fail(_id):
+        raise error
+    monkeypatch.setattr(script, "fetch_mythichub", fail)
+    monkeypatch.setattr("sys.argv", ["import_deck.py", url])
+    assert script.main() == 1
+    assert scraper_health.classify_error(capsys.readouterr().err.strip().splitlines()[-1]) == outcome
+
+
+def test_wake_tab_waits_for_the_new_page_after_a_reload(monkeypatch):
+    from magic_manager import storefetch
+    monkeypatch.setattr(storefetch.time, "sleep", lambda _s: None)
+    page = {"old": False, "after": None}
+    reads = []
+
+    def run(script):
+        if "reload t" in script:
+            page["after"] = 2  # two more answers from the old page, then a half-loaded one
+            return "ok"
+        if "__mmOld = true" in script:
+            page["old"] = True
+            return '{"old": true}'
+        reads.append(1)
+        if page["after"]:
+            page["after"] -= 1
+            return json.dumps({"ready": "complete", "old": page["old"]})
+        if page["after"] == 0:
+            page.update(after=None, old=False)
+            return "missing value"
+        return '{"ready": "complete", "old": false}'
+
+    storefetch.wake_tab("https://x.test/a", gone="gone", reload=True, runner=run)
+    assert len(reads) == 4
+    monkeypatch.setattr(storefetch, "WAKE_LOAD_SECONDS", 0)
+    with pytest.raises(storefetch.TabUnreadable, match="finish loading"):
+        storefetch.wake_tab("https://x.test/a", gone="gone", reload=True, runner=run)
+
+
+def test_wake_tab_reloads_only_a_tab_that_does_not_answer(monkeypatch):
+    from magic_manager import storefetch
+    monkeypatch.setattr(storefetch.time, "sleep", lambda _s: None)
+    calls = []
+
+    def chrome(asleep):
+        def run(script):
+            if "reload t" in script:
+                calls.append("reload")
+                asleep.clear()
+                return "ok"
+            calls.append("read")
+            if asleep:
+                raise storefetch.TabUnreadable("no answer")
+            return '{"ready": "complete"}'
+        return run
+
+    storefetch.wake_tab("https://x.test/a", gone="gone", runner=chrome([]))
+    assert calls == ["read"]
+    calls.clear()
+    storefetch.wake_tab("https://x.test/a", gone="gone", runner=chrome([1]))
+    assert calls == ["read", "reload", "read"]
+    with pytest.raises(storefetch.TabGone, match="gone"):
+        storefetch.wake_tab("https://x.test/a", gone="gone", reload=True, runner=lambda _s: "__GONE__")

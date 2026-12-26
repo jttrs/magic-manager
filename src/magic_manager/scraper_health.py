@@ -107,9 +107,9 @@ def reported_key(code: str, store: str | None = None) -> str:
         key = key.format(store=store)
     return key
 
-DECK_SOURCES = ("archidekt", "mtggoldfish", "manabox", "scryfall", "moxfield")
+DECK_SOURCES = ("archidekt", "mtggoldfish", "manabox", "scryfall", "moxfield", "mythichub")
 _DECK_SITE_NAMES = {"archidekt": "Archidekt", "mtggoldfish": "MTGGoldfish", "manabox": "ManaBox",
-                    "scryfall": "Scryfall", "moxfield": "Moxfield"}
+                    "scryfall": "Scryfall", "moxfield": "Moxfield", "mythichub": "MythicHub"}
 
 
 @dataclass(frozen=True)
@@ -361,7 +361,7 @@ def classify_error(text: str, *, missing: Outcome = "unverified",
         return "unverified", "scrape.empty_deck"
     if re.search(r"no cards parsed", t, re.I):
         return "fail", "scrape.no_cards"
-    if re.search(r"non-JSON|JSONDecodeError|KeyError|TypeError|AttributeError|IndexError", t):
+    if re.search(r"non-JSON|in an unknown section|JSONDecodeError|KeyError|TypeError|AttributeError|IndexError", t):
         return "fail", "scrape.shape_changed"
     m = _HTTP.search(t)
     status = int(m.group(1)) if m else None
