@@ -20,7 +20,8 @@ count, value, art and free-card coverage known. :func:`ensure_read` is the one
 network step (run it as a job). Every other read here is local.
 
 Coverage. Each recipe on its own against FREE copies (owned minus pledged,
-finish-agnostic, :func:`inventory.free_quantities`) — two recipes sharing a card
+finish-agnostic, :func:`inventory.free_quantities`; any printing of the card counts
+where the deck's printing policy says so, :mod:`printing_policy`) — two recipes sharing a card
 both count the same free copy. ``status`` = build (nothing short) / close
 (≤ ``CLOSE_SHORT``) / far.
 """
@@ -31,7 +32,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Iterable, Literal
 
-from . import addcards, db, deck_view, decks, inventory, mtgjson, sets, util
+from . import addcards, db, deck_view, decks, inventory, mtgjson, printing_policy, sets, util
 
 # A recipe this many cards short of free copies (or fewer) is "close".
 CLOSE_SHORT = 3
@@ -159,21 +160,23 @@ def _owned_file_names() -> dict[str, str]:
     return out
 
 
-def _deck_needs(slugs: list[str]) -> dict[str, dict[str, int]]:
-    """slug → playable ``{scryfall_id: copies}`` of its current version."""
+def _deck_needs(slugs: list[str]) -> dict[str, dict[tuple[str, bool], int]]:
+    """slug → playable ``{(scryfall_id, any printing fills it): copies}`` of its
+    current version."""
     if not slugs:
         return {}
     boards = ",".join(f"'{b}'" for b in decks.PLAYABLE_BOARDS)
-    out: dict[str, dict[str, int]] = defaultdict(dict)
+    out: dict[str, dict[tuple[str, bool], int]] = defaultdict(dict)
+    any_sql = f"({printing_policy.EFFECTIVE_SQL} != 'exact' AND dc.keep_exact = 0)"
     with db.connect() as conn:
         for i in range(0, len(slugs), 500):
             part = slugs[i:i + 500]
             ph = ",".join("?" * len(part))
             for r in conn.execute(
-                f"SELECT d.slug, dc.scryfall_id, SUM(dc.count) AS n FROM decks d "
+                f"SELECT d.slug, dc.scryfall_id, {any_sql} AS anyp, SUM(dc.count) AS n FROM decks d "
                 f"JOIN deck_cards dc ON dc.deck_version_id = d.current_version_id AND dc.board IN ({boards}) "
-                f"WHERE d.slug IN ({ph}) GROUP BY d.slug, dc.scryfall_id", part):
-                out[r["slug"]][r["scryfall_id"]] = int(r["n"])
+                f"WHERE d.slug IN ({ph}) GROUP BY d.slug, dc.scryfall_id, anyp", part):
+                out[r["slug"]][(r["scryfall_id"], bool(r["anyp"]))] = int(r["n"])
     return dict(out)
 
 
@@ -185,8 +188,8 @@ def _card_facts(ids: Iterable[str]) -> dict[str, dict]:
             part = ids[i:i + 500]
             ph = ",".join("?" * len(part))
             for r in conn.execute(
-                f"SELECT scryfall_id, name, prices_usd, prices_usd_foil, image_uri, color_identity, "
-                f"type_line, cmc FROM cards WHERE scryfall_id IN ({ph})", part):
+                f"SELECT scryfall_id, oracle_id, name, prices_usd, prices_usd_foil, image_uri, color_identity, "
+                f"type_line, cmc, {printing_policy.NOT_PLAY_SQL.format(a='')} AS not_play FROM cards WHERE scryfall_id IN ({ph})", part):
                 out[r["scryfall_id"]] = dict(r)
     return out
 
@@ -302,15 +305,20 @@ def catalog() -> list[dict]:
     unsynced = set(sets.unsynced_set_codes({e.set_code for es in contents.values() for e in es if e.set_code}))
 
     needs = _deck_needs(list(owned_slugs))
-    ids = {sid for n in needs.values() for sid in n} | {e.scryfall_id for es in contents.values() for e in es}
+    ids = {sid for n in needs.values() for sid, _any in n} | {e.scryfall_id for es in contents.values() for e in es}
     facts = _card_facts(ids)
     free = inventory.free_quantities(list(ids))
+    oracle_of = {sid: f["oracle_id"] for sid, f in facts.items() if f["oracle_id"]}
+    free_by_oracle = {oid: fr for oid, (_own, fr) in inventory.card_quantities(
+        oracle_of.get(sid) for n in needs.values() for sid, anyp in n if anyp).items()}
 
+    not_play = {sid for sid, f in facts.items() if f["not_play"]}
     for slug, row in owned_slugs.items():
         need = needs.get(slug) or {}
-        row["color"] = _color(need, facts)
+        row["color"] = _color((sid for sid, _any in need), facts)
         if need:
-            row["have"], row["short"] = coverage(need, free)
+            row["have"], row["short"] = printing_policy.coverage(
+                need, oracle_of, free, free_by_oracle, not_play)
             row["status"] = status(row["short"])
 
     for r in unowned:
@@ -369,6 +377,8 @@ def recipe(file_name: str) -> dict:
             "type_line": f.get("type_line"), "cmc": f.get("cmc"),
             "color_identity": json.loads(ci) if isinstance(ci, str) and ci else (ci or []),
             "pledged_here": 0, "free": free.get(e.scryfall_id, 0),
+            "keep_exact": False, "shown": None, "shown_finish": None,
+            "owned": sum((p.get("owned") or {}).values()),
         })
     return {"recipe": row, "ready": ready, "cards": cards, "unknown": unknown}
 

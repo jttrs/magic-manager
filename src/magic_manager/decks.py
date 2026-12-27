@@ -12,9 +12,9 @@ existing tooling that consumed ``ListRow`` can transition with minimal churn.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from . import db, ingest as ingest_mod, inventory as inv_mod, mtgjson as mtgjson_mod
+from . import db, ingest as ingest_mod, inventory as inv_mod, mtgjson as mtgjson_mod, printing_policy, util
 
 
 # Allowed values mirror the V4 CHECK constraints on ``deck_cards``.
@@ -87,6 +87,8 @@ class Deck:
     # non-'user' rows are re-classified by backfill_kinds.
     kind: str = "deck"
     kind_source: str | None = None
+    # V41: exact | cheapest | generic; NULL = printing_policy.DEFAULT_POLICY.
+    printing_policy: str | None = None
 
 
 @dataclass
@@ -133,6 +135,7 @@ class DeckCardRow:
     prices_usd: float | None
     prices_usd_foil: float | None
     cmc: float | None
+    keep_exact: int = 0    # V41: pinned to this printing whatever the deck's policy
 
     @property
     def unit_price(self) -> float | None:
@@ -193,6 +196,7 @@ def _deck_row_to_dataclass(row) -> Deck:
         source_deck_id=(row["source_deck_id"] if "source_deck_id" in keys else None),
         kind=(row["kind"] if "kind" in keys else "deck"),
         kind_source=(row["kind_source"] if "kind_source" in keys else None),
+        printing_policy=(row["printing_policy"] if "printing_policy" in keys else None),
     )
 
 
@@ -200,7 +204,7 @@ def _fetch_deck(conn, slug: str):
     return conn.execute(
         "SELECT deck_id, slug, name, format, archetype, notes, "
         "created_at, updated_at, source_precon_file_name, precon_state, "
-        "current_version_id, author, source, source_deck_id, kind, kind_source "
+        "current_version_id, author, source, source_deck_id, kind, kind_source, printing_policy "
         "FROM decks WHERE slug = ?",
         (slug,),
     ).fetchone()
@@ -404,7 +408,7 @@ def deck_list() -> list[Deck]:
             """
             SELECT deck_id, slug, name, format, archetype, notes,
                    created_at, updated_at, source_precon_file_name, precon_state,
-                   current_version_id, author, kind, kind_source
+                   current_version_id, author, kind, kind_source, printing_policy
             FROM decks
             ORDER BY slug
             """
@@ -438,6 +442,13 @@ def deck_find_by_source(source: str, source_deck_id: str, *, conn=None) -> Deck 
     return _deck_row_to_dataclass(row) if row else None
 
 
+def pinned_printings(conn, slug: str) -> set[str]:
+    """Printings pinned with ``keep_exact`` in the deck's current version."""
+    return {r[0] for r in conn.execute(
+        "SELECT dc.scryfall_id FROM decks d JOIN deck_cards dc ON dc.deck_version_id = d.current_version_id "
+        "WHERE d.slug = ? AND dc.keep_exact = 1", (slug,))}
+
+
 def deck_replace_cards(slug: str, *, conn=None) -> int:
     """Clear every card in the deck's CURRENT version. Returns the row count deleted.
 
@@ -461,6 +472,7 @@ def deck_show(
     *,
     exclude_boards: tuple[str, ...] = (),
     version_id: int | None = None,
+    shown: bool = False,
 ) -> list[DeckCardRow]:
     """Every card in one version of the deck, joined to ``cards``.
 
@@ -477,6 +489,10 @@ def deck_show(
     default (``None``) resolves the deck's CURRENT version via
     ``decks.current_version_id``. Composition is version-scoped, so ``deck_cards``
     is joined on ``deck_version_id``.
+
+    ``shown`` puts each any-printing row on the printing that stands for it
+    (``printing_policy.shown``: cheapest by default) instead of the stored one —
+    current version only.
     """
     board_filter = ""
     extra_params: list = []
@@ -494,7 +510,7 @@ def deck_show(
         rows = conn.execute(
             f"""
             SELECT ? AS deck_id, ? AS slug, dc.scryfall_id, dc.board, dc.finish,
-                   dc.count,
+                   dc.count, dc.keep_exact,
                    c.name, c.flavor_name, c.set_code, c.collector_number,
                    c.rarity, c.prices_usd, c.prices_usd_foil, c.cmc
             FROM deck_cards dc
@@ -504,7 +520,19 @@ def deck_show(
             """,
             [deck["deck_id"], slug, vid, *extra_params],
         ).fetchall()
-    return [DeckCardRow(**dict(r)) for r in rows]
+        out = [DeckCardRow(**dict(r)) for r in rows]
+        if shown and vid == deck["current_version_id"]:
+            stand = printing_policy.shown(conn, [deck["deck_id"]])
+            ids = list({p.scryfall_id for parts in stand.values() for p, _n in parts})
+            facts = {r["scryfall_id"]: dict(r) for part in util.chunks(ids) for r in conn.execute(
+                "SELECT scryfall_id, name, flavor_name, set_code, collector_number, rarity, prices_usd, "
+                f"prices_usd_foil, cmc FROM cards WHERE scryfall_id IN ({','.join('?' * len(part))})", part)}
+            split = []
+            for r in out:
+                parts = stand.get((r.deck_id, r.scryfall_id, r.board, r.finish))
+                split += [replace(r, finish=p.finish, count=n, **facts[p.scryfall_id]) for p, n in parts] if parts else [r]
+            out = split
+    return out
 
 
 def deck_value(slug: str) -> dict:
@@ -517,7 +545,7 @@ def deck_value(slug: str) -> dict:
     not the tokens that ride along (which are usually $0 and not what a
     collector values the deck by).
     """
-    rows = deck_show(slug, exclude_boards=("token",))
+    rows = deck_show(slug, exclude_boards=("token",), shown=True)
     total = 0.0
     missing_price: list[tuple] = []
     for r in rows:
@@ -887,8 +915,8 @@ def create_version(
         )
         if copy_from_current and prior_version_id is not None:
             conn.execute(
-                "INSERT INTO deck_cards (deck_version_id, scryfall_id, board, finish, count) "
-                "SELECT ?, scryfall_id, board, finish, count "
+                "INSERT INTO deck_cards (deck_version_id, scryfall_id, board, finish, count, keep_exact) "
+                "SELECT ?, scryfall_id, board, finish, count, keep_exact "
                 "FROM deck_cards WHERE deck_version_id = ?",
                 (new_version_id, prior_version_id),
             )
@@ -1141,9 +1169,13 @@ def deck_add_card(
     finish: str,
     count: int,
     *,
+    keep_exact: bool = False,
     conn=None,
 ) -> dict:
     """Add ``count`` of a printing to a deck's board+finish slot.
+
+    ``keep_exact`` pins the card to this printing (V41); adding to a slot that is
+    already pinned leaves it pinned.
 
     If a row already exists for ``(deck_id, scryfall_id, board, finish)`` the
     count is summed (insert-or-add semantics). Returns ``{"action":
@@ -1181,12 +1213,12 @@ def deck_add_card(
         db.require_cards(conn, (scryfall_id,))
         conn.execute(
             """
-            INSERT INTO deck_cards (deck_version_id, scryfall_id, board, finish, count)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO deck_cards (deck_version_id, scryfall_id, board, finish, count, keep_exact)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(deck_version_id, scryfall_id, board, finish) DO UPDATE SET
-                count = ?
+                count = ?, keep_exact = MAX(keep_exact, excluded.keep_exact)
             """,
-            (version_id, scryfall_id, board, finish, new_count, new_count),
+            (version_id, scryfall_id, board, finish, new_count, int(keep_exact), new_count),
         )
         _touch_deck(conn, deck_id)
 
@@ -1394,47 +1426,57 @@ def deck_assign_batch(
         # but the recipe already has as many pledged as it wants. Tokens are
         # excluded so they're never pledged (matches deck_compose_plan). The
         # recipe is version-scoped (V18): pledges reconcile against the deck's
-        # CURRENT version's composition.
-        recipe_caps: dict[str, int] = {}
-        for r in conn.execute(
+        # CURRENT version's composition. In a deck that takes any printing the
+        # cap is per CARD (oracle id), so another printing of it fits the slot.
+        recipe = conn.execute(
             "SELECT scryfall_id, SUM(count) AS total FROM deck_cards "
             "WHERE deck_version_id = ? AND board != 'token' GROUP BY scryfall_id",
             (version_id,),
-        ).fetchall():
-            recipe_caps[r["scryfall_id"]] = r["total"]
-
-        already_assigned: dict[str, int] = {}
-        for r in conn.execute(
+        ).fetchall()
+        assigned = conn.execute(
             "SELECT scryfall_id, SUM(count) AS total FROM deck_assignments "
             "WHERE deck_id = ? GROUP BY scryfall_id",
             (deck_id,),
-        ).fetchall():
-            already_assigned[r["scryfall_id"]] = r["total"]
+        ).fetchall()
+        card_of: dict[str, str] = {}
+        if printing_policy.deck_policy(conn, deck_id) != "exact":
+            card_of = printing_policy.oracles(
+                conn, [r["scryfall_id"] for r in (*recipe, *assigned)] + [sid for sid, _f in deltas])
+        recipe_caps: dict[str, int] = {}
+        for r in recipe:
+            k = card_of.get(r["scryfall_id"], r["scryfall_id"])
+            recipe_caps[k] = recipe_caps.get(k, 0) + r["total"]
 
-        # Sum requested deltas per printing (finish-agnostic for the cap).
-        per_printing_delta: dict[str, int] = {}
+        already_assigned: dict[str, int] = {}
+        for r in assigned:
+            k = card_of.get(r["scryfall_id"], r["scryfall_id"])
+            already_assigned[k] = already_assigned.get(k, 0) + r["total"]
+
+        # Sum requested deltas per capped key (finish-agnostic for the cap).
+        per_key_delta: dict[str, int] = {}
         for (sid, _finish), qty in deltas.items():
-            per_printing_delta[sid] = per_printing_delta.get(sid, 0) + qty
+            k = card_of.get(sid, sid)
+            per_key_delta[k] = per_key_delta.get(k, 0) + qty
 
         shortfalls: list[dict] = []
         recipe_blocked: set[str] = set()
-        for sid, delta in per_printing_delta.items():
-            cap = recipe_caps.get(sid, 0)
-            have = already_assigned.get(sid, 0)
+        for key, delta in per_key_delta.items():
+            cap = recipe_caps.get(key, 0)
+            have = already_assigned.get(key, 0)
             headroom = cap - have
             if delta > headroom:
                 shortfalls.append({
-                    "scryfall_id": sid,
+                    "scryfall_id": next(s for s, _f in deltas if card_of.get(s, s) == key),
                     "finish": "*",
                     "need": delta,
                     "free": max(0, headroom),
                     "kind": "recipe",
                 })
-                recipe_blocked.add(sid)
+                recipe_blocked.add(key)
 
         writable: list[tuple[str, str, int]] = []
         for (sid, finish), need in deltas.items():
-            if sid in recipe_blocked:
+            if card_of.get(sid, sid) in recipe_blocked:
                 continue
             free = free_quantity(sid, finish, conn=conn)
             if need > free:
@@ -1634,9 +1676,20 @@ def free_map(conn, sids) -> dict[tuple[str, str], int]:
     return out
 
 
+def fill_context(conn, cards, policy: printing_policy.Policy
+                 ) -> tuple[dict[str, printing_policy.Choice], dict[tuple[str, str], int]]:
+    """``(choices, free)`` for :func:`resolve_needs`: which rows any printing fills,
+    and the free copies of every printing that could fill the list."""
+    cards = list(cards)
+    choices = printing_policy.choices(conn, [c for c in cards if c.board != "token"], policy)
+    sids = [c.scryfall_id for c in cards] + [sid for ch in choices.values() for sid, _f in ch.copies]
+    return choices, free_map(conn, sids)
+
+
 def resolve_needs(cards, pledged: dict[tuple[str, str], int],
                   free: dict[tuple[str, str], int], *,
-                  order: tuple[str, str] = ("nonfoil", "foil")) -> dict[tuple[str, str], int]:
+                  order: tuple[str, str] = ("nonfoil", "foil"),
+                  choices: dict[str, printing_policy.Choice] | None = None) -> dict[tuple[str, str], int]:
     """Collapse a playable decklist to per-(sid, finish) copies. Exact finishes
     first; then each 'either' slot keeps copies already pledged, then takes free
     copies in ``order`` (default nonfoil, then foil, splitting across finishes),
@@ -1644,10 +1697,19 @@ def resolve_needs(cards, pledged: dict[tuple[str, str], int],
     slots, never double-counted. Token rows aren't pledged by a Build, but copies
     already pledged to them stay (never sleeved, never pulled).
 
+    ``choices`` (``printing_policy.choices``) names the rows ANY printing fills.
+    They resolve last, so exact rows keep their own printings: copies already
+    pledged stay, then your free copies cheapest first (``order`` led by foil:
+    foils first), and what's left lands on the stand-in printing (short).
+
     The ONE 'either' rule — the web Build (``deck_edit``) and :func:`deck_compose_plan`
     both resolve through it. ``cards`` is duck-typed (``scryfall_id``, ``finish``,
-    ``board``, ``count``)."""
+    ``board``, ``count``, and ``keep_exact`` when ``choices`` is given)."""
     out: dict[tuple[str, str], int] = {}
+    choices = choices or {}
+
+    def any_printing(c) -> bool:
+        return c.scryfall_id in choices and not c.keep_exact
 
     def add(key: tuple[str, str], n: int) -> None:
         if n > 0:
@@ -1660,10 +1722,11 @@ def resolve_needs(cards, pledged: dict[tuple[str, str], int],
         return max(0, free.get(key, 0) - max(0, out.get(key, 0) - pledged.get(key, 0)))
 
     playable = [c for c in cards if c.board in PLAYABLE_BOARDS and c.count > 0]
-    for c in playable:
+    exact = [c for c in playable if not any_printing(c)]
+    for c in exact:
         if c.finish in ("nonfoil", "foil"):
             add((c.scryfall_id, c.finish), c.count)
-    for c in playable:
+    for c in exact:
         if c.finish in ("nonfoil", "foil"):
             continue
         left = c.count
@@ -1674,6 +1737,18 @@ def resolve_needs(cards, pledged: dict[tuple[str, str], int],
                 add(key, take)
                 left -= take
         add((c.scryfall_id, order[0]), left)
+    for c in playable:
+        if not any_printing(c):
+            continue
+        ch = choices[c.scryfall_id]
+        copies = sorted(ch.copies, key=lambda k: k[1] != "foil") if order[0] == "foil" else ch.copies
+        left = c.count
+        for pick in (kept, room):
+            for key in copies:
+                take = min(left, pick(key))
+                add(key, take)
+                left -= take
+        add(ch.fallback, left)
     for c in cards:
         if c.board != "token" or c.count <= 0:
             continue
@@ -1716,13 +1791,16 @@ def deck_compose_plan(slug: str, *, foil_first: bool = False) -> dict:
     recipe = deck_show(slug, exclude_boards=("token",))  # already validates the slug
 
     with db.connect() as conn:
-        pledged = deck_pledged(conn, _fetch_deck(conn, slug)["deck_id"])
-        free = free_map(conn, (r.scryfall_id for r in recipe))
-    needs = resolve_needs(recipe, pledged, free,
+        deck_id = _fetch_deck(conn, slug)["deck_id"]
+        pledged = deck_pledged(conn, deck_id)
+        choices, free = fill_context(conn, recipe, printing_policy.deck_policy(conn, deck_id))
+    needs = resolve_needs(recipe, pledged, free, choices=choices,
                           order=("foil", "nonfoil") if foil_first else ("nonfoil", "foil"))
 
     # An 'either' row's finish = the copies resolve_needs gave its printing
     # beyond the exact-finish rows of that printing.
+    # Any-printing rows aren't finish choices: they take whichever copy comes first.
+    recipe = [r for r in recipe if r.keep_exact or r.scryfall_id not in choices]
     exact: dict[tuple[str, str], int] = {}
     for r in recipe:
         if r.finish in ("nonfoil", "foil") and r.count > 0:

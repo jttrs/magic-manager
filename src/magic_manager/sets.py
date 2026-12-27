@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
-from . import config as _config, db, scryfall, util
+from . import config as _config, db, printing_policy, scryfall, util
 from .count_edit import (  # noqa: F401 — re-exported for older callers
     BelowPledged, CountChange, StaleCounts, apply_counts, plan_counts, write_count,
 )
@@ -1593,6 +1593,7 @@ def lowest_price_by_oracle(oracle_ids: Iterable[str], *, conn=None) -> dict[str,
 
     def _q(c):
         placeholders = ",".join("?" for _ in ids)
+        not_play = printing_policy.NOT_PLAY_SQL.format(a="")  # gold-bordered etc. never price a real copy
         # One pass: MIN prices per oracle_id, plus the identity/type of the
         # cheapest-nonfoil printing (NULLs sort last so a priced printing wins;
         # if none is priced, any printing's metadata is used).
@@ -1603,12 +1604,14 @@ def lowest_price_by_oracle(oracle_ids: Iterable[str], *, conn=None) -> dict[str,
                     oracle_id, name, type_line, cmc, mana_cost,
                     color_identity, rarity,
                     scryfall_id, image_uri, set_code, collector_number,
-                    MIN(prices_usd)        OVER (PARTITION BY oracle_id) AS lowest_usd,
-                    MIN(prices_usd_foil)   OVER (PARTITION BY oracle_id) AS lowest_usd_foil,
+                    MIN(CASE WHEN NOT {not_play} THEN prices_usd END)
+                        OVER (PARTITION BY oracle_id) AS lowest_usd,
+                    MIN(CASE WHEN NOT {not_play} THEN prices_usd_foil END)
+                        OVER (PARTITION BY oracle_id) AS lowest_usd_foil,
                     MAX(prices_updated_at) OVER (PARTITION BY oracle_id) AS newest_stamp,
                     ROW_NUMBER() OVER (
                         PARTITION BY oracle_id
-                        ORDER BY (prices_usd IS NULL), prices_usd, collector_number
+                        ORDER BY {not_play}, (prices_usd IS NULL), prices_usd, collector_number
                     ) AS rn
                 FROM cards
                 WHERE oracle_id IN ({placeholders})
@@ -1649,37 +1652,13 @@ def lowest_price_by_oracle(oracle_ids: Iterable[str], *, conn=None) -> dict[str,
         return _q(c)
 
 
-def _standard_printing_rank(row) -> tuple:
-    """Sort key for "the chronologically-first STANDARD printing" of a card.
-
-    Earlier tiers dominate: physical before digital-only; plain frame before any
-    treatment (``treatments.compute_treatment(..., "nonfoil") == ""`` is the
-    canonical "is standard" predicate, plus a non-black/white border — borderless,
-    gold, silver — which that predicate doesn't read); a nonfoil-available
-    printing before foil-only; non-reskin before reskin (UB renames); non-promo
-    before promo; then oldest ``released_at`` (unknown dates last), then CN."""
-    from . import selectors, treatments  # local: avoid import cycles
-
-    finishes = util.decode_json_list(row["finishes"])
-    return (
-        1 if selectors._is_digital_only(dict(row)) else 0,
-        0 if treatments.is_standard_frame(row) else 1,
-        0 if "nonfoil" in finishes else 1,
-        1 if row["is_reskin"] else 0,
-        1 if row["is_promo"] else 0,
-        row["released_at"] is None,
-        row["released_at"] or "",
-        util.cn_sort_key(row["collector_number"]),
-    )
-
-
 def standard_printing_by_oracle(oracle_ids: Iterable[str], *, conn=None) -> dict[str, dict]:
     """The chronologically-first STANDARD local printing of each oracle card.
 
     The display-printing sibling of :func:`lowest_price_by_oracle`: oracle-grain
     views that show card art (the EDHREC commander compare) should not surface a
     random showcase/borderless/foil-only printing just because it is cheapest.
-    Ranking is :func:`_standard_printing_rank` — falls back to a treated printing
+    Ranking is :func:`printing_policy.oldest_standard_key` — falls back to a treated printing
     only when no standard one exists locally. Returns ``{oracle_id: {scryfall_id,
     image_uri, set_code, collector_number, released_at, scryfall_uri}}`` for
     every oracle present in ``cards`` (absent ids omitted). Prices are NOT
@@ -1706,7 +1685,7 @@ def standard_printing_by_oracle(oracle_ids: Iterable[str], *, conn=None) -> dict
                 """,
                 chunk,
             ):
-                key = _standard_printing_rank(r)
+                key = printing_policy.oldest_standard_key(r)
                 cur = best.get(r["oracle_id"])
                 if cur is None or key < cur[0]:
                     best[r["oracle_id"]] = (key, r)

@@ -13,6 +13,7 @@ import { AddCardMark } from '../../components/icons/marks';
 import { VirtualGuide } from '../../components/VirtualGuide';
 import type { RecipeOut } from '../../core/api';
 import { coverage, deckGuideGroups, deckReviewLines } from '../../core/decks';
+import { POLICY_LABEL } from '../../core/deckDraft';
 import { fmtCount, fmtInt, fmtUsd } from '../../core/format';
 import type { MarkedCopy } from '../../components/CopyMarked';
 import { DeckActions } from './DeckActions';
@@ -54,6 +55,7 @@ export function DeckInspector({ slug, recipe, threshold, view, autoAdd = false, 
             {[deck.deck_type, deck.set_name ?? deck.set_code?.toUpperCase(), deck.released?.slice(0, 4), deck.source !== deck.deck_type && deck.source, deck.author && `by ${deck.author}`].filter(Boolean).join(' · ')}
             {' · '}
             {fmtCount(deck.cards, 'card')} · {fmtUsd(deck.value_usd)}
+            {deck.printing_policy !== 'exact' && ` · ${POLICY_LABEL[deck.printing_policy].toLowerCase()} printings`}
             {deck.built > 0 && ` · ×${deck.built} built (${Math.round(deck.pledged_pct)}% pledged)`}
             {recipe && recipe.loose > 0 && ` · ${fmtInt(recipe.loose)} ${recipe.origin === 'import' || recipe.origin === 'custom' ? 'not built' : 'loose'}`}
             {recipe && coverage(recipe, threshold) && ` · ${coverage(recipe, threshold)}`}

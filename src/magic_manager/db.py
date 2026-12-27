@@ -1318,6 +1318,15 @@ CREATE TABLE IF NOT EXISTS card_function_tags (
 CREATE INDEX IF NOT EXISTS card_function_tags_oracle_idx ON card_function_tags (oracle_id);
 """
 
+# V41 (user): which printing stands for a deck's cards (``printing_policy.py``).
+# decks.printing_policy: NULL = the default (precons exact, every other deck
+# cheapest); deck_cards.keep_exact = 1 pins one card to its stored printing.
+SCHEMA_V41 = """
+ALTER TABLE decks ADD COLUMN printing_policy TEXT
+    CHECK (printing_policy IS NULL OR printing_policy IN ('exact', 'cheapest', 'generic'));
+ALTER TABLE deck_cards ADD COLUMN keep_exact INTEGER NOT NULL DEFAULT 0 CHECK (keep_exact IN (0, 1));
+"""
+
 # ---------- migration-authoring convention ----------
 #
 # Always-safe ops in a migration: CREATE TABLE, ALTER TABLE ADD COLUMN,
@@ -1428,6 +1437,7 @@ MIGRATIONS: list[str] = [
     SCHEMA_V38,
     SCHEMA_V39,
     SCHEMA_V40,
+    SCHEMA_V41,
 ]
 CURRENT_VERSION = len(MIGRATIONS)
 
@@ -1438,7 +1448,7 @@ CURRENT_VERSION = len(MIGRATIONS)
 # The single layout runs every entry. Add ``<version>: 'catalog'|'user'`` here
 # with each new MIGRATIONS entry.
 SPLIT_BASE_VERSION = 36
-MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog", 40: "catalog"}
+MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog", 40: "catalog", 41: "user"}
 SPLIT_TARGETS = ("catalog", "user")
 
 

@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable, Literal
 
-from . import db, scryfall
+from . import db, printing_policy, scryfall
 
 FinishMode = Literal["either", "preserve"]
 
@@ -138,6 +138,8 @@ def _scan_anywhere(oracle_ids: list[str], *, cards: dict[str, dict] | None = Non
             pair = out.get(oid)
             if pair is None:
                 continue
+            if not printing_policy.is_play_copy(p):
+                continue
             set_code = p.get("set")
             cn = p.get("collector_number")
             nf = price(p, "usd")
@@ -226,7 +228,7 @@ def local_floors(
     def _q(c):
         oid_ph = ",".join("?" for _ in ids)
         params: list = list(ids)
-        where = f"oracle_id IN ({oid_ph})"
+        where = f"oracle_id IN ({oid_ph}) AND NOT {printing_policy.NOT_PLAY_SQL.format(a='')}"
         if family_codes is not None:
             fam = list(family_codes)
             if not fam:

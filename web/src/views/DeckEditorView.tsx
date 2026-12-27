@@ -5,11 +5,12 @@ import { getRouteApi, Link, useBlocker, useNavigate } from '@tanstack/react-rout
 import { DropdownMenu, Popover, Tabs } from 'radix-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
-import { deckByFunctionQuery, deckCheckQuery, functionCardsQuery, deckEarmarksQuery, deckQuery, draftCombosQuery, printingSearchQuery, suggestionsQuery, unwrap } from '../app/queries';
+import { cardPicksQuery, deckByFunctionQuery, deckCheckQuery, functionCardsQuery, deckEarmarksQuery, deckQuery, draftCombosQuery, printingSearchQuery, suggestionsQuery, unwrap } from '../app/queries';
 import { useDebounced } from '../app/useDebounced';
 import { useMediaQuery } from '../app/useMediaQuery';
 import { Button } from '../components/Button';
 import { Check } from '../components/controls/Check';
+import { SelectInput } from '../components/controls/Select';
 import { Pressable } from '../components/controls/Pressable';
 import { TitleInput } from '../components/controls/Inputs';
 import { TextInput } from '../components/controls/TextField';
@@ -19,15 +20,17 @@ import { DeckCombosBody } from '../components/Combos';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FunctionPicker } from '../components/FunctionPicker';
 import { EmptyNote, ErrorNote, GridSkeleton } from '../components/States';
-import { deckPreview, deckSave, type ArtTagRefOut, type CheckOut, type DeckDetailOut, type PreviewOut, type PrintingOut, type SuggestionOut, type SwapLineOut } from '../core/api';
+import { deckPreview, deckSave, type ArtTagRefOut, type CheckOut, type DeckDetailOut, type PickOut, type PreviewOut, type PrintingOut, type SuggestionOut, type SwapLineOut } from '../core/api';
 import {
   addCard, BOARD_LABEL, BULK_EMPTY, canCommand, collectionFirst, commanderName, draftCards, draftFromDeck, draftOracles, draftSections, draftStats,
-  moveCard, restorePrinting, setCount, setFinish, type Board, type BulkState, type Draft, type DraftFinish, type DraftRow,
+  moveCard, POLICY_LABEL, restorePrinting, rowView, setCount, setExact, setFinish, takesAny,
+  type Board, type BulkState, type Draft, type DraftFinish, type DraftRow, type PrintingPolicy, type RowView,
 } from '../core/deckDraft';
 import { earmarkLine, hiddenSummary, reasonsText } from '../core/cardEarmarks';
 import { doesFunctions, NO_CHOICE, type FunctionChoice } from '../core/cardFunctions';
 import { fmtCount, fmtInt, fmtUsd } from '../core/format';
 import { fromPrinting } from '../core/guideCard';
+import { draftPrintingIds } from '../core/artSwap';
 import { ArtSwapTab } from './decks/ArtSwapTab';
 import { BulkAddTab } from './decks/BulkAddTab';
 import { GroupHead } from '../components/GroupHead';
@@ -65,6 +68,7 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   const narrow = useMediaQuery('(max-width: 63.99rem)');
   const [draft, setDraft] = useState<Draft>(() => draftFromDeck(detail.cards));
   const [name, setName] = useState(detail.deck.name);
+  const [policy, setPolicy] = useState<PrintingPolicy>(detail.deck.printing_policy);
   const [pane, setPane] = useState<'deck' | 'find'>('deck');
   const [review, setReview] = useState<PreviewOut | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -75,7 +79,10 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   const inspect: Inspect = (p, list) => openCard(fromPrinting(p), { list: list ? uniqueIds(list).map(fromPrinting) : undefined });
   const stats = draftStats(draft, detail.deck.format);
   const renamed = name.trim() !== detail.deck.name && name.trim().length > 0;
-  const dirty = stats.dirty || renamed;
+  const repolicied = policy !== detail.deck.printing_policy;
+  const dirty = stats.dirty || renamed || repolicied;
+  const printing_policy = repolicied ? policy : null;
+  const picks = useStandIns(draft, policy, detail);
 
   const blocker = useBlocker({ shouldBlockFn: () => dirty && !saving, enableBeforeUnload: () => dirty, withResolver: true });
 
@@ -83,7 +90,7 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
     setSaving(true);
     setSaveError(null);
     try {
-      unwrap(await deckSave({ path: { slug }, body: { cards: draftCards(draft), expected_version_id: detail.version_id, name: renamed ? name.trim() : null } }));
+      unwrap(await deckSave({ path: { slug }, body: { cards: draftCards(draft), expected_version_id: detail.version_id, name: renamed ? name.trim() : null, printing_policy } }));
       await Promise.all(['decks', 'collection', 'holdings', 'history'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       navigate({ to: '/decks', search: (s) => ({ ...s, deck: slug }) });
     } catch (e) {
@@ -94,8 +101,8 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   const onSave = async () => {
     setSaveError(null);
     try {
-      if (stats.dirty && detail.deck.built > 0) {
-        const pv = unwrap(await deckPreview({ path: { slug }, body: { cards: draftCards(draft) } }));
+      if ((stats.dirty || repolicied) && detail.deck.built > 0) {
+        const pv = unwrap(await deckPreview({ path: { slug }, body: { cards: draftCards(draft), printing_policy } }));
         if (pv.swap && (pv.swap.pull.length || pv.swap.sleeve.length || pv.swap.short.length)) {
           setReview(pv);
           return;
@@ -108,8 +115,8 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   };
 
   const edit = (fn: (d: Draft) => Draft) => setDraft((d) => fn(d));
-  const deckPane = <DraftList draft={draft} onEdit={edit} onInspect={inspect} />;
-  const findPane = <FindCards slug={slug} draft={draft} format={detail.deck.format} onAdd={(p, board) => edit((d) => addCard(d, p, board))} onEdit={edit} onInspect={inspect} bulk={bulk} onBulk={setBulk} />;
+  const deckPane = <DraftList draft={draft} policy={policy} picks={picks} onEdit={edit} onInspect={inspect} />;
+  const findPane = <FindCards slug={slug} draft={draft} policy={policy} format={detail.deck.format} onAdd={(p, board) => edit((d) => addCard(d, p, board))} onEdit={edit} onInspect={inspect} bulk={bulk} onBulk={setBulk} />;
 
   return (
     <main id="main" tabIndex={-1} className="min-h-0 min-w-0 p-2 sm:p-3 lg:h-[calc(100dvh-var(--size-topbar))] lg:p-4">
@@ -139,12 +146,18 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
             <div className="flex flex-col items-end">
               <dt className="text-ink-muted">Changes</dt>
               <dd className="text-xl voice-condensed font-bold" aria-live="polite">
-                {stats.dirty ? <>{stats.added > 0 && <span className="text-accent-ink">+{stats.added}</span>} {stats.removed > 0 && <span className="text-danger">−{stats.removed}</span>} {stats.swapped > 0 && <span className="text-accent-ink">{stats.swapped} swapped</span>}</> : <span className="text-ink-muted">none</span>}
+                {stats.dirty ? <>{stats.added > 0 && <span className="text-accent-ink">+{stats.added}</span>} {stats.removed > 0 && <span className="text-danger">−{stats.removed}</span>} {stats.swapped > 0 && <span className="text-accent-ink">{stats.swapped} swapped</span>} {stats.repinned > 0 && <span className="text-accent-ink">{fmtCount(stats.repinned, 'printing')} changed</span>}</> : <span className="text-ink-muted">none</span>}
               </dd>
             </div>
           </dl>
+          <label className="flex flex-col gap-0.5 text-sm text-ink-muted" title="Cheapest and Newest: any copy you own counts, and the deck shows that printing. Exact: only the printings in the list.">
+            Printings
+            <SelectInput value={policy} onChange={(e) => setPolicy(e.target.value as PrintingPolicy)}>
+              {(Object.keys(POLICY_LABEL) as PrintingPolicy[]).map((p) => <option key={p} value={p}>{POLICY_LABEL[p]}</option>)}
+            </SelectInput>
+          </label>
           <div className="flex items-center gap-2">
-            <Button tone="paper" disabled={!dirty} onClick={() => { setDraft(draftFromDeck(detail.cards)); setName(detail.deck.name); }}>Discard changes</Button>
+            <Button tone="paper" disabled={!dirty} onClick={() => { setDraft(draftFromDeck(detail.cards)); setName(detail.deck.name); setPolicy(detail.deck.printing_policy); }}>Discard changes</Button>
             <Button emphasis="primary" disabled={!dirty || saving} onClick={onSave}>{saving ? 'Saving…' : 'Save deck'}</Button>
           </div>
           {saveError && <p role="alert" className="w-full text-sm text-danger">{saveError}</p>}
@@ -186,6 +199,21 @@ function Editor({ slug, detail }: { slug: string; detail: DeckDetailOut }) {
   );
 }
 
+/** Stand-ins for the draft's any-printing rows, by stored printing. Until the answer for the
+ *  current list arrives, the saved deck's own (same policy only). */
+function useStandIns(draft: Draft, policy: PrintingPolicy, detail: DeckDetailOut): Readonly<Record<string, PickOut>> {
+  const sids = useDebounced(draftPrintingIds(draft), 200);
+  const q = useQuery(cardPicksQuery(sids, policy));
+  return useMemo(() => {
+    const saved: Record<string, PickOut> = {};
+    if (policy === detail.deck.printing_policy) {
+      for (const c of detail.cards) if (c.shown && c.shown_finish) saved[c.printing.scryfall_id] = { printing: c.shown, finish: c.shown_finish, owned: c.owned, free: c.free };
+    }
+    // The saved answer wins: in a built deck it is the copy actually in the deck.
+    return { ...q.data?.picks, ...saved };
+  }, [q.data, policy, detail]);
+}
+
 function PaneTab({ value, children }: { value: string; children: ReactNode }) {
   return (
     <Tabs.Trigger value={value} className="min-h-control flex-1 cursor-pointer whitespace-nowrap bg-paper-raised px-3 text-sm voice-semi text-ink data-[state=active]:bg-accent data-[state=active]:text-on-accent">
@@ -219,9 +247,9 @@ const uniqueIds = (list: readonly PrintingOut[]): PrintingOut[] => {
   return list.filter((p) => !seen.has(p.scryfall_id) && seen.add(p.scryfall_id));
 };
 
-function DraftList({ draft, onEdit, onInspect }: { draft: Draft; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect }) {
+function DraftList({ draft, policy, picks, onEdit, onInspect }: { draft: Draft; policy: PrintingPolicy; picks: Readonly<Record<string, PickOut>>; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect }) {
   const sections = useMemo(() => draftSections(draft), [draft]);
-  const inList = useMemo(() => sections.flatMap((s) => s.rows.map((r) => r.printing)), [sections]);
+  const inList = useMemo(() => sections.flatMap((s) => s.rows.map((r) => rowView(r, policy, picks).printing)), [sections, policy, picks]);
   const inspectIn: Inspect = (p) => onInspect(p, inList);
   if (!sections.length) {
     return <EmptyNote title="An empty deck">Search for cards on the right{'\u00a0'}— add a commander first to get EDHREC suggestions.</EmptyNote>;
@@ -232,7 +260,7 @@ function DraftList({ draft, onEdit, onInspect }: { draft: Draft; onEdit: (fn: (d
         <section key={s.key} aria-labelledby={`ds-${s.key}`}>
           <GroupHead id={`ds-${s.key}`} label={s.label} meta={s.count} />
           <ul>
-            {s.rows.map((r) => <DraftLine key={r.key} row={r} onEdit={onEdit} onInspect={inspectIn} />)}
+            {s.rows.map((r) => <DraftLine key={r.key} row={r} view={rowView(r, policy, picks)} policy={policy} onEdit={onEdit} onInspect={inspectIn} />)}
           </ul>
         </section>
       ))}
@@ -240,11 +268,11 @@ function DraftList({ draft, onEdit, onInspect }: { draft: Draft; onEdit: (fn: (d
   );
 }
 
-function DraftLine({ row, onEdit, onInspect }: { row: DraftRow; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect }) {
-  const p = row.printing;
+function DraftLine({ row, view, policy, onEdit, onInspect }: { row: DraftRow; view: RowView; policy: PrintingPolicy; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect }) {
+  const p = view.printing;
   const removed = row.count === 0;
   const delta = row.count - row.saved;
-  const free = p.free ?? 0;
+  const free = view.free;
   return (
     <li className={`ruled flex items-center gap-2 py-1 ${removed ? 'opacity-55' : ''}`}>
       <span className="flex shrink-0 items-center rounded-sm border border-rule" role="group" aria-label={`${p.name} count`}>
@@ -255,7 +283,7 @@ function DraftLine({ row, onEdit, onInspect }: { row: DraftRow; onEdit: (fn: (d:
       <span className="flex min-w-0 flex-1 flex-col">
         <CardName p={p} onInspect={onInspect} struck={removed} />
         <span className="truncate text-xs tabular text-ink-muted">
-          {[p.set_code.toUpperCase(), `#${p.collector_number}`, row.finish !== 'either' && FINISH_LABEL[row.finish], free > 0 ? `${free} unused` : Object.values(p.owned ?? {}).some(Boolean) ? 'owned, all in built decks' : 'not owned'].filter(Boolean).join(' · ')}
+          {[p.set_code.toUpperCase(), `#${p.collector_number}`, !view.any && row.finish !== 'either' && FINISH_LABEL[row.finish], row.keepExact && policy !== 'exact' && 'exact printing', free > 0 ? `${free} unused` : view.owned > 0 ? 'owned, all in built decks' : 'not owned'].filter(Boolean).join(' · ')}
         </span>
       </span>
       {delta !== 0 ? (
@@ -265,8 +293,8 @@ function DraftLine({ row, onEdit, onInspect }: { row: DraftRow; onEdit: (fn: (d:
       ) : row.origin && !removed && (
         <span className="shrink-0 text-xs voice-condensed font-bold uppercase tracking-caps text-accent-ink" title={`Was ${row.origin.printing.set_code.toUpperCase()} #${row.origin.printing.collector_number}`}>New art</span>
       )}
-      <span className="w-14 shrink-0 text-right text-xs tabular text-ink-muted">{fmtUsd((row.finish === 'foil' ? p.price_usd_foil : p.price_usd) ?? p.price_usd_foil)}</span>
-      <RowMenu row={row} onEdit={onEdit} />
+      <span className="w-14 shrink-0 text-right text-xs tabular text-ink-muted">{fmtUsd((view.finish === 'foil' ? p.price_usd_foil : p.price_usd) ?? p.price_usd_foil)}</span>
+      <RowMenu row={row} policy={policy} onEdit={onEdit} />
     </li>
   );
 }
@@ -281,7 +309,7 @@ function StepButton({ label, onClick, disabled, children }: { label: string; onC
 
 const MOVE_TO: Board[] = ['main', 'commander', 'companion', 'side', 'maybe'];
 
-function RowMenu({ row, onEdit }: { row: DraftRow; onEdit: (fn: (d: Draft) => Draft) => void }) {
+function RowMenu({ row, policy, onEdit }: { row: DraftRow; policy: PrintingPolicy; onEdit: (fn: (d: Draft) => Draft) => void }) {
   const item = 'flex min-h-8 cursor-pointer select-none items-center gap-2 rounded-xs px-2 text-sm text-on-chrome outline-none data-[highlighted]:bg-chrome data-[disabled]:cursor-default data-[disabled]:text-on-chrome-muted';
   return (
     <DropdownMenu.Root>
@@ -297,13 +325,24 @@ function RowMenu({ row, onEdit }: { row: DraftRow; onEdit: (fn: (d: Draft) => Dr
             </DropdownMenu.Item>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-chrome-line" />
-          <DropdownMenu.Label className="px-2 pb-1 pt-1.5 text-xs voice-semi text-on-chrome-muted">Finish when building</DropdownMenu.Label>
-          {(['either', 'nonfoil', 'foil'] as DraftFinish[]).filter((f) => f === 'either' || row.printing.finishes.includes(f as 'nonfoil' | 'foil')).map((f) => (
+          {policy !== 'exact' && (
+            <>
+              <DropdownMenu.Label className="px-2 pb-1 pt-1.5 text-xs voice-semi text-on-chrome-muted">Printing</DropdownMenu.Label>
+              {[false, true].map((exact) => (
+                <DropdownMenu.Item key={String(exact)} disabled={row.keepExact === exact} className={item} onSelect={() => onEdit((d) => setExact(d, row.key, exact))}>
+                  {exact ? `Only ${row.printing.set_code.toUpperCase()} #${row.printing.collector_number}` : 'Any printing'}{row.keepExact === exact && <span className="ml-auto text-xs">current</span>}
+                </DropdownMenu.Item>
+              ))}
+              <DropdownMenu.Separator className="my-1 h-px bg-chrome-line" />
+            </>
+          )}
+          {!takesAny(row, policy) && <DropdownMenu.Label className="px-2 pb-1 pt-1.5 text-xs voice-semi text-on-chrome-muted">Finish when building</DropdownMenu.Label>}
+          {!takesAny(row, policy) && (['either', 'nonfoil', 'foil'] as DraftFinish[]).filter((f) => f === 'either' || row.printing.finishes.includes(f as 'nonfoil' | 'foil')).map((f) => (
             <DropdownMenu.Item key={f} disabled={f === row.finish} className={item} onSelect={() => onEdit((d) => setFinish(d, row.key, f))}>
               {FINISH_LABEL[f]}{f === row.finish && <span className="ml-auto text-xs">current</span>}
             </DropdownMenu.Item>
           ))}
-          <DropdownMenu.Separator className="my-1 h-px bg-chrome-line" />
+          {!takesAny(row, policy) && <DropdownMenu.Separator className="my-1 h-px bg-chrome-line" />}
           {row.origin && row.count > 0 && (
             <DropdownMenu.Item className={item} onSelect={() => onEdit((d) => restorePrinting(d, row.key))}>
               Back to {row.origin.printing.set_code.toUpperCase()} #{row.origin.printing.collector_number}
@@ -322,7 +361,7 @@ function RowMenu({ row, onEdit }: { row: DraftRow; onEdit: (fn: (d: Draft) => Dr
 
 // ---------- right: find cards ----------
 
-function FindCards({ slug, draft, format, onAdd, onEdit, onInspect, bulk, onBulk }: { slug: string; draft: Draft; format: string | null; onAdd: (p: PrintingOut, board: Board) => void; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect; bulk: BulkState; onBulk: (fn: (s: BulkState) => BulkState) => void }) {
+function FindCards({ slug, draft, policy, format, onAdd, onEdit, onInspect, bulk, onBulk }: { slug: string; draft: Draft; policy: PrintingPolicy; format: string | null; onAdd: (p: PrintingOut, board: Board) => void; onEdit: (fn: (d: Draft) => Draft) => void; onInspect: Inspect; bulk: BulkState; onBulk: (fn: (s: BulkState) => BulkState) => void }) {
   const commander = commanderName(draft);
   const [tab, setTab] = useState<FindTab>(commander ? 'suggest' : 'search');
   const [artTag, setArtTag] = useState<ArtTagRefOut | null>(null);
@@ -354,7 +393,7 @@ function FindCards({ slug, draft, format, onAdd, onEdit, onInspect, bulk, onBulk
         <CombosTab draft={draft} onAdd={onAdd} />
       </Tabs.Content>
       <Tabs.Content value="art" className="flex min-h-0 flex-1 flex-col">
-        <ArtSwapTab draft={draft} onEdit={onEdit} onInspect={onInspect} tag={artTag} onTag={setArtTag} />
+        <ArtSwapTab draft={draft} policy={policy} onEdit={onEdit} onInspect={onInspect} tag={artTag} onTag={setArtTag} />
       </Tabs.Content>
     </Tabs.Root>
   );

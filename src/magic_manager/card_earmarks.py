@@ -177,7 +177,7 @@ def marks(oracle_ids) -> set[str]:
 
 def entries(earmarks: list[CardEarmark]) -> list[dict]:
     """Each earmark with the printing to show/add (the preferred one, else your
-    most-free printing, else its first standard one — ``deck_edit.usable_printings``),
+    most-free printing, else the cheapest one — ``deck_edit.usable_printings``),
     PrintingOut-shaped, plus copies owned / free across printings. Earmarks whose
     card has no local printing get ``printing`` None."""
     from . import addcards, deck_edit
