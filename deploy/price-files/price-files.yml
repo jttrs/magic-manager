@@ -1,0 +1,52 @@
+# The daily job of the PRIVATE price file repository (config/price_history.toml
+# [github] repo). This is its source; the running copy is that repository's
+# .github/workflows/price-files.yml: change both together (README.md here).
+#
+# It checks out magic-manager's main and runs `mm prices store`, which keeps the
+# day's price file in that repository's releases. A day still missing after 2
+# days fails the run and opens one issue there.
+name: Price files
+
+on:
+  schedule:
+    - cron: "43 21 * * *"   # daily, 21:43 UTC — after tcgcsv's daily update
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: price-files
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      MM_PRICE_ARCHIVE: ${{ github.workspace }}/price-files
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jttrs/magic-manager   # public; if it becomes private, add a read-only deploy key (ssh-key:)
+          ref: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - run: uv sync --frozen
+      - timeout-minutes: 15   # shorter than the job's: a step timeout still opens the issue
+        run: |
+          set -o pipefail
+          uv run mm prices store 2>&1 | tee report.txt
+      - if: failure()
+        run: |
+          title="Daily price file missing"
+          { echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; echo; echo '```'; tail -30 report.txt 2>/dev/null || echo 'It failed before reading any price file.'; echo '```'; } > body.md
+          num=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" --body-file body.md
+          else gh issue create --title "$title" --body-file body.md; fi
+      - if: success()
+        run: |
+          num=$(gh issue list --state open --search 'in:title "Daily price file missing"' --json number --jq '.[0].number')
+          if [ -n "$num" ]; then gh issue close "$num" --comment "No recent day is overdue any more."; fi

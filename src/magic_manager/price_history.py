@@ -306,12 +306,14 @@ def _day_records(conn) -> dict[str, tuple[str, str | None, str | None]]:
 
 def _still_wanted(day: date, rec: tuple[str, str | None, str | None] | None) -> bool:
     """No prices for the day yet and worth asking again: never tried, failed,
-    emptied, or 'missing' when checked so soon that it may just not have been published."""
+    emptied, or 'missing' when its file has turned up since (copied from GitHub) or
+    when checked so soon that it may just not have been published."""
     if rec is None or rec[0] in ("failed", "emptied"):
         return True
     status, _hash, checked_at = rec
-    return (status == "missing" and checked_at is not None
-            and (date.fromisoformat(checked_at[:10]) - day).days <= _RECENT_RETRY_DAYS)
+    return status == "missing" and (
+        _archive_path(day.isoformat()).exists()
+        or (checked_at is not None and (date.fromisoformat(checked_at[:10]) - day).days <= _RECENT_RETRY_DAYS))
 
 
 def backfill(*, start: str | None = None, end: str | None = None,
