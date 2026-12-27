@@ -620,10 +620,51 @@ def prices_backfill(
 
 
 @prices_app.command("capture")
-def prices_capture(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")):
-    """Top card price history up to today (from the newest loaded archive day)."""
-    from . import price_history
+def prices_capture(
+    from_github: bool = typer.Option(False, "--from-github",
+                                     help="First copy the price files GitHub has stored and this computer lacks."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+):
+    """Top card price history up to today, filling any day since the daily start that has no prices."""
+    from . import price_history, price_store
+    bad: list[str] = []
+    if from_github:
+        try:
+            days, bad = price_store.pull(progress=lambda m: typer.echo(m, err=True))
+        except price_store.StoreError as e:
+            typer.echo(f"error: {e}", err=True)
+            raise typer.Exit(1)
+        typer.echo(f"{len(days)} files copied from GitHub", err=True)
+        if bad:
+            typer.echo(f"warning: GitHub's copy can't be read for: {', '.join(bad)}", err=True)
     _prices_result(price_history.capture(progress=lambda m: typer.echo(m, err=True)), as_json)
+
+
+@prices_app.command("store")
+def prices_store(
+    max_downloads: int = typer.Option(None, "--max-downloads", min=0,
+                                      help="Most files to fetch from tcgcsv in one run (default 10; 0 = only upload local ones)."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
+):
+    """Keep the daily price files in this repo's GitHub releases (what the daily workflow runs).
+
+    Uploads local files GitHub lacks, then fetches missing days. Exit 1 when a recent day is overdue."""
+    from . import price_store
+    try:
+        res = price_store.store(max_downloads=price_store.MAX_DOWNLOADS if max_downloads is None else max_downloads,
+                                progress=lambda m: typer.echo(m, err=True))
+    except price_store.StoreError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo(json.dumps(res.as_dict()) if as_json else f"{len(res.uploaded)} files stored on GitHub")
+    if res.note:
+        typer.echo(res.note, err=True)
+    if res.older_missing:
+        typer.echo(f"{len(res.older_missing)} older days not stored yet ({res.older_missing[0]} .. {res.older_missing[-1]})", err=True)
+    if res.late:
+        typer.echo(f"error: still missing: {', '.join(res.late)}", err=True)
+    if res.late or res.failed:
+        raise typer.Exit(1)
 
 
 @prices_app.command("status")
