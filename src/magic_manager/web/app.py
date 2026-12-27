@@ -27,7 +27,7 @@ from pydantic import BaseModel, ValidationError
 from .. import api, sets as sets_mod, tabs as tabs_engine, undo as undo_engine, cart as cart_engine, deck_edit, edhrec as edhrec_engine, features as features_engine, scryfall, mtgjson
 from .. import auth, collection_sync, count_edit, db, ingest as ingest_mod, layout as layout_mod, purchases as purchases_engine, userfiles
 from ..api import purchases as purchases_api
-from ..api import collection_import as collection_import_api, companion as companion_api, deals as deals_api, undo as undo_api, cart as cart_api, cards as cards_api, collection as collection_api, explore as explore_api, decks as decks_api, edhrec as edhrec_api, ingest as ingest_api, jobs as jobs_api, market as market_api, trueup as trueup_api, history as history_api, combos as combos_api, card_earmarks as card_earmarks_api, card_functions as card_functions_api, art as art_api, oracle_tags as oracle_tags_api, jumpstart as jumpstart_api, surf as surf_api
+from ..api import collection_import as collection_import_api, companion as companion_api, deals as deals_api, price_trends as price_trends_api, undo as undo_api, cart as cart_api, cards as cards_api, collection as collection_api, explore as explore_api, decks as decks_api, edhrec as edhrec_api, ingest as ingest_api, jobs as jobs_api, market as market_api, trueup as trueup_api, history as history_api, combos as combos_api, card_earmarks as card_earmarks_api, card_functions as card_functions_api, art as art_api, oracle_tags as oracle_tags_api, jumpstart as jumpstart_api, surf as surf_api
 from ..api.ids import DeckFileName, SetCode
 from .runtime import TERMINAL, JobManager, JobsBusy, JobsTooMany
 from . import account_routes, analytics_routes, auth_routes, flag_routes, prefs_routes, scraper_routes, security, sitecheck, telemetry
@@ -559,6 +559,11 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
     def collection(families: Annotated[list[str], Query(min_length=1)]):
         return collection_api.family_view(families)
 
+    @app.get("/api/collection/price-trend", response_model=price_trends_api.CollectionTrendOut, tags=["collection"])
+    def collection_price_trend(families: Annotated[list[str] | None, Query()] = None,
+                               window: price_trends_api.WindowIn = "1y"):
+        return price_trends_api.collection(families or [], window)
+
     @app.post("/api/collection/buy-list", response_model=collection_api.BuyListOut, tags=["collection"])
     def collection_buy_list(body: collection_api.BuyListIn):
         return collection_api.buy_list(body)
@@ -791,6 +796,13 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
     @app.get("/api/cards/{scryfall_id}/holdings", response_model=cards_api.HoldingsOut, tags=["cards"])
     def card_holdings(scryfall_id: str):
         return cards_api.holdings(scryfall_id)
+
+    @app.get("/api/cards/{scryfall_id}/prices", response_model=price_trends_api.CardPricesOut, tags=["cards"])
+    def card_prices(scryfall_id: str):
+        try:
+            return price_trends_api.card(scryfall_id)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
 
     @app.get("/api/cards/{scryfall_id}/faces", response_model=cards_api.FacesOut, tags=["cards"])
     def card_faces(scryfall_id: str):

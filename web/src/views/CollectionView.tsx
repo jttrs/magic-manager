@@ -9,8 +9,9 @@ import { ViewLayout } from '../components/AppShell';
 import { AddCardsDialog } from '../components/addcards/AddCardsDialog';
 import { buyListTargets, type BuyStore } from '../components/buyTargets';
 import { CopyListMenu } from '../components/CopyListMenu';
-import { AddCardMark, CartCheckMark, CountCardsMark } from '../components/icons/marks';
+import { AddCardMark, CartCheckMark, CountCardsMark, TrendMark } from '../components/icons/marks';
 import { IconAction } from '../components/IconAction';
+import { CollectionPriceDialog } from './collection/CollectionPriceDialog';
 import { CollectionTabs } from './collection/CollectionTabs';
 import { CartCheckDialog } from './collection/CartCheckDialog';
 import { CardTagPicker } from './collection/CardTagPicker';
@@ -470,6 +471,11 @@ export function CollectionView() {
               disabled={!scope.length}
               disabledReason="No set families to edit"
               onClick={() => set({ count: !search.count })}
+            />
+            <CollectionPriceDialog
+              families={search.families}
+              name={search.families.length ? search.families.map(famName).join(', ') : 'Every set family you own'}
+              trigger={<IconAction Icon={TrendMark} label="Price history" />}
             />
             <AddCardsDialog trigger={<IconAction Icon={AddCardMark} label="Add cards" />} />
           </>

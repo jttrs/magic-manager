@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import type { ProductCostOut } from '../../core/api';
 import { targetPriceOf, type DealProduct } from '../../core/deals';
 import { fmtUsd } from '../../core/format';
-import { DASHES, historyChart, type Series } from '../../core/priceHistory';
+import { ChartFrame, LineSwatch, lineProps } from '../../components/ChartFrame';
+import { historyChart, type Series } from '../../core/priceHistory';
 import { H3 } from './inspectorStyles';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -20,30 +21,23 @@ export function PriceHistory({ product: p, cost }: { product: DealProduct; cost?
         <p className="text-sm text-ink-muted">One price so far. Each time you read watched prices, the new prices are added here.</p>
       ) : (
         <>
-          <figure className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
-            <div aria-hidden="true" className="flex flex-col justify-between text-2xs tabular text-ink-muted">
-              <span>{fmtUsd(chart.hi)}</span>
-              <span>{fmtUsd(chart.lo)}</span>
-            </div>
-            <div className="relative h-36 border-b border-l border-rule-strong">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={chart.summary} className="absolute inset-0 size-full overflow-visible">
-                {chart.targetY != null && (
-                  <line x1="0" x2="100" y1={chart.targetY} y2={chart.targetY} className="stroke-highlight" strokeWidth="7" vectorEffect="non-scaling-stroke" />
-                )}
-                {[...chart.series].reverse().map((s) => <Line key={s.url} s={s} />)}
-              </svg>
-              {chart.targetY != null && target != null && (
-                <span aria-hidden="true" className="absolute right-1 -translate-y-[115%] text-2xs tabular voice-semi text-accent-ink" style={{ top: `${chart.targetY}%` }}>
-                  target {fmtUsd(target)}
-                </span>
-              )}
-            </div>
-            <span />
-            <div aria-hidden="true" className="flex justify-between text-2xs tabular text-ink-muted">
-              <span>{day(chart.from)}</span>
-              <span>{day(chart.to)}</span>
-            </div>
-          </figure>
+          <ChartFrame
+            hi={chart.hi}
+            lo={chart.lo}
+            from={day(chart.from)}
+            to={day(chart.to)}
+            summary={chart.summary}
+            overlay={chart.targetY != null && target != null && (
+              <span aria-hidden="true" className="absolute right-1 -translate-y-[115%] text-2xs tabular voice-semi text-accent-ink" style={{ top: `${chart.targetY}%` }}>
+                target {fmtUsd(target)}
+              </span>
+            )}
+          >
+            {chart.targetY != null && (
+              <line x1="0" x2="100" y1={chart.targetY} y2={chart.targetY} className="stroke-highlight" strokeWidth="7" vectorEffect="non-scaling-stroke" />
+            )}
+            {[...chart.series].reverse().map((s) => <Line key={s.url} s={s} />)}
+          </ChartFrame>
 
           <table className="w-full border-collapse text-sm tabular">
             <caption className="sr-only">First, lowest, highest and latest price at each store</caption>
@@ -61,7 +55,7 @@ export function PriceHistory({ product: p, cost }: { product: DealProduct; cost?
                 <tr key={s.url} className="border-b border-rule/60">
                   <th scope="row" className="py-1.5 pr-2 text-left font-normal text-ink">
                     <span className="inline-flex items-center gap-2">
-                      <Swatch s={s} />
+                      <LineSwatch style={s.style} />
                       <span>{s.store}</span>
                     </span>
                   </th>
@@ -104,23 +98,14 @@ export function PriceHistory({ product: p, cost }: { product: DealProduct; cost?
 
 const money = (v: number | null) => (v == null ? <span className="text-ink-muted">—</span> : fmtUsd(v));
 
-const stroke = (s: Series) => (s.style === 0 ? 'stroke-ink' : 'stroke-ink-muted');
-
 function Line({ s }: { s: Series }) {
+  const line = lineProps(s.style);
   return (
-    <g className={stroke(s)}>
-      <path d={s.path} fill="none" strokeWidth={s.style === 0 ? 2 : 1.5} strokeDasharray={DASHES[s.style] || undefined} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    <g className={line.className}>
+      <path {...line} className="" d={s.path} />
       {s.points.map((pt, i) => (
         <path key={i} d={`M${pt.x} ${pt.y}h0`} strokeWidth={s.style === 0 ? 6 : 5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       ))}
     </g>
-  );
-}
-
-function Swatch({ s }: { s: Series }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 8" className={`h-2 w-6 shrink-0 ${stroke(s)}`}>
-      <path d="M0 4H24" fill="none" strokeWidth={s.style === 0 ? 2 : 1.5} strokeDasharray={DASHES[s.style] || undefined} />
-    </svg>
   );
 }
