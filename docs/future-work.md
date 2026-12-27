@@ -65,6 +65,10 @@ Small PRs, one per item.
   agent (daily `mm prices capture` against `catalog.db`, notify on failure) following
   `catalog-backup`'s plist + `bin/*.sh` + `install.sh SERVICES` pattern. Until then, gaps
   close themselves while they're inside tcgcsv's archive (back to 2024-02-08).
+- **Price history — daily prices before August 2026:** only Mondays were downloaded from
+  2024-02-08 to 2026-08-09 (about 780 days missing). Setting `daily_from` in
+  `config/price_history.toml` earlier makes `mm prices backfill` fetch them: ~3 GB of files,
+  ~700 MB more in the database, and many hours, since tcgcsv limits downloads after ~15 in a row.
 - **Price history — families you start owning later:** `backfill` re-reads every kept archive
   when the owned-family set changes (local files only, ~5 min). If that gets annoying, top up
   only the new roots (`mm prices backfill --families <new>`) automatically instead.

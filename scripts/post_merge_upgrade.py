@@ -125,6 +125,16 @@ def _fingerprint(conn: sqlite3.Connection, cols_by_table: dict[str, list[str]] |
     return out
 
 
+def _price_history(conn: sqlite3.Connection) -> tuple[int, int, int]:
+    """(stored prices that still name their card, series, loaded days) — kept forever, so an upgrade may only add to them."""
+    if not _columns(conn, "card_price_history"):
+        return 0, 0, 0
+    return (conn.execute("SELECT COUNT(*) FROM card_price_history WHERE series_id IN "
+                         "(SELECT series_id FROM price_series)").fetchone()[0],
+            conn.execute("SELECT COUNT(*) FROM price_series").fetchone()[0],
+            conn.execute("SELECT COUNT(*) FROM price_history_days WHERE status = 'loaded'").fetchone()[0])
+
+
 def _deck_states(conn: sqlite3.Connection) -> dict[int, str]:
     if "precon_state" not in _columns(conn, "decks"):
         return {}
@@ -201,6 +211,7 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     raw = _raw(path, catalog)
     before = _fingerprint(raw)
     states_before = _deck_states(raw)
+    history_before = _price_history(raw)
     allowed = decks.built_state_correction_ids(conn=raw) if states_before else None
     raw.close()
     print(f"before: {', '.join(f'{t}={n}' for t, (n, _, _) in before.items())}")
@@ -244,6 +255,8 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
                 if any(fk[2] == "cards" for fk in raw.execute(f"PRAGMA foreign_key_list({t})"))]
     stray_keys = [k for (k,) in raw.execute("SELECT key FROM settings")
                   if k in db.CATALOG_SETTING_KEYS or k.startswith(db.CATALOG_SETTING_PREFIXES)]
+    history_after = _price_history(raw)
+    history_lost = any(a < b for a, b in zip(history_after, history_before))
     n_catalog_keys = raw.execute("SELECT COUNT(*) FROM catalog_settings").fetchone()[0]
     raw.close()
 
@@ -261,10 +274,12 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     print(f"  {'✓' if not card_fks else '✗'} no user table keeps a FOREIGN KEY into cards{f': {card_fks}' if card_fks else ''}")
     print(f"  {'✓' if not stray_keys else '✗'} catalog keys moved to catalog_settings ({n_catalog_keys} key(s)); "
           f"left in settings: {stray_keys or 'none'}")
+    print(f"  {'✓' if not history_lost else '✗'} card price history kept: {history_before[0]} → {history_after[0]} prices, "
+          f"{history_before[1]} → {history_after[1]} series, {history_before[2]} → {history_after[2]} days")
     print(f"  decks by kind: {dict(kinds)}")
     if price_rows is not None:
         print(f"  earmark price history: {price_rows} rows (V32 seeds one per priced earmark link)")
-    return 1 if bad or drift or built_problems or orphans or card_fks or stray_keys else 0
+    return 1 if bad or drift or built_problems or orphans or card_fks or stray_keys or history_lost else 0
 
 
 def main(argv: list[str] | None = None) -> int:

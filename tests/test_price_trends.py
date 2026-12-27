@@ -4,6 +4,7 @@ card_selector, the ``ids:`` selector term, markdown and the CLI. Offline."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import date
 
 import pytest
@@ -165,9 +166,9 @@ def test_trend_errors_and_empty_history(env, tmp_path, monkeypatch):
         pt.trend("ids:a1", until="soon", today=TODAY)
     with pytest.raises(selectors.SelectorInputError):
         pt.trend("bogus:thing", today=TODAY)
-    with db.connect() as conn:
-        conn.execute("DELETE FROM card_price_history")
-        conn.execute("DELETE FROM price_history_days")
+    with sqlite3.connect(db.db_path()) as raw:   # the app's own connection refuses this
+        raw.execute("DELETE FROM card_price_history")
+        raw.execute("DELETE FROM price_history_days")
     r = pt.trend("inventory", owned=True, today=TODAY)
     assert r.total.priced == 0 and any("no history loaded" in n for n in r.notes)
     assert "Price trend" in pt.render_markdown(r)

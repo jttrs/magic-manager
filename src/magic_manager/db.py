@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -1378,7 +1379,8 @@ ALTER TABLE deck_cards ADD COLUMN keep_exact INTEGER NOT NULL DEFAULT 0 CHECK (k
 #   - illustration_art_tags   (V30) rebuilt by `mm scryfall tags sync --kind art`;
 #                       cards.illustration_id by `mm set backfill-illustrations`
 #   - card_price_history / price_history_days   (V38) re-loaded by `mm prices
-#                       backfill`; cards.tcgplayer_id by `mm set backfill-tcgplayer-ids`
+#                       backfill` from db/price-archive — but KEPT FOREVER, never
+#                       deleted (Connection refuses it); cards.tcgplayer_id by `mm set backfill-tcgplayer-ids`
 #   - card_function_tags   (V40) rebuilt by `mm functions sync`
 #
 # Copy-rebuild dance for destructive changes:
@@ -1939,16 +1941,35 @@ def _run_v36_python_migration(conn: sqlite3.Connection) -> None:
 _REQUIRE_CHUNK = 500
 
 
+# Card price history is kept forever (owner decision, 2026-12-26). Every
+# ``Connection`` refuses DELETE / DROP TABLE on these. It can't refuse UPDATE
+# (upserts need it) or a rename, so don't use those to lose prices either. A
+# migration that must rebuild one of them (copy → drop → rename) has to lift the
+# guard itself with ``conn.set_authorizer(None)`` and prove every row was copied.
+PRICE_HISTORY_TABLES = frozenset({"card_price_history", "price_series", "price_history_days"})
+
+
+def _keep_price_history(action, arg1, _arg2, _dbname, _trigger) -> int:
+    """Authorizer: refuse DELETE / DROP TABLE on the price history tables."""
+    if action in (sqlite3.SQLITE_DELETE, sqlite3.SQLITE_DROP_TABLE) and arg1 in PRICE_HISTORY_TABLES:
+        print(f"refused: {arg1} is kept forever — stored prices are never deleted (CLAUDE.md core rule 6)",
+              file=sys.stderr)
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+
 class Connection(sqlite3.Connection):
     """``connect()``'s connection class. Carries ``known_cards``: printings
     already confirmed present, so a bulk write that pre-checks its batch costs
     one query per chunk and its per-row seams then hit memory. Safe because
     cards are never deleted and a connection that rolls back is closed by
-    ``connect()`` (the memo goes with it)."""
+    ``connect()`` (the memo goes with it). Also refuses to delete price history
+    (``_keep_price_history``; the statement fails with "not authorized")."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.known_cards: set[str] = set()
+        self.set_authorizer(_keep_price_history)
 
 
 def require_cards(conn: sqlite3.Connection, scryfall_ids: Iterable[str]) -> None:

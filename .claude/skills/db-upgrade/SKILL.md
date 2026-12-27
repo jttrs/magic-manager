@@ -56,5 +56,6 @@ Report the snapshot path and its restore command (printed by the script: `uv run
 ## Don't
 
 - Don't fold network/slow work into a migration (startup would hang on the real DB).
+- Don't delete, thin or rebuild card price history away (`card_price_history`, `price_series`, `price_history_days`, `db/price-archive/`): it is kept forever (CLAUDE.md core rule 6). `db.Connection` refuses it and the upgrade fails if any is lost.
 - Don't merge a DB-changing PR without the step-6 proof in its body.
 - Don't run `--apply` without a fresh rehearsal on the same commit and the owner's OK.

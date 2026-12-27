@@ -86,3 +86,21 @@ def test_run_fails_when_a_deck_is_flipped_to_built(pmu, upgrade_db, monkeypatch)
             return conn.execute("UPDATE decks SET precon_state = 'built' WHERE slug = 'loose'").rowcount
     monkeypatch.setattr(scryfall_art, "backfill_illustration_ids", flips_to_built)
     assert pmu.run(upgrade_db) == 1
+
+
+def test_run_fails_when_card_price_history_is_lost(pmu, upgrade_db, monkeypatch, capsys):
+    import sqlite3
+
+    from magic_manager import price_history
+    with db.connect() as conn:
+        price_history.write_prices(conn, [(A, "nonfoil", "tcgplayer", d, 1.0) for d in ("2024-03-04", "2024-03-05")])
+
+    def lose_one():
+        raw = sqlite3.connect(upgrade_db)   # past the app's own guard
+        raw.execute("DELETE FROM card_price_history WHERE day = ?", (price_history.day_num("2024-03-05"),))
+        raw.commit()
+        raw.close()
+        return 0
+    monkeypatch.setattr(sets, "backfill_released_at", lose_one)
+    assert pmu.run(upgrade_db) == 1
+    assert "✗ card price history kept: 2 → 1 prices, 1 → 1 series" in capsys.readouterr().out

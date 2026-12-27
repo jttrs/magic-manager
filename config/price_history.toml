@@ -1,5 +1,6 @@
-# Card price history (price_history.py). Daily points for the last
-# `daily_days` days; older history keeps one point a week (weekday 0 = Monday).
-[retention]
-daily_days = 120
-weekly_weekday = 0
+# Card price history (price_history.py). A stored price is never deleted.
+# From `daily_from` on, every day is loaded; before it, one day a week (Mondays) —
+# that is all that was downloaded. An earlier date makes `mm prices backfill` fetch
+# the days in between (~3.5 MB and ~60,000 prices each; the site limits how fast).
+[archive]
+daily_from = "2026-08-10"
