@@ -14,7 +14,7 @@ const printing = (o: Partial<PrintingOut> = {}): PrintingOut => ({
 });
 const card = (o: Partial<DeckCardOut> & { p?: Partial<PrintingOut> } = {}): DeckCardOut => ({
   printing: printing(o.p), board: 'main', finish: 'nonfoil', count: 1, type_line: 'Creature — Moogle', cmc: 2, color_identity: ['W'],
-  pledged_here: 0, free: 0, ...o,
+  pledged_here: 0, free: 0, owned: Object.values(o.p?.owned ?? {}).reduce((s, n) => s + n, 0), ...o,
 });
 
 describe('recipe list', () => {
@@ -167,6 +167,10 @@ describe('deck inspector', () => {
     expect(g.price).toBe(2);
     expect(g.missing).toBe(false);
     expect(fromDeckCard(card()).missing).toBe(true);
+  });
+  it('a card any printing can fill shows its stand-in, keyed by the stored printing', () => {
+    const g = fromDeckCard(card({ finish: 'nonfoil', shown: printing({ scryfall_id: 'cheap', set_code: 'plst', price_usd_foil: 0.2 }), shown_finish: 'foil', owned: 1 }));
+    expect(g).toMatchObject({ key: 'p|main|nonfoil', scryfallId: 'cheap', setCode: 'PLST', price: 0.2, missing: false });
   });
   it('catalog recipe cards: missing and noted by unused copies', () => {
     expect([fromDeckCard(card({ count: 2, free: 2 }), true).missing, fromDeckCard(card({ count: 2, free: 2 }), true).note]).toEqual([false, '2 unused']);

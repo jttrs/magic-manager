@@ -192,21 +192,21 @@ def _vid(slug):
 
 def test_either_slot_splits_across_finishes_and_shares_free():
     free = {(A, "nonfoil"): 2, (A, "foil"): 1}
-    assert deck_edit._needs([DraftCard(A, "main", "either", 3)], {}, free) == {(A, "nonfoil"): 2, (A, "foil"): 1}
+    assert decks.resolve_needs([DraftCard(A, "main", "either", 3)], {}, free) == {(A, "nonfoil"): 2, (A, "foil"): 1}
     # Two 'either' rows of one printing share the free pool (no double count).
     two = [DraftCard(A, "main", "either", 2), DraftCard(A, "side", "either", 1)]
-    assert deck_edit._needs(two, {}, free) == {(A, "nonfoil"): 2, (A, "foil"): 1}
+    assert decks.resolve_needs(two, {}, free) == {(A, "nonfoil"): 2, (A, "foil"): 1}
     # An exact-finish row later in the list still claims its copies first.
     mixed = [DraftCard(A, "main", "either", 2), DraftCard(A, "side", "nonfoil", 1)]
-    assert deck_edit._needs(mixed, {}, free) == {(A, "nonfoil"): 2, (A, "foil"): 1}
+    assert decks.resolve_needs(mixed, {}, free) == {(A, "nonfoil"): 2, (A, "foil"): 1}
     # Excess beyond free lands on nonfoil (short).
-    assert deck_edit._needs([DraftCard(A, "main", "either", 5)], {}, free) == {(A, "nonfoil"): 4, (A, "foil"): 1}
+    assert decks.resolve_needs([DraftCard(A, "main", "either", 5)], {}, free) == {(A, "nonfoil"): 4, (A, "foil"): 1}
     # Already-pledged copies are kept before free ones are taken.
-    assert deck_edit._needs([DraftCard(A, "main", "either", 2)], {(A, "foil"): 1}, free) == {(A, "foil"): 1, (A, "nonfoil"): 1}
+    assert decks.resolve_needs([DraftCard(A, "main", "either", 2)], {(A, "foil"): 1}, free) == {(A, "foil"): 1, (A, "nonfoil"): 1}
 
 
 def test_needs_is_the_shared_resolve_needs_rule():
-    """deck_edit._needs delegates to decks.resolve_needs (the rule compose shares):
+    """decks.resolve_needs is the one rule the web Build and compose share:
     a representative split — exact row, 'either' across pledged + free, a token
     keeping its pledge, excess landing on nonfoil — resolves identically."""
     free = {(A, "nonfoil"): 1, (A, "foil"): 2, (B, "nonfoil"): 0, (B, "foil"): 0}
@@ -214,7 +214,6 @@ def test_needs_is_the_shared_resolve_needs_rule():
     cards_ = [DraftCard(A, "main", "either", 3), DraftCard(A, "side", "foil", 1),
               DraftCard(B, "main", "either", 2), DraftCard(C, "token", "either", 1)]
     expect = {(A, "foil"): 3, (A, "nonfoil"): 1, (B, "nonfoil"): 2, (C, "foil"): 1}   # output of the pre-lift _needs
-    assert deck_edit._needs(cards_, pledged, free) == expect
     assert decks.resolve_needs(cards_, pledged, free) == expect
     # `order` only changes which finish is tried first / takes the excess.
     assert decks.resolve_needs([DraftCard(B, "main", "either", 2)], {}, free,

@@ -2712,6 +2712,46 @@ def deck_set_kind_cmd(
     typer.echo(f"{slug}: kind set to {kind}")
 
 
+@deck_app.command("printings")
+def deck_printings_cmd(
+    slug: str = typer.Argument(...),
+    policy: str = typer.Argument(None, help="cheapest | generic | exact (omit to show the current one)"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Apply without asking when a built deck's cards must change"),
+    as_json: bool = typer.Option(False, "--json"),
+):
+    """Show or set which printing stands for a deck's cards: ``cheapest`` (default:
+    any printing, shown at the cheapest), ``generic`` (any printing, shown at the
+    newest standard one) or ``exact`` (the stored printings). Precons are always
+    exact. Cards pinned in the editor stay exact. In a BUILT deck a new choice can
+    pull cards out: the swap is then listed and needs --yes."""
+    from . import deck_edit, interactive, printing_policy
+    swap = None
+    try:
+        if policy:
+            swap = deck_edit.preview_printing_policy(slug, policy)
+            if swap and swap["pull"]:
+                with db.connect() as conn:
+                    ids = {m["scryfall_id"] for key in swap for m in swap[key]}
+                    card = {r["scryfall_id"]: r for r in conn.execute(
+                        "SELECT scryfall_id, name, set_code, collector_number FROM cards "
+                        f"WHERE scryfall_id IN ({','.join('?' * len(ids))})", list(ids))}
+                typer.echo(f"{slug} is built. Changing its printings would:", err=True)
+                for verb, key in (("pull", "pull"), ("put in", "sleeve"), ("leave short", "short")):
+                    for m in swap[key]:
+                        c = card[m["scryfall_id"]]
+                        typer.echo(f"  {verb} {m['qty']}× {c['name']} ({c['set_code'].upper()} {c['collector_number']}, {m['finish']})", err=True)
+                if not yes and not interactive.confirm("Change the built deck?", flag="--yes"):
+                    typer.echo("nothing changed", err=True); raise typer.Exit(1)
+            deck_edit.set_printing_policy(slug, policy)
+        d = decks_mod.deck_get(slug)
+        if d is None:
+            raise LookupError(f"deck with slug {slug!r} not found")
+    except (ValueError, LookupError, deck_edit.ReadOnlyDeck, deck_edit.StaleDraft) as e:
+        typer.echo(f"error: {e}", err=True); raise typer.Exit(2)
+    now = printing_policy.effective(d.printing_policy, d.source_precon_file_name)
+    typer.echo(json.dumps({"slug": slug, "printing_policy": now, "swap": swap}) if as_json else f"{slug}: {now}")
+
+
 @deck_app.command("backfill-kinds")
 def deck_backfill_kinds_cmd():
     """Classify every precon deck row as deck/pool (skips user overrides)."""

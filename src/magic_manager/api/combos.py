@@ -21,7 +21,7 @@ class PieceOut(BaseModel):
     in_deck: bool = Field(description="The deck already runs this card (deck combos only).")
     facts: FactsOut = Field(description="Owned / free copies across printings, cheapest price, display printing.")
     image_uri: str | None = Field(description="Spellbook's art crop, for cards not in the local catalog.")
-    printing: PrintingOut | None = Field(None, description="The printing to add: your copy with the most free, else the first standard printing.")
+    printing: PrintingOut | None = Field(None, description="The printing to add: your copy with the most free, else the cheapest printing.")
 
 
 class ComboOut(BaseModel):

@@ -161,6 +161,9 @@ def test_split_layout_upgrades_and_writes_only_the_catalog(bulk, tmp_path, monke
     for path in (catalog, user):                                   # rewind both files to V39
         with sqlite3.connect(path) as c:
             c.execute("DROP TABLE IF EXISTS card_function_tags")
+            if path == user:                                       # V41 would re-run on the rewound file
+                c.execute("ALTER TABLE decks DROP COLUMN printing_policy")
+                c.execute("ALTER TABLE deck_cards DROP COLUMN keep_exact")
             c.execute("UPDATE schema_version SET version = 39")
     assert 40 in db.migrate_split_file(catalog, "catalog")
     assert 40 not in db.migrate_split_file(user, "user")

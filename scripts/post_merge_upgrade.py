@@ -31,6 +31,8 @@ that must run once against your live DB after you pull them:
                                     plus card_price_history / price_history_days (catalog; `mm prices backfill`, opt-in)
   V39  cards.layout/back_image_uri → sets.backfill_layouts() (mm set backfill-layouts)
   V40  card_function_tags         → card_function_store.sync()    (mm functions sync)
+  V41  decks.printing_policy / deck_cards.keep_exact → no backfill (NULL / 0 = the default:
+                                    precons exact, every other deck cheapest; user table, schema-only)
   —    'built' follows pledges     → decks.backfill_built_state()  (mm deck backfill-built)
                                     data-only: imported / hand-built decks with nothing pledged → not built;
                                     precons keep ONE built copy (extra unpledged built copies → not built)

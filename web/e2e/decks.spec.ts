@@ -85,10 +85,15 @@ test('a narrow deck list never prints a row\u2019s facts over each other', async
   await page.goto('/decks?status=built,buildable,unbuilt&types=all');
   const list = page.getByRole('navigation', { name: 'Deck recipes' });
   const row = list.getByRole('button', { name: /My Brew/ });
+  await expect(row).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
   for (const width of ['200px', '260px', '480px']) {
     await list.evaluate((el, w) => { el.style.width = w; }, width);
-    const box = async (text: string) => (await row.getByText(text, { exact: true }).boundingBox())!;
-    const [mark, cover, edge] = [await box('not built'), await box('60 of 100 unused'), (await row.boundingBox())!];
+    // One measurement: boxes read in separate calls can come from different layouts.
+    const [mark, cover, edge] = await row.evaluate((el) => {
+      const at = (text: string) => [...el.querySelectorAll('*')].reverse().find((n) => n.textContent === text)!;
+      return [at('not built'), at('60 of 100 unused'), el].map((n) => n.getBoundingClientRect().toJSON() as DOMRect);
+    }) as [DOMRect, DOMRect, DOMRect];
     const apart = mark.x + mark.width <= cover.x || mark.y + mark.height <= cover.y;
     expect(apart, `at ${width}`).toBe(true);
     expect(Math.max(mark.x + mark.width, cover.x + cover.width), `inside the row at ${width}`).toBeLessThanOrEqual(edge.x + edge.width);
@@ -248,6 +253,41 @@ test('editor: add a card from search, see the diff, save a new version (built de
   expect(saved!.cards.find((c) => c.scryfall_id === 'new-card')?.count).toBe(1);
   // The token board isn't shown in the editor but rides every save unchanged.
   expect((saved!.cards as unknown[]).filter((c) => (c as { board: string }).board === 'token')).toEqual([{ scryfall_id: 'tok-1', board: 'token', finish: 'nonfoil', count: 2 }]);
+});
+
+test('editor: cards show their cheapest printing; keep one exact, or set the whole deck', async ({ page }) => {
+  const stored = detail.cards[0].printing;
+  const cheap = { ...stored, scryfall_id: 'cheap-1', set_code: 'plst', collector_number: '77', price_usd: 0.11 };
+  let saved: { cards: { scryfall_id: string; keep_exact: boolean }[]; printing_policy: string | null } | null = null;
+  const mine = { ...editable, deck: { ...editable.deck, origin: 'import', built: 0, printing_policy: 'cheapest' }, cards: [{ ...detail.cards[0], finish: 'nonfoil', shown: cheap, shown_finish: 'nonfoil', owned: 3, free: 2 }] };
+  await page.route((u) => u.pathname === `/api/decks/${detail.deck.slug}`, (r) => {
+    if (r.request().method() === 'PUT') {
+      saved = r.request().postDataJSON();
+      return r.fulfill({ json: { built: false, changes: [], swap: null, version_number: 8, pulled: 0, sleeved: 0 } });
+    }
+    return r.fulfill({ json: mine });
+  });
+  await page.route('**/api/cards/picks', (r) => {
+    const { policy } = r.request().postDataJSON() as { policy: string };
+    const printing = policy === 'generic' ? { ...cheap, scryfall_id: 'new-1', set_code: 'eoc' } : cheap;
+    return r.fulfill({ json: { policy, picks: { [stored.scryfall_id]: { printing, finish: 'nonfoil', owned: 3, free: 2 } } } });
+  });
+  await page.goto(`/decks/${encodeURIComponent(detail.deck.slug)}/edit`);
+  await expect(page.getByText('PLST · #77 · 2 unused')).toBeVisible();
+  const printings = page.getByLabel('Printings');
+  await printings.selectOption({ label: 'Newest' });
+  await expect(page.getByText('EOC · #77 · 2 unused')).toBeVisible();
+  await printings.selectOption({ label: 'Cheapest' });
+  await expect(page.getByRole('button', { name: 'Save deck' })).toBeDisabled();
+  await page.getByRole('button', { name: `More for ${stored.name}` }).click();
+  await page.getByRole('menuitem', { name: `Only ${stored.set_code.toUpperCase()} #${stored.collector_number}` }).click();
+  await expect(page.getByText(/exact printing/)).toBeVisible();
+  await expect(page.getByText('1 printing changed')).toBeVisible();
+  await printings.selectOption({ label: 'Newest' });
+  await page.getByRole('button', { name: 'Save deck' }).click();
+  await expect(page).toHaveURL(/\/decks\?deck=/);
+  expect(saved!.printing_policy).toBe('generic');
+  expect(saved!.cards).toMatchObject([{ scryfall_id: stored.scryfall_id, keep_exact: true }]);
 });
 
 const sse = (events: [string, unknown][]) => events.map(([e, d], i) => `event: ${e}\ndata: ${JSON.stringify(d)}\nid: ${i + 1}\n\n`).join('');

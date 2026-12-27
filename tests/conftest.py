@@ -18,6 +18,7 @@ import os
 import sqlite3
 import sys
 import threading
+import uuid
 from pathlib import Path
 
 import pytest
@@ -219,6 +220,9 @@ def _make_card(**overrides) -> dict:
         "keywords": [],
         "game_changer": False,
     }
+    # A different name is a different card, as in the real catalog.
+    if overrides.get("name", card["name"]) != card["name"]:
+        card["oracle_id"] = str(uuid.uuid5(uuid.NAMESPACE_OID, overrides["name"]))
     card.update(overrides)
     return card
 

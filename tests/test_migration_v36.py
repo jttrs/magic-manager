@@ -76,6 +76,11 @@ def test_v36_drops_only_card_fks_and_keeps_everything_else(v35):
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == db.CURRENT_VERSION
     after = _dump(v35)
 
+    # V41 (a later migration) appends deck_cards.keep_exact, all 0; V36 itself adds nothing.
+    assert {r[-1] for r in after["deck_cards"]} == {0}
+    after["deck_cards"] = [r[:-1] for r in after["deck_cards"]]
+    after["sql"]["deck_cards"] = after["sql"]["deck_cards"].replace(
+        ", keep_exact INTEGER NOT NULL DEFAULT 0 CHECK (keep_exact IN (0, 1))", "")
     for t in CARD_FK_TABLES:
         assert after[t] == before[t], t                       # rows + rowids
         assert ("cards", "scryfall_id", "scryfall_id") in before["fks"][t]

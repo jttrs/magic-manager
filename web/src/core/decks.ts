@@ -210,11 +210,12 @@ export const DECK_SECTIONS = ['Commander', 'Companion', ...TYPE_GROUPS, 'Sideboa
 /** A deck card → the shared guide view-model. Key is per row (a printing can sit on two boards).
  *  `recipe`: a catalog recipe you don't own — missing when your unused copies don't cover it. */
 export function fromDeckCard(c: DeckCardOut, recipe = false): GuideCard {
-  const p = c.printing;
-  const owned = Object.values(p.owned ?? {}).reduce((s, n) => s + n, 0);
-  const finish = c.finish === 'either' ? null : c.finish;
+  // Any printing fills the row: it shows its stand-in, but stays keyed (and marked) by the stored one.
+  const p = c.shown ?? c.printing;
+  const listed = c.shown ? c.shown_finish : c.finish;
+  const finish = !listed || listed === 'either' ? null : listed;
   return {
-    key: `${p.scryfall_id}|${c.board}|${c.finish}`,
+    key: `${c.printing.scryfall_id}|${c.board}|${c.finish}`,
     scryfallId: p.scryfall_id,
     name: p.name,
     image: p.image_uri,
@@ -232,8 +233,8 @@ export function fromDeckCard(c: DeckCardOut, recipe = false): GuideCard {
     typeGroup: typeGroup(c.type_line),
     released: p.released_at,
     owned: p.owned as GuideCard['owned'],
-    missing: recipe ? c.free < c.count : owned === 0,
-    tags: [`×${c.count} in deck`, ...(c.pledged_here ? [`${c.pledged_here} pledged`] : []), ...treatmentLabels(p.treatment)],
+    missing: recipe ? c.free < c.count : c.owned === 0,
+    tags: [`×${c.count} in deck`, ...(c.pledged_here ? [`${c.pledged_here} pledged`] : []), ...(c.keep_exact ? ['Exact printing'] : []), ...treatmentLabels(p.treatment)],
     lines: { plain: `${c.count} ${p.name}` },
     note: recipe ? (c.free >= c.count ? `${fmtInt(c.free)} unused` : c.free ? `${fmtInt(c.free)} of ${fmtInt(c.count)} unused` : 'None unused') : c.free ? `${fmtInt(c.free)} unused` : null,
     typeLine: c.type_line,

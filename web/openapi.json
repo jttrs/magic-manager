@@ -3288,7 +3288,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DraftIn"
+                "$ref": "#/components/schemas/PreviewIn"
               }
             }
           }
@@ -4396,6 +4396,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimilarCardsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cards/picks": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Card Picks",
+        "operationId": "card_picks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PicksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PicksOut"
                 }
               }
             }
@@ -7389,6 +7430,18 @@
           "after": {
             "type": "integer",
             "title": "After"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned",
+            "description": "The row's new keep-exact state when that changed, else None."
           }
         },
         "type": "object",
@@ -7397,7 +7450,8 @@
           "board",
           "finish",
           "before",
-          "after"
+          "after",
+          "pinned"
         ],
         "title": "ChangeOut"
       },
@@ -9737,7 +9791,45 @@
       "DeckCardOut": {
         "properties": {
           "printing": {
-            "$ref": "#/components/schemas/PrintingOut"
+            "$ref": "#/components/schemas/PrintingOut",
+            "description": "The stored printing (what a save writes back)."
+          },
+          "shown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when any printing fills this row: the one standing for it (a pledged copy, else the policy's pick). None = the stored printing itself."
+          },
+          "shown_finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "nonfoil",
+                  "foil"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown Finish"
+          },
+          "keep_exact": {
+            "type": "boolean",
+            "title": "Keep Exact",
+            "description": "Pinned to its stored printing whatever the deck's policy.",
+            "default": false
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "description": "Copies you own that could fill this row (every printing when `shown` is set)."
           },
           "board": {
             "type": "string",
@@ -9796,17 +9888,18 @@
           "pledged_here": {
             "type": "integer",
             "title": "Pledged Here",
-            "description": "Copies of this printing pledged to THIS deck (any finish)."
+            "description": "Copies pledged to THIS deck (any finish; every printing when `shown` is set)."
           },
           "free": {
             "type": "integer",
             "title": "Free",
-            "description": "Copies you own that no deck has pledged (any finish)."
+            "description": "Copies you own that no deck has pledged (any finish; every printing when `shown` is set)."
           }
         },
         "type": "object",
         "required": [
           "printing",
+          "owned",
           "board",
           "finish",
           "count",
@@ -10065,7 +10158,7 @@
                 "type": "null"
               }
             ],
-            "description": "The preferred printing, else your copy with the most free, else the first standard printing."
+            "description": "The preferred printing, else your copy with the most free, else the cheapest printing."
           },
           "owned": {
             "type": "integer",
@@ -10725,6 +10818,16 @@
             "title": "Commanders",
             "description": "The deck's commander names (two for partners); empty without one."
           },
+          "printing_policy": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "cheapest",
+              "generic"
+            ],
+            "title": "Printing Policy",
+            "description": "Which printing stands for the deck's cards: exact = the stored printings; cheapest = any printing, shown at the cheapest; generic = any printing, shown at the newest standard one. Precons are always exact."
+          },
           "file_name": {
             "anyOf": [
               {
@@ -10757,7 +10860,8 @@
           "value_usd",
           "pledged_pct",
           "image_uri",
-          "commanders"
+          "commanders",
+          "printing_policy"
         ],
         "title": "DeckSummaryOut"
       },
@@ -10828,6 +10932,12 @@
             "maximum": 999.0,
             "minimum": 0.0,
             "title": "Count"
+          },
+          "keep_exact": {
+            "type": "boolean",
+            "title": "Keep Exact",
+            "description": "Pin this card to its printing.",
+            "default": false
           }
         },
         "type": "object",
@@ -10937,22 +11047,6 @@
         ],
         "title": "DraftCombosIn"
       },
-      "DraftIn": {
-        "properties": {
-          "cards": {
-            "items": {
-              "$ref": "#/components/schemas/DraftCardIn"
-            },
-            "type": "array",
-            "title": "Cards"
-          }
-        },
-        "type": "object",
-        "required": [
-          "cards"
-        ],
-        "title": "DraftIn"
-      },
       "DupeOut": {
         "properties": {
           "scryfall_id": {
@@ -11057,7 +11151,7 @@
                 "type": "null"
               }
             ],
-            "description": "The preferred printing, else your copy with the most free, else the first standard printing."
+            "description": "The preferred printing, else your copy with the most free, else the cheapest printing."
           },
           "owned": {
             "type": "integer",
@@ -14698,6 +14792,91 @@
         ],
         "title": "PairedOut"
       },
+      "PickOut": {
+        "properties": {
+          "printing": {
+            "$ref": "#/components/schemas/PrintingOut",
+            "description": "The printing standing for the card."
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil"
+            ],
+            "title": "Finish",
+            "description": "The finish its price is for."
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "description": "Copies of the card you own, every printing."
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free",
+            "description": "Owned copies no deck has pledged, every printing."
+          }
+        },
+        "type": "object",
+        "required": [
+          "printing",
+          "finish",
+          "owned",
+          "free"
+        ],
+        "title": "PickOut"
+      },
+      "PicksIn": {
+        "properties": {
+          "scryfall_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Scryfall Ids"
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "cheapest",
+              "generic"
+            ],
+            "title": "Policy",
+            "description": "cheapest = the cheapest printing; generic = the newest standard one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_ids",
+          "policy"
+        ],
+        "title": "PicksIn"
+      },
+      "PicksOut": {
+        "properties": {
+          "policy": {
+            "type": "string",
+            "title": "Policy"
+          },
+          "picks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PickOut"
+            },
+            "type": "object",
+            "title": "Picks",
+            "description": "Asked printing id -> its stand-in (tokens and unknown ids are omitted)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy",
+          "picks"
+        ],
+        "title": "PicksOut"
+      },
       "PieceOut": {
         "properties": {
           "name": {
@@ -14745,7 +14924,7 @@
                 "type": "null"
               }
             ],
-            "description": "The printing to add: your copy with the most free, else the first standard printing."
+            "description": "The printing to add: your copy with the most free, else the cheapest printing."
           }
         },
         "type": "object",
@@ -15021,6 +15200,39 @@
           "prefs"
         ],
         "title": "PrefsOut"
+      },
+      "PreviewIn": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/DraftCardIn"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "printing_policy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "cheapest",
+                  "generic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printing Policy",
+            "description": "Judge the draft under this policy; None = the deck's."
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "PreviewIn"
       },
       "PreviewOut": {
         "properties": {
@@ -17408,6 +17620,23 @@
             },
             "type": "array",
             "title": "Cards"
+          },
+          "printing_policy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "cheapest",
+                  "generic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printing Policy",
+            "description": "Judge the draft under this policy; None = the deck's."
           },
           "expected_version_id": {
             "type": "integer",

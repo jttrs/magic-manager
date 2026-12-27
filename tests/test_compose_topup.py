@@ -6,9 +6,15 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from magic_manager import db, decks, inventory
+from magic_manager import db, decks, inventory, printing_policy
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def exact_printings(monkeypatch):
+    """These pin the finish rule for exact rows; any-printing rows: test_printing_policy.py."""
+    monkeypatch.setattr(printing_policy, "effective", lambda _stored, _fn: "exact")
 
 
 def _pledged(slug, sid, finish):

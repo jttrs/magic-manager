@@ -4,7 +4,7 @@ import type { CountIn, DeckFunctionsIn, DraftCardIn } from '../core/api';
 import { apiErrorFrom } from '../core/apiError';
 import type { FunctionChoice } from '../core/cardFunctions';
 import type { RankingPageRequest } from '../core/rankings';
-import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardSimilar, commanderByFunction, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
+import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, cardPicks, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardSimilar, commanderByFunction, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
 import type { RankOwn } from '../core/search';
 
 export function unwrap<T>(r: { data?: T; error?: unknown; response?: Response }): T {
@@ -117,6 +117,17 @@ export const cardFloorsQuery = (scryfallIds: string[], live = false) =>
     queryFn: async ({ signal }) => unwrap(await cardFloors({ body: { scryfall_ids: scryfallIds, live }, signal })),
     enabled: scryfallIds.length > 0,
     staleTime: live ? 30 * 60_000 : 60_000,
+  });
+
+/** The printing standing for the card behind each printing (`printing_policy`), for unsaved lists. */
+export const cardPicksQuery = (scryfallIds: string[], policy: 'cheapest' | 'generic' | 'exact') =>
+  queryOptions({
+    queryKey: ['collection', 'card-picks', policy, scryfallIds],
+    queryFn: async ({ signal }) => unwrap(await cardPicks({ body: { scryfall_ids: scryfallIds, policy: policy === 'generic' ? 'generic' : 'cheapest' }, signal })),
+    enabled: policy !== 'exact' && scryfallIds.length > 0,
+    staleTime: 60_000,
+    // Keep the shown printings while an edited list is read again — never another policy's.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === policy ? prev : undefined),
   });
 
 export const deckCheckQuery = (slug: string, cards: DraftCardIn[], combos: boolean) =>

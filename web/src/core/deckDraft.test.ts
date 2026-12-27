@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeckCardOut, PrintingOut } from './api';
 import type { ReviewLine } from './ingest';
-import { addCard, addLines, addsFromReview, canCommand, collectionFirst, draftCards, draftFromDeck, draftSections, draftStats, moveCard, setCount, setFinish } from './deckDraft';
+import { addCard, addLines, addsFromReview, canCommand, collectionFirst, draftCards, draftFromDeck, draftSections, draftStats, moveCard, rowView, setCount, setExact, setFinish } from './deckDraft';
 
 const pr = (id: string, o: Partial<PrintingOut> = {}): PrintingOut => ({
   scryfall_id: id, oracle_id: `o-${id}`, name: id, set_code: 'tst', set_name: null, collector_number: '1', rarity: 'rare',
@@ -9,7 +9,7 @@ const pr = (id: string, o: Partial<PrintingOut> = {}): PrintingOut => ({
   type_line: 'Creature — Elf', cmc: 2, owned: {}, free: 0, ...o,
 });
 const dc = (id: string, o: Partial<DeckCardOut> = {}): DeckCardOut => ({
-  printing: pr(id, { type_line: o.type_line ?? 'Creature — Elf' }), board: 'main', finish: 'nonfoil', count: 1, type_line: 'Creature — Elf', cmc: 2, color_identity: [], pledged_here: 0, free: 0, ...o,
+  printing: pr(id, { type_line: o.type_line ?? 'Creature — Elf' }), board: 'main', finish: 'nonfoil', count: 1, type_line: 'Creature — Elf', cmc: 2, color_identity: [], pledged_here: 0, free: 0, owned: 0, ...o,
 });
 
 describe('deck draft', () => {
@@ -22,7 +22,7 @@ describe('deck draft', () => {
 
   it('starts clean, drops tokens, sizes the deck against the format target', () => {
     expect(saved.rows.map((r) => r.key)).toEqual(['Cmd|commander|nonfoil', 'Elf|main|nonfoil', 'Bolt|main|nonfoil']);
-    expect(draftStats(saved, 'commander')).toEqual({ size: 4, target: 100, added: 0, removed: 0, swapped: 0, dirty: false });
+    expect(draftStats(saved, 'commander')).toEqual({ size: 4, target: 100, added: 0, removed: 0, swapped: 0, repinned: 0, dirty: false });
     expect(draftStats(saved, 'modern').target).toBe(60);
   });
 
@@ -85,5 +85,20 @@ describe('deck draft', () => {
     expect(collectionFirst(hits).map((p) => p.scryfall_id)).toEqual(['c', 'b', 'a']);
     expect(canCommand({ type_line: 'Legendary Creature — Human' })).toBe(true);
     expect(canCommand({ type_line: 'Creature — Human' })).toBe(false);
+  });
+
+  it('shows the stand-in only for rows any printing can fill, and tracks the pin', () => {
+    const row = saved.rows[1]!;
+    const picks = { Elf: { printing: pr('Cheap'), finish: 'foil' as const, owned: 3, free: 2 } };
+    expect(rowView(row, 'cheapest', picks)).toMatchObject({ printing: { scryfall_id: 'Cheap' }, finish: 'foil', owned: 3, free: 2, any: true });
+    expect(rowView(row, 'exact', picks).printing.scryfall_id).toBe('Elf');
+    const d = setExact(saved, row.key, true);
+    expect(rowView(d.rows[1]!, 'cheapest', picks)).toMatchObject({ printing: { scryfall_id: 'Elf' }, any: false });
+    expect(draftStats(d, null)).toMatchObject({ repinned: 1, dirty: true });
+    expect(draftCards(d).find((c) => c.scryfall_id === 'Elf')?.keep_exact).toBe(true);
+    expect(draftStats(setExact(d, row.key, false), null).dirty).toBe(false);
+    // Moving a kept card onto a row that isn't kept keeps it.
+    const two = setExact(addCard(saved, pr('Elf'), 'side', 'nonfoil'), 'Elf|side|nonfoil', true);
+    expect(moveCard(two, 'Elf|side|nonfoil', 'main').rows.find((r) => r.key === 'Elf|main|nonfoil')).toMatchObject({ count: 3, keepExact: true });
   });
 });

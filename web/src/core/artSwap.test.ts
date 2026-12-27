@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArtSwapsOut, DeckCardOut, PrintingOut } from './api';
-import { artView, choiceNote, swapChoice, draftPrintingIds, swapAllFree, wasPrinting } from './artSwap';
+import { artView, choiceNote, isKeep, swapChoice, draftPrintingIds, swapAllFree, wasPrinting } from './artSwap';
 import { addCard, draftCards, draftFromDeck, draftStats, restorePrinting, swapPrinting } from './deckDraft';
 
 const pr = (id: string, o: Partial<PrintingOut> = {}): PrintingOut => ({
@@ -9,7 +9,7 @@ const pr = (id: string, o: Partial<PrintingOut> = {}): PrintingOut => ({
   type_line: 'Creature — Cat', cmc: 2, owned: {}, free: 0, ...o,
 });
 const dc = (p: PrintingOut, o: Partial<DeckCardOut> = {}): DeckCardOut => ({
-  printing: p, board: 'main', finish: 'nonfoil', count: 1, type_line: 'Creature — Cat', cmc: 2, color_identity: [], pledged_here: 0, free: 0, ...o,
+  printing: p, board: 'main', finish: 'nonfoil', count: 1, type_line: 'Creature — Cat', cmc: 2, color_identity: [], pledged_here: 0, free: 0, owned: 0, ...o,
 });
 
 // a1 → a2 (2 free); b1 → b2 (not owned, $3); c1 already on theme; d1 no art.
@@ -33,7 +33,7 @@ const data: ArtSwapsOut = {
 
 describe('art swaps', () => {
   it('splits the draft into can-swap (free first), on-theme and none', () => {
-    const v = artView(saved, data);
+    const v = artView(saved, data, 'exact');
     expect(v.swap.map((r) => [r.row.printing.scryfall_id, r.pick?.scryfall_id])).toEqual([['a1', 'a2'], ['b1', 'b2']]);
     expect(v.swap[0].candidates.map((c) => c.scryfall_id)).toEqual(['a2', 'a3']);
     expect(v.onTheme.map((r) => r.status)).toEqual(['on_theme']);
@@ -49,7 +49,7 @@ describe('art swaps', () => {
     expect(row).toMatchObject({ key: 'b2|main|either', count: 2, saved: 2, finish: 'either' }); // b2 has no nonfoil
     expect(row.origin?.printing.scryfall_id).toBe('b1');
     expect(draftStats(d, 'commander')).toMatchObject({ added: 0, removed: 0, swapped: 2, dirty: true });
-    expect(draftCards(d).find((c) => c.scryfall_id === 'b2')).toEqual({ scryfall_id: 'b2', board: 'main', finish: 'either', count: 2 });
+    expect(draftCards(d).find((c) => c.scryfall_id === 'b2')).toEqual({ scryfall_id: 'b2', board: 'main', finish: 'either', count: 2, keep_exact: true });
     const back = restorePrinting(d, row.key);
     expect(back.rows.find((r) => r.printing.scryfall_id === 'b1')).toMatchObject({ key: 'b1|main|nonfoil', origin: undefined });
     expect(draftStats(back, 'commander').dirty).toBe(false);
@@ -57,7 +57,7 @@ describe('art swaps', () => {
 
   it('keeps a swapped row as swapped while the next answer is pending', () => {
     const d = swapPrinting(saved, 'a1|main|nonfoil', P.a3);
-    const r = artView(d, data).onTheme.find((x) => x.status === 'swapped')!;
+    const r = artView(d, data, 'exact').onTheme.find((x) => x.status === 'swapped')!;
     expect(r.row.printing.scryfall_id).toBe('a3');
     expect(r.candidates.map((c) => c.scryfall_id)).toEqual(['a2', 'a3']);
   });
@@ -67,12 +67,12 @@ describe('art swaps', () => {
     const onTheme = pr('p9', { free: 9 });
     let d = swapPrinting(lands, 'p1|main|nonfoil', onTheme);
     d = swapPrinting(d, 'p2|main|nonfoil', onTheme);
-    expect(draftCards(d)).toEqual([{ scryfall_id: 'p9', board: 'main', finish: 'nonfoil', count: 5 }]);
+    expect(draftCards(d)).toEqual([{ scryfall_id: 'p9', board: 'main', finish: 'nonfoil', count: 5, keep_exact: true }]);
     expect(draftStats(d, 'commander')).toMatchObject({ added: 0, removed: 0, swapped: 5 });
   });
 
   it('swap all free only takes printings you have free', () => {
-    const d = swapAllFree(saved, artView(saved, data));
+    const d = swapAllFree(saved, artView(saved, data, 'exact'));
     expect(draftPrintingIds(d)).toEqual(['a2', 'b1', 'c1', 'd1']);
   });
 
@@ -91,7 +91,7 @@ describe('art swaps', () => {
     expect(swapChoice(row(), P.a2, fb)).toEqual({ finish: undefined, free: 1, covered: false }); // 1 free < 2 in the row
     expect(choiceNote(P.a2, 0)).toBe('$1.00 · yours, all in built decks');
     const d = { ...data, free_by_finish: fb, printings: { ...P, a2: { ...P.a2, free: 1 } } };
-    const v = artView(draftFromDeck([dc(P.a1, { count: 2 })]), d);
+    const v = artView(draftFromDeck([dc(P.a1, { count: 2 })]), d, 'exact');
     expect(v.freeSwaps).toBe(0);
     expect(draftPrintingIds(swapAllFree(draftFromDeck([dc(P.a1, { count: 2 })]), v))).toEqual(['a1']);
   });
@@ -99,8 +99,8 @@ describe('art swaps', () => {
   it('undoes a swap that merged into a row already in the deck', () => {
     const d0 = draftFromDeck([dc(P.a1, { count: 2 }), dc(P.a2)]);
     const d1 = swapPrinting(d0, 'a1|main|nonfoil', P.a2);
-    expect(draftCards(d1)).toEqual([{ scryfall_id: 'a2', board: 'main', finish: 'nonfoil', count: 3 }]);
-    const v = artView(d1, data);
+    expect(draftCards(d1)).toEqual([{ scryfall_id: 'a2', board: 'main', finish: 'nonfoil', count: 3, keep_exact: true }]);
+    const v = artView(d1, data, 'exact');
     expect(v.onTheme.map((r) => r.status)).toEqual(['swapped']);
     expect(wasPrinting(v.onTheme[0].row)?.scryfall_id).toBe('a1');
     const back = restorePrinting(d1, 'a2|main|nonfoil');
@@ -111,7 +111,23 @@ describe('art swaps', () => {
   it('undoes a merge of a row that was not saved', () => {
     const d0 = addCard(draftFromDeck([dc(P.a2)]), P.a1);
     const d1 = swapPrinting(d0, 'a1|main|either', P.a2, 'nonfoil');
-    expect(draftCards(d1)).toEqual([{ scryfall_id: 'a2', board: 'main', finish: 'nonfoil', count: 2 }]);
+    expect(draftCards(d1)).toEqual([{ scryfall_id: 'a2', board: 'main', finish: 'nonfoil', count: 2, keep_exact: true }]);
     expect(draftCards(restorePrinting(d1, 'a2|main|nonfoil')).map((c) => [c.scryfall_id, c.count])).toEqual([['a2', 1], ['a1', 1]]);
+  });
+
+  it('a card any printing can fill is offered its own on-theme printing to keep', () => {
+    const v = artView(saved, data, 'cheapest');
+    const own = v.swap.find((r) => r.row.printing.scryfall_id === 'c1')!;
+    expect([isKeep(own), v.onTheme.length]).toEqual([true, 0]);
+    const d = swapPrinting(saved, own.row.key, own.pick!);
+    expect(draftStats(d, null)).toMatchObject({ swapped: 0, repinned: 1, dirty: true });
+    expect(artView(d, data, 'cheapest').onTheme.map((r) => r.row.printing.scryfall_id)).toEqual(['c1']);
+  });
+  it('a swap keeps the printing; undo gives the row its own setting back', () => {
+    const d = swapPrinting(saved, 'a1|main|nonfoil', P.a3);
+    expect(d.rows[0]).toMatchObject({ keepExact: true });
+    const back = restorePrinting(d, d.rows[0]!.key);
+    expect(back.rows[0]).toMatchObject({ key: 'a1|main|nonfoil', keepExact: false });
+    expect(draftStats(back, null).dirty).toBe(false);
   });
 });

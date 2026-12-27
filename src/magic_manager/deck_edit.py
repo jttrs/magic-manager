@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import db, decks, ingest, inventory
+from . import db, decks, ingest, inventory, printing_policy
 
 PLAYABLE = decks.PLAYABLE_BOARDS
 
@@ -44,6 +44,7 @@ class DraftCard:
     board: str
     finish: str    # nonfoil | foil | either
     count: int
+    keep_exact: bool = False   # pinned to this printing (printing_policy)
 
 
 # ---------- helpers ----------
@@ -78,15 +79,13 @@ def _unique_slug(conn, name: str) -> str:
     return decks.unique_slug(conn, decks._slug(name) or "deck")
 
 
-def _needs(cards: list[DraftCard], pledged: dict[tuple[str, str], int],
-           free: dict[tuple[str, str], int]) -> dict[tuple[str, str], int]:
-    """Playable decklist → per-(sid, finish) copies: the shared 'either' rule."""
-    return decks.resolve_needs(cards, pledged, free)
-
-
-def _free_map(sids) -> dict[tuple[str, str], int]:
-    with db.connect() as conn:
-        return decks.free_map(conn, sids)
+def _resolve(conn, cards: list[DraftCard], pledged: dict[tuple[str, str], int],
+             policy: printing_policy.Policy) -> tuple[dict[tuple[str, str], int], dict]:
+    """``(needs, swap)``: the playable decklist as per-(sid, finish) copies by the
+    shared rule (``decks.resolve_needs``), and what turns ``pledged`` into it."""
+    choices, free = decks.fill_context(conn, cards, policy)
+    needs = decks.resolve_needs(cards, pledged, free, choices=choices)
+    return needs, _swap(needs, pledged, free)
 
 
 def _swap(needs: dict[tuple[str, str], int], pledged: dict[tuple[str, str], int],
@@ -107,8 +106,8 @@ def _swap(needs: dict[tuple[str, str], int], pledged: dict[tuple[str, str], int]
 
 
 def _current_cards(conn, version_id: int) -> list[DraftCard]:
-    return [DraftCard(r[0], r[1], r[2], r[3]) for r in conn.execute(
-        "SELECT scryfall_id, board, finish, count FROM deck_cards WHERE deck_version_id = ?", (version_id,))]
+    return [DraftCard(r[0], r[1], r[2], r[3], bool(r[4])) for r in conn.execute(
+        "SELECT scryfall_id, board, finish, count, keep_exact FROM deck_cards WHERE deck_version_id = ?", (version_id,))]
 
 
 # ---------- build / break down ----------
@@ -133,9 +132,8 @@ def _target_swap(slug: str) -> dict:
         d = _deck(conn, slug)
         pledged = _pledged(conn, d["deck_id"])
         cards = _current_cards(conn, d["current_version_id"])
-    free = _free_map(c.scryfall_id for c in cards)
-    needs = _needs(cards, pledged, free)
-    return {**_swap(needs, pledged, free), "need": sum(needs.values()), "pledged": sum(pledged.values())}
+        needs, sw = _resolve(conn, cards, pledged, printing_policy.deck_policy(conn, d["deck_id"]))
+    return {**sw, "need": sum(needs.values()), "pledged": sum(pledged.values())}
 
 
 def build_plan(slug: str) -> dict:
@@ -205,7 +203,9 @@ def create_deck(name: str, *, format: str = "commander",
 
 def copy_recipe(slug: str, *, name: str | None = None) -> str:
     """Copy a deck's current recipe into a new hand-built deck you can edit —
-    the copy is NOT a precon (no product link), and nothing is pledged."""
+    the copy is NOT a precon (no product link), and nothing is pledged. A copied
+    precon takes the default printing policy (cheapest); a copy of your own deck
+    keeps that deck's."""
     with db.connect() as conn:
         d = _deck(conn, slug)
         cards = _current_cards(conn, d["current_version_id"])
@@ -215,7 +215,9 @@ def copy_recipe(slug: str, *, name: str | None = None) -> str:
     with db.transaction() as conn:
         db.require_cards(conn, [c.scryfall_id for c in cards])
         for c in cards:
-            decks.deck_add_card(new_slug, c.scryfall_id, c.board, c.finish, c.count, conn=conn)
+            decks.deck_add_card(new_slug, c.scryfall_id, c.board, c.finish, c.count, keep_exact=c.keep_exact, conn=conn)
+        conn.execute("UPDATE decks SET printing_policy = ? WHERE slug = ?",
+                     (None if d["source_precon_file_name"] else d["printing_policy"], new_slug))
     return new_slug
 
 
@@ -288,63 +290,81 @@ def _keep_tokens(cards: list[DraftCard], current: list[DraftCard]) -> list[Draft
     return [*cards, *(c for c in current if c.board == "token")]
 
 
-def preview(slug: str, cards: list[DraftCard]) -> dict:
+def _policy(conn, d, wanted: str | None) -> printing_policy.Policy:
+    """The policy a draft is judged by: the one it asks for, else the deck's."""
+    return printing_policy.validate(wanted) if wanted else printing_policy.deck_policy(conn, d["deck_id"])
+
+
+def _editable(conn, slug: str):
+    d = _deck(conn, slug)
+    if d["source_precon_file_name"]:
+        raise ReadOnlyDeck("precon recipes are read-only — copy the deck to edit it")
+    return d
+
+
+def preview(slug: str, cards: list[DraftCard], *, policy: str | None = None) -> dict:
     """What saving ``cards`` would change: per-row diff vs the current version,
     and — for a built copy — the physical pull / sleeve / short lists. A draft
-    without token rows keeps the deck's tokens (:func:`_keep_tokens`)."""
+    without token rows keeps the deck's tokens (:func:`_keep_tokens`). A change's
+    ``pinned`` is the row's new keep-exact state when that changed, else None.
+    ``policy``: judge the draft under this printing policy instead of the deck's."""
     with db.connect() as conn:
         d = _deck(conn, slug)
         current = _current_cards(conn, d["current_version_id"])
         pledged = _pledged(conn, d["deck_id"])
         built = d["precon_state"] == "built"
-    cards = _keep_tokens(cards, current)
+        cards = _keep_tokens(cards, current)
+        policy = _policy(conn, d, policy)
+        swap = _resolve(conn, cards, pledged, policy)[1] if built else None
     cur = {(c.scryfall_id, c.board, c.finish): c.count for c in current}
     new = {(c.scryfall_id, c.board, c.finish): c.count for c in cards if c.count > 0}
+    pins_were = {(c.scryfall_id, c.board, c.finish) for c in current if c.keep_exact}
+    pins_are = {(c.scryfall_id, c.board, c.finish) for c in cards if c.keep_exact and c.count > 0}
+    repinned = {k for k in pins_were ^ pins_are if k in cur and k in new}
     changes = [
-        {"scryfall_id": k[0], "board": k[1], "finish": k[2], "before": cur.get(k, 0), "after": new.get(k, 0)}
-        for k in sorted(set(cur) | set(new)) if cur.get(k, 0) != new.get(k, 0)
+        {"scryfall_id": k[0], "board": k[1], "finish": k[2], "before": cur.get(k, 0), "after": new.get(k, 0),
+         "pinned": k in pins_are if k in repinned else None}
+        for k in sorted(set(cur) | set(new)) if cur.get(k, 0) != new.get(k, 0) or k in repinned
     ]
-    swap = None
-    if built:
-        free = _free_map(c.scryfall_id for c in [*cards, *current])
-        swap = _swap(_needs(cards, pledged, free), pledged, free)
     return {"version_id": d["current_version_id"], "built": built, "changes": changes, "swap": swap}
 
 
 def save(slug: str, cards: list[DraftCard], *, expected_version_id: int,
-         name: str | None = None) -> dict:
+         name: str | None = None, policy: str | None = None) -> dict:
     """Write ``cards`` as a NEW version of the deck (the old one stays as
     history) and, for a built copy, move its pledges to match. Precons are
     read-only (:class:`ReadOnlyDeck`); a deck changed since the draft opened
-    raises :class:`StaleDraft`."""
+    raises :class:`StaleDraft`. ``policy`` sets the deck's printing policy (a deck
+    fact, not a version's: changing only that cuts no version)."""
     for c in cards:
         decks._validate_board(c.board)
         decks._validate_finish(c.finish)
         if c.count < 0:
             raise ValueError(f"count must be >= 0 (got {c.count})")
     with db.connect() as conn:
-        d = _deck(conn, slug)
-        if d["source_precon_file_name"]:
-            raise ReadOnlyDeck("precon recipes are read-only — copy the deck to edit it")
+        d = _editable(conn, slug)
         if d["current_version_id"] != expected_version_id:
             raise StaleDraft("this deck changed since you opened it — reload to see the latest list")
         status = conn.execute("SELECT status FROM deck_versions WHERE deck_version_id = ?",
                               (d["current_version_id"],)).fetchone()[0]
         cards = _keep_tokens(cards, _current_cards(conn, d["current_version_id"]))
-    pv = preview(slug, cards)
-    if not pv["changes"] and not (name and name.strip() and name.strip() != d["name"]):
+        repolicy = policy is not None and _policy(conn, d, policy) != printing_policy.deck_policy(conn, d["deck_id"])
+    pv = preview(slug, cards, policy=policy)
+    if not pv["changes"] and not repolicy and not (name and name.strip() and name.strip() != d["name"]):
         return {**pv, "version_number": None, "pulled": 0, "sleeved": 0}
 
     with db.transaction() as conn:
         if name and name.strip() and name.strip() != d["name"]:
             conn.execute("UPDATE decks SET name = ? WHERE slug = ?", (name.strip(), slug))
+        if repolicy:
+            conn.execute("UPDATE decks SET printing_policy = ? WHERE slug = ?", (policy, slug))
         v = None
         if pv["changes"]:
             v = decks.create_version(slug, status=status, change_reason="web edit", conn=conn)
             db.require_cards(conn, [c.scryfall_id for c in cards if c.count > 0])
             for c in cards:
                 if c.count > 0:
-                    decks.deck_add_card(slug, c.scryfall_id, c.board, c.finish, c.count, conn=conn)
+                    decks.deck_add_card(slug, c.scryfall_id, c.board, c.finish, c.count, keep_exact=c.keep_exact, conn=conn)
     pulled = sleeved = 0
     sw = pv["swap"]
     if sw:
@@ -356,6 +376,26 @@ def save(slug: str, cards: list[DraftCard], *, expected_version_id: int,
                                           allow_shortfall=True)
             sleeved = res["assigned_qty"]
     return {**pv, "version_number": v.version_number if v else None, "pulled": pulled, "sleeved": sleeved}
+
+
+def preview_printing_policy(slug: str, policy: str) -> dict | None:
+    """What :func:`set_printing_policy` would move in a built deck (:func:`preview`'s
+    ``swap``); None when the deck isn't built or already has that policy."""
+    printing_policy.validate(policy)
+    with db.connect() as conn:
+        d = _editable(conn, slug)
+        if policy == printing_policy.deck_policy(conn, d["deck_id"]):
+            return None
+        cards = _current_cards(conn, d["current_version_id"])
+    return preview(slug, cards, policy=policy)["swap"]
+
+
+def set_printing_policy(slug: str, policy: str) -> dict:
+    """Change only a deck's printing policy; a built copy's pledges follow (:func:`save`)."""
+    with db.connect() as conn:
+        d = _deck(conn, slug)
+        cards = _current_cards(conn, d["current_version_id"])
+    return save(slug, cards, expected_version_id=d["current_version_id"], policy=printing_policy.validate(policy))
 
 
 # ---------- editor: legality + bracket floor ----------
@@ -414,11 +454,10 @@ def most_free(options: list[tuple[str, int]], free: dict[str, int]) -> str:
 
 def usable_printings(oracle_ids) -> tuple[dict[str, str], dict[str, list[tuple[str, int]]], dict[str, int]]:
     """The printing to add for each oracle card: your printing with the most FREE
-    copies when you own the card, else its first standard printing. Returns
+    copies when you own a play copy of the card, else the default stand-in (``printing_policy``:
+    its cheapest printing). Returns
     ``(pick {oracle_id: scryfall_id}, owned {oracle_id: [(scryfall_id, qty)]},
     free {scryfall_id: qty})`` — shared by suggestions and combo near-misses."""
-    from . import sets
-
     oids = list(dict.fromkeys(o for o in oracle_ids if o))
     owned_by_oracle: dict[str, list[tuple[str, int]]] = {}
     if oids:
@@ -428,26 +467,29 @@ def usable_printings(oracle_ids) -> tuple[dict[str, str], dict[str, list[tuple[s
                 for oid, sid, q in conn.execute(
                     f"""SELECT c.oracle_id, i.scryfall_id, SUM(i.quantity) FROM inventory i
                         JOIN cards c ON c.scryfall_id = i.scryfall_id
-                        WHERE i.quantity > 0 AND c.oracle_id IN ({','.join('?' * len(part))})
+                        WHERE i.quantity > 0 AND NOT {printing_policy.NOT_PLAY_SQL.format(a='c.')}
+                          AND c.oracle_id IN ({','.join('?' * len(part))})
                         GROUP BY i.scryfall_id""", part,
                 ):
                     owned_by_oracle.setdefault(oid, []).append((sid, q))
     free = inventory.free_quantities([sid for v in owned_by_oracle.values() for sid, _ in v])
-    std = sets.standard_printing_by_oracle(oids)
+    with db.connect() as conn:
+        stand_in = printing_policy.picks_by_oracle(conn, [o for o in oids if o not in owned_by_oracle],
+                                                   printing_policy.DEFAULT_POLICY)
     pick: dict[str, str] = {}
     for oid in oids:
         mine = owned_by_oracle.get(oid)
         if mine:
             pick[oid] = most_free(mine, free)
-        elif oid in std:
-            pick[oid] = std[oid]["scryfall_id"]
+        elif oid in stand_in:
+            pick[oid] = stand_in[oid].scryfall_id
     return pick, owned_by_oracle, free
 
 def suggestions(commander: str, *, limit: int = 300) -> dict:
     """EDHREC's recommended cards for ``commander`` (cached page, synced once if
     absent), highest inclusion first, each on a printing you can use: your
-    printing with the most FREE copies when you own the card, else its first
-    standard printing. ``owned`` / ``free`` count copies across every printing."""
+    printing with the most FREE copies when you own the card, else its cheapest
+    printing. ``owned`` / ``free`` count copies across every printing."""
     from . import addcards, edhrec
 
     name, _slug, entries = edhrec._commander_card_entries(commander)

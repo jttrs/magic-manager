@@ -10,7 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import card_floor, db, provenance
+from .. import addcards, card_floor, db, inventory, printing_policy, provenance
+from .ingest import PrintingOut
 
 Finish = Literal["nonfoil", "foil"]
 
@@ -106,3 +107,33 @@ def floors(body: FloorsIn) -> FloorsOut:
     return FloorsOut(live=body.live, floors=[
         PrintingFloorOut(scryfall_id=p.scryfall_id, oracle_id=p.oracle_id, name=p.name,
                          nonfoil=_floor(p.nonfoil), foil=_floor(p.foil)) for p in got.values()])
+
+
+class PicksIn(BaseModel):
+    scryfall_ids: list[str] = Field(min_length=1, max_length=1000)
+    policy: Literal["cheapest", "generic"] = Field(description="cheapest = the cheapest printing; generic = the newest standard one.")
+
+
+class PickOut(BaseModel):
+    printing: PrintingOut = Field(description="The printing standing for the card.")
+    finish: Finish = Field(description="The finish its price is for.")
+    owned: int = Field(description="Copies of the card you own, every printing.")
+    free: int = Field(description="Owned copies no deck has pledged, every printing.")
+
+
+class PicksOut(BaseModel):
+    policy: str
+    picks: dict[str, PickOut] = Field(description="Asked printing id -> its stand-in (tokens and unknown ids are omitted).")
+
+
+def picks(body: PicksIn) -> PicksOut:
+    """The printing standing for the card behind each printing id (``printing_policy``)."""
+    with db.connect() as conn:
+        got = printing_policy.picks(conn, body.scryfall_ids, body.policy)
+        card = printing_policy.oracles(conn, got)
+        have = inventory.card_quantities(card.values(), conn=conn)
+    pr = addcards.printings_for_ids({p.scryfall_id for p in got.values()})
+    return PicksOut(policy=body.policy, picks={
+        sid: PickOut(printing=pr[p.scryfall_id], finish=p.finish,
+                     owned=have.get(card[sid], (0, 0))[0], free=have.get(card[sid], (0, 0))[1])
+        for sid, p in got.items() if p.scryfall_id in pr})

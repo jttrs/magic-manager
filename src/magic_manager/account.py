@@ -77,11 +77,11 @@ SHEETS: tuple[Sheet, ...] = (
               ORDER BY c.name, c.set_code, c.collector_number, i.finish"""),
     Sheet("decks.csv", "your decks and card pools",
           """SELECT d.slug, d.name, d.kind, d.format, d.precon_state AS state, d.source, d.author,
-                    d.source_precon_file_name AS product, d.created_at, d.updated_at
+                    d.source_precon_file_name AS product, d.printing_policy, d.created_at, d.updated_at
               FROM decks d ORDER BY d.name, d.slug"""),
     Sheet("deck_cards.csv", "the cards of each deck's current version",
           f"""SELECT d.slug AS deck, d.name AS deck_name, dc.board, dc.count AS quantity, {_CARD},
-                    dc.finish, dc.scryfall_id
+                    dc.finish, dc.keep_exact, dc.scryfall_id
               FROM decks d
               JOIN deck_cards dc ON dc.deck_version_id = COALESCE(d.current_version_id,
                    (SELECT v.deck_version_id FROM deck_versions v WHERE v.deck_id = d.deck_id AND v.is_current = 1

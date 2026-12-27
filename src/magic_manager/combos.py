@@ -35,7 +35,7 @@ class Piece:
     in_deck: bool
     facts: explore.Facts
     image_uri: str | None = None          # Spellbook's art when the card isn't local
-    printing_id: str | None = None        # the printing to add: your most-free copy, else the first standard one
+    printing_id: str | None = None        # the printing to add: your most-free copy, else the cheapest one
 
 
 @dataclass
