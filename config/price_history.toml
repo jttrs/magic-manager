@@ -4,3 +4,8 @@
 # the days in between (~3.5 MB and ~60,000 prices each; the site limits how fast).
 [archive]
 daily_from = "2026-08-10"
+
+# The PRIVATE GitHub repository that keeps a copy of every price file, one release
+# a year (price_store.py). Its daily job is deploy/price-files/price-files.yml.
+[github]
+repo = "jttrs/magic-manager-prices"

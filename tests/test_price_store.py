@@ -14,7 +14,7 @@ import py7zr
 import pytest
 from typer.testing import CliRunner
 
-from magic_manager import db, price_history as ph, price_store as ps, tcgcsv
+from magic_manager import config as config_mod, db, price_history as ph, price_store as ps, tcgcsv
 from magic_manager.cli import app
 
 
@@ -31,7 +31,7 @@ class FakeGh:
         self.private, self.visible, self.releases, self.broken, self.calls = True, True, {}, {}, []
 
     def __call__(self, argv, **kw):
-        assert kw["timeout"]
+        assert kw["timeout"] and kw["env"]["GH_REPO"] == "jttrs/magic-manager-prices"
         a = argv[1:]
         self.calls.append(a)
         done = lambda out="", rc=0, err="": subprocess.CompletedProcess(argv, rc, out, err)  # noqa: E731
@@ -130,6 +130,15 @@ def test_nothing_is_stored_in_a_public_repo(gh):
     assert gh.releases == {} and gh.asked == []
 
 
+def test_the_repository_comes_from_the_config(tmp_path, monkeypatch):
+    assert ps.repo() == "jttrs/magic-manager-prices"
+    monkeypatch.setenv("MAGIC_MANAGER_CONFIG_DIR", str(tmp_path))
+    config_mod._cached_toml.cache_clear()
+    with pytest.raises(ps.StoreError, match="owner/name"):
+        ps.repo()
+    config_mod._cached_toml.cache_clear()
+
+
 def test_an_unfinished_upload_does_not_count_as_stored(gh):
     gh.releases["price-files-2026"] = {"prices-2026-01-02.ppmd.7z": ("starter", b""), "notes.txt": ("uploaded", b"")}
     gh.broken = {7: "prices-2026-01-02.ppmd.7z"}
@@ -210,6 +219,6 @@ def test_gh_missing_or_slow_is_a_plain_error(gh, monkeypatch):
 
 def test_nothing_deletes_or_replaces_stored_files():
     root = Path(__file__).resolve().parents[1]
-    code = (root / "src/magic_manager/price_store.py").read_text() + (root / ".github/workflows/price-files.yml").read_text()
+    code = (root / "src/magic_manager/price_store.py").read_text() + (root / "deploy/price-files/price-files.yml").read_text()
     assert not re.search(r"release[\"', ]+delete|delete-asset|\"--clobber\"|unlink|rmtree", code)
     assert code.count("DELETE") == 1   # the interrupted-upload cleanup, pinned above

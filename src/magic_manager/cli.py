@@ -646,7 +646,7 @@ def prices_store(
                                       help="Most files to fetch from tcgcsv in one run (default 10; 0 = only upload local ones)."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ):
-    """Keep the daily price files in this repo's GitHub releases (what the daily workflow runs).
+    """Keep the daily price files in the private price file repository on GitHub (what its daily job runs).
 
     Uploads local files GitHub lacks, then fetches missing days. Exit 1 when a recent day is overdue."""
     from . import price_store

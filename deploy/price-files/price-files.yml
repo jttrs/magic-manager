@@ -1,8 +1,10 @@
-# Daily: keep a copy of tcgcsv.com's price file in this repo's releases, so the
-# history has no gap when nobody runs `mm prices capture` at home
-# (src/magic_manager/price_store.py). Load them at home with
-# `mm prices capture --from-github`. A day still missing after 2 days fails the
-# run and opens one issue. Skipped while the repository is public.
+# The daily job of the PRIVATE price file repository (config/price_history.toml
+# [github] repo). This is its source; the running copy is that repository's
+# .github/workflows/price-files.yml: change both together (README.md here).
+#
+# It checks out magic-manager's main and runs `mm prices store`, which keeps the
+# day's price file in that repository's releases. A day still missing after 2
+# days fails the run and opens one issue there.
 name: Price files
 
 on:
@@ -26,19 +28,14 @@ jobs:
       GH_REPO: ${{ github.repository }}
       MM_PRICE_ARCHIVE: ${{ github.workspace }}/price-files
     steps:
-      - id: repo   # asked, not read from the event: a scheduled event may not say
-        run: |
-          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
-          echo "private=$private" >> "$GITHUB_OUTPUT"
-          if [ "$private" != "true" ]; then echo "::notice::Skipped: this repository is public"; fi
-      - if: steps.repo.outputs.private == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - if: steps.repo.outputs.private == 'true'
-        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - if: steps.repo.outputs.private == 'true'
-        run: uv sync --frozen
-      - if: steps.repo.outputs.private == 'true'
-        timeout-minutes: 15   # shorter than the job's: a step timeout still opens the issue
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: jttrs/magic-manager   # public; if it becomes private, add a read-only deploy key (ssh-key:)
+          ref: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - run: uv sync --frozen
+      - timeout-minutes: 15   # shorter than the job's: a step timeout still opens the issue
         run: |
           set -o pipefail
           uv run mm prices store 2>&1 | tee report.txt
@@ -49,7 +46,7 @@ jobs:
           num=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
           if [ -n "$num" ]; then gh issue comment "$num" --body-file body.md
           else gh issue create --title "$title" --body-file body.md; fi
-      - if: success() && steps.repo.outputs.private == 'true'
+      - if: success()
         run: |
           num=$(gh issue list --state open --search 'in:title "Daily price file missing"' --json number --jq '.[0].number')
           if [ -n "$num" ]; then gh issue close "$num" --comment "No recent day is overdue any more."; fi

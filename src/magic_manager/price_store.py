@@ -1,18 +1,22 @@
-"""The daily price files' second home: GitHub releases of this repo.
+"""The daily price files' second home: the releases of a separate PRIVATE GitHub
+repository (``config/price_history.toml`` ``[github] repo``).
 
-A scheduled workflow (``.github/workflows/price-files.yml``) runs ``mm prices
-store`` every day, so files keep arriving when nobody runs ``mm prices capture``
-at home. ``mm prices capture --from-github`` copies the ones missing here into
+That repository's scheduled workflow (kept here as
+``deploy/price-files/price-files.yml``) runs this repo's ``mm prices store``
+every day, so files keep arriving when nobody runs ``mm prices capture`` at
+home. ``mm prices capture --from-github`` copies the ones missing here into
 :func:`price_history.archive_dir` and loads them.
 
 One release per year (``price-files-2026``), one asset per day, named exactly
 like the local file. Nothing here deletes or overwrites a stored file, on GitHub
-or here (CLAUDE.md core rule 6); only an interrupted, empty upload is cleared. Storing is refused unless the repo is PRIVATE: the
-files are tcgcsv.com's data, not ours to publish. Every GitHub call goes through
-the ``gh`` CLI (its own sign-in; ``GH_TOKEN`` in the workflow)."""
+or here (CLAUDE.md core rule 6); only an interrupted, empty upload is cleared.
+Storing is refused unless that repo is private: the files are tcgcsv.com's data,
+not ours to publish. Every GitHub call goes through the
+``gh`` CLI (its own sign-in; ``GH_TOKEN`` in the workflow)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -23,7 +27,7 @@ from typing import Callable
 
 import py7zr
 
-from . import price_history as ph, tcgcsv
+from . import config as config_mod, price_history as ph, tcgcsv
 
 ROOT = Path(__file__).resolve().parents[2]
 GH_TIMEOUT = 300
@@ -51,10 +55,20 @@ class StoreResult:
         return asdict(self)
 
 
+def repo() -> str:
+    """``owner/name`` of the repository that keeps the files."""
+    name = (config_mod.load_toml("price_history.toml").get("github") or {}).get("repo")
+    if not isinstance(name, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", name):
+        raise StoreError('config/price_history.toml needs [github] repo = "owner/name"')
+    return name
+
+
 def _gh(*args: str, missing_ok: bool = False) -> str | None:
-    """``gh``'s stdout; None for a 404 when ``missing_ok``."""
+    """``gh``'s stdout, always about :func:`repo`; None for a 404 when ``missing_ok``."""
+    env = {**os.environ, "GH_REPO": repo()}   # fills {owner}/{repo} and names it for `gh release`
     try:
-        res = subprocess.run(["gh", *args], cwd=ROOT, capture_output=True, text=True, timeout=GH_TIMEOUT)
+        res = subprocess.run(["gh", *args], cwd=ROOT, env=env, capture_output=True, text=True,
+                             timeout=GH_TIMEOUT)
     except FileNotFoundError as e:
         raise StoreError("the GitHub CLI (gh) isn't installed") from e
     except subprocess.TimeoutExpired as e:
@@ -75,13 +89,13 @@ def _is_private() -> bool:
     one it can't, which would otherwise read as "nothing stored"."""
     out = _gh("api", "repos/{owner}/{repo}", "--jq", ".private", missing_ok=True)
     if out is None:
-        raise StoreError("GitHub doesn't show this repository to the current gh sign-in (check `gh auth status`)")
+        raise StoreError(f"GitHub doesn't show {repo()} to the current gh sign-in (check `gh auth status`)")
     return out.strip() == "true"
 
 
 def require_private() -> None:
     if not _is_private():
-        raise StoreError("this repository is public — price files are only stored in a private one "
+        raise StoreError(f"{repo()} is public — price files are only stored in a private one "
                          "(they are tcgcsv.com's data, not ours to publish)")
 
 
