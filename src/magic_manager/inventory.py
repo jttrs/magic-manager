@@ -197,6 +197,33 @@ def free_quantities(scryfall_ids, *, conn=None) -> dict[str, int]:
         return _q(c)
 
 
+def card_quantities(oracle_ids, *, conn=None) -> dict[str, tuple[int, int]]:
+    """``{oracle_id: (owned, free)}`` across every printing and finish of each card
+    you own (cards you own none of are omitted) — what can fill an any-printing deck
+    row, so copies that aren't legal play copies (``NOT_PLAY_SQL``) don't count."""
+    from . import printing_policy  # local: keep this module import-light
+    ids = list(dict.fromkeys(o for o in oracle_ids if o))
+
+    def _q(c):
+        rows = [r for part in util.chunks(ids) for r in c.execute(
+            f"""SELECT c.oracle_id, i.scryfall_id, SUM(i.quantity) FROM inventory i
+                JOIN cards c ON c.scryfall_id = i.scryfall_id
+                WHERE i.quantity > 0 AND NOT {printing_policy.NOT_PLAY_SQL.format(a='c.')}
+                  AND c.oracle_id IN ({','.join('?' * len(part))})
+                GROUP BY i.scryfall_id""", part)]
+        free = free_quantities([r[1] for r in rows], conn=c)
+        out: dict[str, tuple[int, int]] = {}
+        for oid, sid, n in rows:
+            own, fr = out.get(oid, (0, 0))
+            out[oid] = (own + int(n), fr + free.get(sid, 0))
+        return out
+
+    if conn is not None:
+        return _q(conn)
+    with db.connect() as c:
+        return _q(c)
+
+
 def pledged_by_finish(conn, ids: list[str]) -> dict[tuple[str, str], int]:
     """Copies pledged to built decks per (scryfall_id, finish)."""
     out: dict[tuple[str, str], int] = {}

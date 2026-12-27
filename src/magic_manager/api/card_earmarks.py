@@ -31,7 +31,7 @@ class CardEarmarkOut(BaseModel):
 
 class EarmarkEntryOut(BaseModel):
     earmark: CardEarmarkOut
-    printing: PrintingOut | None = Field(description="The preferred printing, else your copy with the most free, else the first standard printing.")
+    printing: PrintingOut | None = Field(description="The preferred printing, else your copy with the most free, else the cheapest printing.")
     owned: int = Field(description="Copies owned across every printing of the card.")
     free: int = Field(description="Owned copies no built deck has pledged, across printings.")
 

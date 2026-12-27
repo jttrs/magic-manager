@@ -37,9 +37,9 @@ from __future__ import annotations
 import json
 import re
 import shlex
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from . import config as _config, db, scryfall, sets as sets_mod, util
+from . import config as _config, db, printing_policy, scryfall, sets as sets_mod, util
 
 
 # ---------- AST ----------
@@ -516,6 +516,7 @@ class MaterializedRow:
     quantity: int
     finish: str             # 'nonfoil' | 'foil' (modifiers normalize 'either')
     card: dict              # cards-table row normalized to dict
+    any_printing: str | None = None  # a deck row any printing of the card fills: its printing policy
 
 
 # ---------- parse ----------
@@ -912,7 +913,8 @@ def _materialize_deck(slug: str) -> list[MaterializedRow]:
     out: list[MaterializedRow] = []
     with db.connect() as conn:
         deck = conn.execute(
-            "SELECT deck_id, current_version_id FROM decks WHERE slug = ?", (slug,)
+            f"SELECT d.deck_id, d.current_version_id, {printing_policy.EFFECTIVE_SQL} AS policy "
+            "FROM decks d WHERE d.slug = ?", (slug,)
         ).fetchone()
         if deck is None:
             raise LookupError(f"no deck with slug {slug!r}")
@@ -930,7 +932,7 @@ def _materialize_deck(slug: str) -> list[MaterializedRow]:
         rows = conn.execute(
             f"""
             SELECT dc.scryfall_id AS d_scryfall_id, dc.finish AS d_finish,
-                   dc.count AS d_count, {_CARD_COLS}
+                   dc.count AS d_count, dc.board AS d_board, {_CARD_COLS}
             FROM deck_cards dc
             JOIN cards c ON c.scryfall_id = dc.scryfall_id
             WHERE dc.deck_version_id = ? AND dc.board != 'token'
@@ -938,7 +940,24 @@ def _materialize_deck(slug: str) -> list[MaterializedRow]:
             """,
             (deck["current_version_id"],),
         ).fetchall()
+        # Any-printing rows come out on the printings standing for them (cheapest by default).
+        stand = printing_policy.shown(conn, [deck["deck_id"]])
+        ids = list({p.scryfall_id for parts in stand.values() for p, _n in parts})
+        facts = {c["scryfall_id"]: c for part in util.chunks(ids) for c in conn.execute(
+            f"SELECT {_CARD_COLS} FROM cards c WHERE c.scryfall_id IN ({','.join('?' * len(part))})", part)}
+    merged: dict[tuple[str, str], MaterializedRow] = {}
     for r in rows:
+        parts = stand.get((deck["deck_id"], r["d_scryfall_id"], r["d_board"], r["d_finish"]), ())
+        for p, n in parts:
+            row = merged.get((p.scryfall_id, p.finish))
+            if row is None:   # several stored printings of one card share a stand-in
+                row = merged[(p.scryfall_id, p.finish)] = MaterializedRow(
+                    scryfall_id=p.scryfall_id, quantity=0, finish=p.finish,
+                    card=_card_dict(facts[p.scryfall_id]), any_printing=deck["policy"])
+                out.append(row)
+            row.quantity += n
+        if parts:
+            continue
         finish = r["d_finish"] if r["d_finish"] in VALID_FINISHES else "nonfoil"
         out.append(MaterializedRow(
             scryfall_id=r["d_scryfall_id"],
@@ -1201,6 +1220,50 @@ def _modifier_chase(rows: list[MaterializedRow], threshold: int) -> list[Materia
     return out
 
 
+def _owned_cards(rows: list[MaterializedRow]) -> dict[str, int]:
+    """Copies owned per card (every printing) behind the any-printing rows."""
+    oids = [r.card.get("oracle_id") for r in rows if r.any_printing]
+    if not oids:
+        return {}
+    from . import inventory  # local: avoid an import cycle
+    return {oid: own for oid, (own, _free) in inventory.card_quantities(oids).items()}
+
+
+def _to_buy(rows: list[MaterializedRow], finish: str | None, owned_ids: set[str]) -> list[MaterializedRow]:
+    """Any-printing rows of cards you don't own, on the printing to buy: the stand-in,
+    picked again when the row is on the other ``finish`` (left there when the card has
+    none in it) or on a copy you do own that isn't a play copy (``printing_policy``)."""
+    def moves(r) -> bool:
+        return bool(r.any_printing) and ((finish is not None and r.finish != finish) or r.scryfall_id in owned_ids)
+
+    move = [r for r in rows if moves(r)]
+    if not move:
+        return rows
+    with db.connect() as conn:
+        found = {pol: printing_policy.picks_by_oracle(
+            conn, [r.card["oracle_id"] for r in move if r.any_printing == pol], pol, finish=finish)
+            for pol in {r.any_printing for r in move}}
+        ids = list({p.scryfall_id for m in found.values() for p in m.values()})
+        facts = {c["scryfall_id"]: c for part in util.chunks(ids) for c in conn.execute(
+            f"SELECT {_CARD_COLS} FROM cards c WHERE c.scryfall_id IN ({','.join('?' * len(part))})", part)}
+    out: list[MaterializedRow] = []
+    at: dict[tuple[str, str], MaterializedRow] = {}     # one card's rows can meet on one printing
+    for r in rows:
+        p = found[r.any_printing].get(r.card["oracle_id"]) if moves(r) else None
+        if p:
+            r = MaterializedRow(scryfall_id=p.scryfall_id, quantity=r.quantity, finish=p.finish,
+                                card=_card_dict(facts[p.scryfall_id]), any_printing=r.any_printing)
+        key = (r.scryfall_id, r.finish)
+        if r.any_printing and key in at:
+            at[key] = replace(at[key], quantity=at[key].quantity + r.quantity)
+            out = [at[key] if x.any_printing and (x.scryfall_id, x.finish) == key else x for x in out]
+            continue
+        if r.any_printing:
+            at[key] = r
+        out.append(r)
+    return out
+
+
 def _modifier_missing(rows: list[MaterializedRow], finish_filter: str) -> list[MaterializedRow]:
     """Set-difference: rows minus what's in inventory.
 
@@ -1216,6 +1279,11 @@ def _modifier_missing(rows: list[MaterializedRow], finish_filter: str) -> list[M
       'foil'    → FINISH-LEVEL. Same shape, foil only.
     """
     inv = _inventory_index()
+    if any(r.any_printing for r in rows):
+        # Any printing fills these: missing = you own no copy of the CARD at all.
+        have = _owned_cards(rows)
+        rows = [r for r in rows if not (r.any_printing and r.card.get("oracle_id") in have)]
+        rows = _to_buy(rows, None if finish_filter == "either" else finish_filter, {sid for sid, _f in inv})
 
     if finish_filter == "either":
         # PRINTING-LEVEL: a printing is "missing" iff zero finishes are owned.
@@ -1226,7 +1294,7 @@ def _modifier_missing(rows: list[MaterializedRow], finish_filter: str) -> list[M
         out: list[MaterializedRow] = []
         seen: set[str] = set()
         for r in prefer:
-            if r.scryfall_id in owned_ids:
+            if r.scryfall_id in owned_ids and not r.any_printing:
                 continue
             if r.scryfall_id in seen:
                 continue
@@ -1240,7 +1308,7 @@ def _modifier_missing(rows: list[MaterializedRow], finish_filter: str) -> list[M
             continue
         if finish_filter == "foil" and r.finish != "foil":
             continue
-        if (r.scryfall_id, r.finish) in inv:
+        if (r.scryfall_id, r.finish) in inv and not r.any_printing:
             continue
         out.append(r)
     return out
@@ -1251,9 +1319,19 @@ def _modifier_owned(rows: list[MaterializedRow]) -> list[MaterializedRow]:
     placeholder qty with the actual owned quantity.
     """
     inv = _inventory_index()
+    have = _owned_cards(rows)
+    if have:   # a pinned row's copies are its own, not also the any-printing row's
+        exact = {(r.scryfall_id, r.finish) for r in rows if not r.any_printing}
+        with db.connect() as conn:
+            card_of = printing_policy.oracles(conn, {sid for sid, _f in exact}, play_only=True)
+        for sid, fin in exact:
+            if (oid := card_of.get(sid)) in have:
+                have[oid] -= inv.get((sid, fin), 0)
+        have = {oid: n for oid, n in have.items() if n > 0}
     out: list[MaterializedRow] = []
     for r in rows:
-        owned_qty = inv.get((r.scryfall_id, r.finish))
+        # pop: a card standing on several printings counts your copies once
+        owned_qty = have.pop(r.card.get("oracle_id"), None) if r.any_printing else inv.get((r.scryfall_id, r.finish))
         if owned_qty is None:
             continue
         out.append(MaterializedRow(

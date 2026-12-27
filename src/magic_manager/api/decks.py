@@ -12,10 +12,15 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import addcards, deck_edit, deck_view, recipes
+from .. import addcards, deck_edit, deck_view, printing_policy, recipes
 from .ingest import DeckSourceOut, PrintingOut
 from .ids import DeckFileName, SetCode
 from .jobs import Artifact, JobResult, JobSpec, ProgressEvent, ProgressFn, register
+
+
+PrintingPolicy = printing_policy.Policy
+_POLICY_DOC = ("Which printing stands for the deck's cards: exact = the stored printings; cheapest = any printing, shown at the "
+               "cheapest; generic = any printing, shown at the newest standard one. Precons are always exact.")
 
 
 class DeckSummaryOut(BaseModel):
@@ -37,6 +42,7 @@ class DeckSummaryOut(BaseModel):
     pledged_pct: float = Field(description="Share of non-token card copies currently pledged to this deck (0–100).")
     image_uri: str | None = Field(description="Representative art: the commander, else the priciest card.")
     commanders: list[str] = Field(description="The deck's commander names (two for partners); empty without one.")
+    printing_policy: PrintingPolicy = Field(description=_POLICY_DOC)
     file_name: str | None = Field(None, description="MTGJSON deck fileName for precon copies; None for imports / hand-built decks.")
 
 
@@ -77,15 +83,20 @@ class RecipesOut(BaseModel):
 
 
 class DeckCardOut(BaseModel):
-    printing: PrintingOut
+    printing: PrintingOut = Field(description="The stored printing (what a save writes back).")
+    shown: PrintingOut | None = Field(None, description="Set when any printing fills this row: the one standing for it "
+                                                        "(a pledged copy, else the policy's pick). None = the stored printing itself.")
+    shown_finish: Literal["nonfoil", "foil"] | None = None
+    keep_exact: bool = Field(False, description="Pinned to its stored printing whatever the deck's policy.")
+    owned: int = Field(description="Copies you own that could fill this row (every printing when `shown` is set).")
     board: Literal["main", "side", "commander", "companion", "maybe", "token"]
     finish: Literal["nonfoil", "foil", "either"]
     count: int
     type_line: str | None
     cmc: float | None
     color_identity: list[str]
-    pledged_here: int = Field(description="Copies of this printing pledged to THIS deck (any finish).")
-    free: int = Field(description="Copies you own that no deck has pledged (any finish).")
+    pledged_here: int = Field(description="Copies pledged to THIS deck (any finish; every printing when `shown` is set).")
+    free: int = Field(description="Copies you own that no deck has pledged (any finish; every printing when `shown` is set).")
 
 
 class DeckDetailOut(BaseModel):
@@ -152,13 +163,18 @@ class DraftCardIn(BaseModel):
     board: Literal["main", "side", "commander", "companion", "maybe", "token"]
     finish: Literal["nonfoil", "foil", "either"]
     count: int = Field(ge=0, le=999)
+    keep_exact: bool = Field(False, description="Pin this card to its printing.")
 
 
 class DraftIn(BaseModel):
     cards: list[DraftCardIn]
 
 
-class SaveIn(DraftIn):
+class PreviewIn(DraftIn):
+    printing_policy: PrintingPolicy | None = Field(None, description="Judge the draft under this policy; None = the deck's.")
+
+
+class SaveIn(PreviewIn):
     expected_version_id: int
     name: str | None = Field(None, max_length=120)
 
@@ -169,6 +185,7 @@ class ChangeOut(BaseModel):
     finish: str
     before: int
     after: int
+    pinned: bool | None = Field(description="The row's new keep-exact state when that changed, else None.")
 
 
 class PreviewOut(BaseModel):
@@ -307,7 +324,7 @@ def _swap(sw: dict | None) -> SwapOut | None:
 
 
 def _draft(cards: list[DraftCardIn]) -> list[deck_edit.DraftCard]:
-    return [deck_edit.DraftCard(c.scryfall_id, c.board, c.finish, c.count) for c in cards]
+    return [deck_edit.DraftCard(c.scryfall_id, c.board, c.finish, c.count, c.keep_exact) for c in cards]
 
 
 def import_deck(body: ImportIn) -> ImportOut:
@@ -346,17 +363,18 @@ def copy(slug: str, body: CopyIn) -> ActionOut:
 
 def _changes(rows: list[dict]) -> list[ChangeOut]:
     pr = addcards.printings_for_ids(r["scryfall_id"] for r in rows)
-    return [ChangeOut(printing=pr[r["scryfall_id"]], board=r["board"], finish=r["finish"], before=r["before"], after=r["after"])
+    return [ChangeOut(printing=pr[r["scryfall_id"]], board=r["board"], finish=r["finish"], before=r["before"], after=r["after"], pinned=r["pinned"])
             for r in rows if r["scryfall_id"] in pr]
 
 
-def preview(slug: str, body: DraftIn) -> PreviewOut:
-    p = deck_edit.preview(slug, _draft(body.cards))
+def preview(slug: str, body: PreviewIn) -> PreviewOut:
+    p = deck_edit.preview(slug, _draft(body.cards), policy=body.printing_policy)
     return PreviewOut(built=p["built"], changes=_changes(p["changes"]), swap=_swap(p["swap"]))
 
 
 def save(slug: str, body: SaveIn) -> SaveOut:
-    r = deck_edit.save(slug, _draft(body.cards), expected_version_id=body.expected_version_id, name=body.name)
+    r = deck_edit.save(slug, _draft(body.cards), expected_version_id=body.expected_version_id, name=body.name,
+                       policy=body.printing_policy)
     return SaveOut(built=r["built"], changes=_changes(r["changes"]), swap=_swap(r["swap"]),
                    version_number=r["version_number"], pulled=r["pulled"], sleeved=r["sleeved"])
 

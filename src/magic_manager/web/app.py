@@ -670,7 +670,7 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
         return _deck_call(decks_api.copy, slug, body)
 
     @app.post("/api/decks/{slug}/preview", response_model=decks_api.PreviewOut, tags=["decks"])
-    def deck_preview(slug: str, body: decks_api.DraftIn):
+    def deck_preview(slug: str, body: decks_api.PreviewIn):
         return _deck_call(decks_api.preview, slug, body)
 
     @app.post("/api/decks/{slug}/check", response_model=decks_api.CheckOut, tags=["decks"])
@@ -817,6 +817,10 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
             return card_functions_api.similar(scryfall_id, owned, limit)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
+
+    @app.post("/api/cards/picks", response_model=cards_api.PicksOut, tags=["cards"])
+    def card_picks(body: cards_api.PicksIn):
+        return cards_api.picks(body)
 
     @app.post("/api/cards/floors", response_model=cards_api.FloorsOut, tags=["cards"])
     def card_floors(request: Request, body: cards_api.FloorsIn):

@@ -35,7 +35,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from . import inventory, mtgjson, parsers, sealed, sets
+from . import inventory, mtgjson, parsers, printing_policy, sealed, sets
 
 _MAX_DEPTH = 6  # mirrors sealed._MAX_DEPTH — Case → Kit → deck is the deepest real nesting
 
@@ -60,6 +60,7 @@ class CardNeed:
     set_code: str
     collector_number: str
     unit_usd: float | None      # local Scryfall price at this finish; None = unpriced
+    any_oracle: str | None = None  # set = ANY printing of this card fills it (printing_policy)
 
 
 @dataclass
@@ -259,6 +260,7 @@ def _price_raw_needs(raw: list[dict], *, refresh_stale: bool = False) -> list[Ca
         needs.append(CardNeed(
             scryfall_id=sid, finish=finish, qty=r["count"], source=r["source"],
             name=name, set_code=set_code, collector_number=cn, unit_usd=unit,
+            any_oracle=r.get("any_oracle"),
         ))
     return needs
 
@@ -324,6 +326,9 @@ def expand_slug(slug: str, *, refresh_stale: bool = False) -> Expansion:
     rows = decks.deck_show(slug)  # raises LookupError if unknown
     if not rows:
         raise LookupError(f"deck {slug!r} has no cards")
+    with inventory.db.connect() as conn:
+        exact = printing_policy.deck_policy(conn, rows[0].deck_id) == "exact"
+        anyp = {} if exact else printing_policy.oracles(conn, (r.scryfall_id for r in rows))
     raw = [{
         "scryfall_id": r.scryfall_id,
         "finish": _norm_finish(r.finish),
@@ -332,6 +337,7 @@ def expand_slug(slug: str, *, refresh_stale: bool = False) -> Expansion:
         "fb_name": r.name,
         "fb_set": (r.set_code or "").lower(),
         "fb_cn": r.collector_number,
+        "any_oracle": None if r.keep_exact or r.board == "token" else anyp.get(r.scryfall_id),
     } for r in rows]
     return Expansion(needs=_price_raw_needs(raw, refresh_stale=refresh_stale), label=slug)
 
@@ -375,11 +381,15 @@ def net_against_loose(needs: list[CardNeed]) -> list[NetRow]:
     if two decks each need a card, summing the need and subtracting the loose
     count once is correct, whereas netting each deck independently would let the
     same loose copies cancel both decks' needs. ``buy_qty = max(0, need − loose)``.
+
+    A need with ``any_oracle`` is filled by any printing and finish of the card:
+    its ``loose_qty`` is what the exact needs (and earlier any-printing needs of
+    the same card) leave of your free copies of it.
     Rows sort by unit value desc, then name.
     """
-    agg: dict[tuple[str, str], dict] = {}
+    agg: dict[tuple[str, str, str | None], dict] = {}
     for n in needs:
-        key = (n.scryfall_id, n.finish)
+        key = (n.scryfall_id, n.finish, n.any_oracle)
         row = agg.get(key)
         if row is None:
             agg[key] = {
@@ -392,8 +402,14 @@ def net_against_loose(needs: list[CardNeed]) -> list[NetRow]:
 
     out: list[NetRow] = []
     with inventory.db.connect() as conn:
-        for (sid, finish), row in agg.items():
-            loose = inventory.free_quantity(sid, finish, conn=conn)
+        pool = {oid: free for oid, (_own, free) in inventory.card_quantities(
+            (k[2] for k in agg if k[2]), conn=conn).items()}
+        card_of = printing_policy.oracles(conn, (k[0] for k in agg), play_only=True) if any(k[2] for k in agg) else {}
+        on_hand = printing_policy.allocate(
+            [(oid is not None, oid or card_of.get(sid), row["need"],
+              0 if oid else inventory.free_quantity(sid, finish, conn=conn))
+             for (sid, finish, oid), row in agg.items()], pool)
+        for ((sid, finish, _oid), row), loose in zip(agg.items(), on_hand):
             need = row["need"]
             out.append(NetRow(
                 scryfall_id=sid, finish=finish, name=row["name"],

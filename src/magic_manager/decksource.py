@@ -589,6 +589,7 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
                 db.upsert_card(conn, card)
 
         created = replaced = False
+        pinned: set[str] = set()
         if decks_mod.deck_get(slug, conn=conn) is None:
             decks_mod.deck_create(
                 slug, name or slug, source_set_code=source_set_code,
@@ -601,6 +602,8 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
                 conn.execute("UPDATE decks SET created_by_ingest_id = ? WHERE slug = ?", (created_by_ingest_id, slug))
         elif force and existing is not None:
             # Replace the matched deck's composition rather than summing onto it.
+            # Cards you pinned to their printing stay pinned when the pull still lists them.
+            pinned = decks_mod.pinned_printings(conn, slug)
             decks_mod.deck_replace_cards(slug, conn=conn)
             replaced = True
 
@@ -620,7 +623,7 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
             if (board == "main" and (c.get("category") or "").lower() in _ARCHIDEKT_TOKEN_CATEGORIES
                     and util.is_token_layout(card.get("layout"))):
                 board = "token"
-            r = decks_mod.deck_add_card(slug, sid, board, c["finish"], c["qty"], conn=conn)
+            r = decks_mod.deck_add_card(slug, sid, board, c["finish"], c["qty"], keep_exact=sid in pinned, conn=conn)
             if r["action"] == "inserted":
                 added += 1
             else:

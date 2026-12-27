@@ -158,6 +158,10 @@ Small PRs, one per item.
 - **Deck editor reads count as writes when hosted:** the editor's draft reads are POSTs (check,
   earmarks, combos, by-function), so typing and editing spend the 120 writes/min/session budget
   (`web/auth_routes.py` `write_limiter`); heavy use could make a Save return 429. Exempt read-only POSTs.
+- **Decks list speed with any-printing decks** (V41 review): `deck_view._summaries` takes ~0.3 s
+  and `recipes.catalog` ~0.5 s on the owner's data (0.13 / 0.26 s before) because
+  `printing_policy.shown` reads every local printing of every deck card (~28k rows) to pick the
+  cheapest. Ranking in SQL was no faster; only a cache keyed on the catalog's prices would help.
 - **Card-function catalog, later** (`docs/card-functions.md`).
   Every planned family is in; add another the same way (`card-functions-author`).
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit

@@ -3,7 +3,7 @@
 // deckDraft.swapPrinting.
 import type { ArtSwapsOut, PrintingOut } from './api';
 import { fmtUsd } from './format';
-import { swapPrinting, type Draft, type DraftFinish, type DraftRow } from './deckDraft';
+import { swapPrinting, takesAny, type Draft, type DraftFinish, type DraftRow, type PrintingPolicy } from './deckDraft';
 
 type ArtStatus = 'swap' | 'on_theme' | 'swapped' | 'none';
 
@@ -51,12 +51,17 @@ export function swapChoice(row: DraftRow, p: PrintingOut, freeBy: FreeByFinish):
 /** A candidate's choice for a row (free only when it covers the row). */
 export const choiceFor = (r: ArtRow, p: PrintingOut): SwapChoice => swapChoice(r.row, p, r.freeBy);
 
+/** The swap only keeps the printing the row already has. */
+export const isKeep = (r: ArtRow): boolean => r.status === 'swap' && r.pick?.scryfall_id === r.row.printing.scryfall_id;
+
 /** The printing an undoable row came from. */
 export const wasPrinting = (row: DraftRow): PrintingOut | undefined => row.origin?.printing ?? row.absorbed?.[0]?.printing;
 
 /** Each live draft row with its on-theme answer. A row already swapped stays
- *  'swapped' (undoable) even before the next answer arrives. */
-export function artView(d: Draft, data: ArtSwapsOut | undefined): ArtView {
+ *  'swapped' (undoable) even before the next answer arrives. A row any printing
+ *  fills isn't on theme yet, even when its stored printing is: its swap is to
+ *  keep that printing. */
+export function artView(d: Draft, data: ArtSwapsOut | undefined, policy: PrintingPolicy): ArtView {
   const out: ArtView = { swap: [], onTheme: [], none: [], freeSwaps: 0 };
   if (!data) return out;
   const freeBy = data.free_by_finish ?? {};
@@ -68,6 +73,8 @@ export function artView(d: Draft, data: ArtSwapsOut | undefined): ArtView {
     const candidates = (ans?.candidates ?? []).map(pr).filter((p): p is PrintingOut => p != null);
     if ((row.origin || row.absorbed?.length) && (ans?.status === 'on_theme' || candidates.some((c) => c.scryfall_id === row.printing.scryfall_id) || !ans)) {
       out.onTheme.push({ row, status: 'swapped', pick: row.printing, candidates, freeBy, pickChoice: null });
+    } else if (ans?.status === 'on_theme' && takesAny(row, policy)) {
+      out.swap.push({ row, status: 'swap', pick: row.printing, candidates, freeBy, pickChoice: { finish: row.finish, free: 0, covered: false } });
     } else if (ans?.status === 'on_theme') {
       out.onTheme.push({ row, status: 'on_theme', pick: row.printing, candidates, freeBy, pickChoice: null });
     } else if (ans?.status === 'swap') {

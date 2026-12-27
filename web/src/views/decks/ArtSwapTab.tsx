@@ -11,8 +11,8 @@ import { Chevron } from '../../components/icons/Chevron';
 import { ProgressRule } from '../../components/ProgressRule';
 import { EmptyNote } from '../../components/States';
 import type { ArtTagRefOut, PrintingOut } from '../../core/api';
-import { artView, choiceFor, choiceNote, draftPrintingIds, swapAllFree, wasPrinting, type ArtRow } from '../../core/artSwap';
-import { restorePrinting, swapPrinting, type Draft } from '../../core/deckDraft';
+import { artView, choiceFor, choiceNote, draftPrintingIds, isKeep, swapAllFree, wasPrinting, type ArtRow } from '../../core/artSwap';
+import { restorePrinting, swapPrinting, type Draft, type PrintingPolicy } from '../../core/deckDraft';
 import { fmtCount, fmtInt } from '../../core/format';
 import { ADMIN_JOB_NOTE } from '../../core/jobs';
 import { GroupHead } from '../../components/GroupHead';
@@ -25,15 +25,16 @@ type Inspect = (p: PrintingOut, list?: readonly PrintingOut[]) => void;
 
 /** Find cards → Art: pick a Scryfall Tagger art tag and put each card in the
  *  draft on an on-theme printing — yours with unused copies first, else the
- *  cheapest. Swaps only change the draft; Save writes them as usual. */
-export function ArtSwapTab({ draft, onEdit, onInspect, tag, onTag }: { draft: Draft; onEdit: Edit; onInspect: Inspect; tag: ArtTagRefOut | null; onTag: (t: ArtTagRefOut | null) => void }) {
+ *  cheapest. A swapped card keeps that printing. Swaps only change the draft;
+ *  Save writes them as usual. */
+export function ArtSwapTab({ draft, policy, onEdit, onInspect, tag, onTag }: { draft: Draft; policy: PrintingPolicy; onEdit: Edit; onInspect: Inspect; tag: ArtTagRefOut | null; onTag: (t: ArtTagRefOut | null) => void }) {
   const sids = useDebounced(draftPrintingIds(draft), 400);
   const q = useQuery(artSwapsQuery(tag?.id ?? null, sids));
   const tagsQ = useQuery(artTagsQuery(''));
   // The answer for the current key is fresh; a kept-previous one only while it's for the same tag
   // (a quick pick names the tag by slug, whose label may differ — the answer carries its id).
   const fresh = q.data && tag && (!q.isPlaceholderData || q.data.tag.id === tag.id) ? q.data : undefined;
-  const view = useMemo(() => artView(draft, fresh), [draft, fresh]);
+  const view = useMemo(() => artView(draft, fresh, policy), [draft, fresh, policy]);
   // Swap the quick pick's slug for the server's tag so the answer keeps matching.
   const answered = q.data?.tag;
   useEffect(() => {
@@ -183,7 +184,8 @@ function ArtLine({ r, onEdit, onInspect }: { r: ArtRow; onEdit: Edit; onInspect:
   const others = r.candidates.filter((c) => c.scryfall_id !== target?.scryfall_id);
   const listId = useId();
   if (!target) return null;
-  const swapTo = (p: PrintingOut) => onEdit((d) => swapPrinting(d, r.row.key, p, choiceFor(r, p).finish));
+  const swapTo = (p: PrintingOut) => onEdit((d) => swapPrinting(d, r.row.key, p, p.scryfall_id === cur.scryfall_id ? undefined : choiceFor(r, p).finish));
+  const keep = isKeep(r);
   const note = (p: PrintingOut) => {
     const c = choiceFor(r, p);
     return { text: choiceNote(p, c.covered ? c.free : 0), free: c.covered };
@@ -192,7 +194,7 @@ function ArtLine({ r, onEdit, onInspect }: { r: ArtRow; onEdit: Edit; onInspect:
   return (
     <li className="ruled py-1.5">
       <div className="flex items-center gap-2">
-        {r.status === 'swap' && (
+        {r.status === 'swap' && !keep && (
           <>
             <Thumb p={cur} size="sm" />
             <Chevron dir="right" className="size-3.5 shrink-0 text-ink-muted" />
@@ -214,7 +216,7 @@ function ArtLine({ r, onEdit, onInspect }: { r: ArtRow; onEdit: Edit; onInspect:
           )}
         </span>
         {r.status === 'swap' && (
-          <Pressable onClick={() => swapTo(target)} aria-label={`Swap ${cur.name} to ${where(target)}`} className="shrink-0 rounded-sm px-2 py-1 text-sm voice-semi text-accent-ink hover:bg-paper-sunk">Swap</Pressable>
+          <Pressable onClick={() => swapTo(target)} aria-label={keep ? `Keep ${cur.name} ${where(target)}` : `Swap ${cur.name} to ${where(target)}`} className="shrink-0 rounded-sm px-2 py-1 text-sm voice-semi text-accent-ink hover:bg-paper-sunk">{keep ? 'Keep' : 'Swap'}</Pressable>
         )}
         {r.status === 'swapped' && (
           <Pressable onClick={() => onEdit((d) => restorePrinting(d, r.row.key))} aria-label={`Undo swap of ${cur.name}`} className="shrink-0 rounded-sm px-2 py-1 text-sm voice-semi text-ink-muted hover:bg-paper-sunk hover:text-ink">Undo</Pressable>

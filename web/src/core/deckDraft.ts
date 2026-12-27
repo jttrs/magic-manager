@@ -1,7 +1,7 @@
 // Deck editor draft: a pure, framework-free model of an in-progress decklist.
 // The editor renders it; every edit is a function returning a new draft, so the
 // diff against the saved version (and Save's payload) is always derivable.
-import type { DeckCardOut, DraftCardIn, PrintingOut } from './api';
+import type { DeckCardOut, DeckSummaryOut, DraftCardIn, PickOut, PrintingOut } from './api';
 import { DECK_SECTIONS, deckSection } from './decks';
 import { chosenPrinting, type ReviewLine } from './ingest';
 
@@ -16,15 +16,43 @@ export type DraftRow = {
   count: number;
   /** Count in the saved version (0 = newly added). */
   saved: number;
+  /** Keep this exact printing; otherwise any printing of the card fills the row
+   *  (unless the whole deck is exact). */
+  keepExact: boolean;
+  /** `keepExact` in the saved version. */
+  savedExact: boolean;
   /** The saved printing + finish this row was swapped from (art swaps). */
-  origin?: { printing: PrintingOut; finish: DraftFinish };
-  /** Copies swapped onto this row from other rows (art swaps that merged); undo moves them back. */
-  absorbed?: { key: string; printing: PrintingOut; count: number }[];
+  origin?: { printing: PrintingOut; finish: DraftFinish; keepExact: boolean };
+  /** Copies swapped onto this row from other rows (art swaps that merged); undo moves them back.
+   *  `keepExact` is the source row's, `intoExact` what this row's was before the merge. */
+  absorbed?: { key: string; printing: PrintingOut; count: number; keepExact: boolean; intoExact: boolean }[];
 };
 
 /** `tokens`: the saved token board — not editable here, carried unchanged into
  *  every save so a save never drops a deck's tokens. */
 export type Draft = { rows: DraftRow[]; tokens?: DraftCardIn[] };
+
+/** Which printing stands for a deck's cards (the server's `printing_policy`). */
+export type PrintingPolicy = DeckSummaryOut['printing_policy'];
+export const POLICY_LABEL: Record<PrintingPolicy, string> = { cheapest: 'Cheapest', generic: 'Newest', exact: 'Exact' };
+
+/** Any printing of the card fills this row. */
+export const takesAny = (row: Pick<DraftRow, 'keepExact'>, policy: PrintingPolicy) => policy !== 'exact' && !row.keepExact;
+
+/** What a row shows: the printing standing for it, its finish and copies you own of what can fill it. */
+export type RowView = { printing: PrintingOut; finish: DraftFinish; owned: number; free: number; any: boolean };
+
+/** An any-printing row shows the policy's stand-in (`picks`, by stored printing); every other row,
+ *  and one whose stand-in hasn't arrived, shows its stored printing. */
+export function rowView(row: DraftRow, policy: PrintingPolicy, picks: Readonly<Record<string, PickOut>>): RowView {
+  const any = takesAny(row, policy);
+  const pick = any ? picks[row.printing.scryfall_id] : undefined;
+  if (pick) return { printing: pick.printing, finish: pick.finish, owned: pick.owned, free: pick.free, any };
+  return {
+    printing: row.printing, finish: row.finish, any, free: row.printing.free ?? 0,
+    owned: Object.values(row.printing.owned ?? {}).reduce((s, n) => s + n, 0),
+  };
+}
 
 const rowKey = (sid: string, board: Board, finish: DraftFinish) => `${sid}|${board}|${finish}`;
 
@@ -45,6 +73,8 @@ export function draftFromDeck(cards: readonly DeckCardOut[]): Draft {
         finish: c.finish,
         count: c.count,
         saved: c.count,
+        keepExact: c.keep_exact ?? false,
+        savedExact: c.keep_exact ?? false,
       })),
   };
 }
@@ -73,7 +103,7 @@ export function addLines(d: Draft, adds: readonly DraftAdd[]): Draft {
     const key = rowKey(a.printing.scryfall_id, a.board, a.finish);
     rows = rows.some((r) => r.key === key)
       ? rows.map((r) => (r.key === key ? { ...r, count: Math.min(MAX_COUNT, r.count + a.count) } : r))
-      : [...rows, { key, printing: a.printing, board: a.board, finish: a.finish, count: Math.min(MAX_COUNT, a.count), saved: 0 }];
+      : [...rows, { key, printing: a.printing, board: a.board, finish: a.finish, count: Math.min(MAX_COUNT, a.count), saved: 0, keepExact: false, savedExact: false }];
   }
   return rows === d.rows ? d : { ...d, rows };
 }
@@ -100,6 +130,11 @@ export function setCount(d: Draft, key: string, count: number): Draft {
   };
 }
 
+/** Pin a row to its stored printing, or let any printing fill it. */
+export const setExact = (d: Draft, key: string, keepExact: boolean): Draft => ({
+  ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, keepExact } : r)),
+});
+
 /** Re-key a row onto another board/finish, merging into a row that already sits there. */
 function rekey(d: Draft, key: string, board: Board, finish: DraftFinish): Draft {
   const row = d.rows.find((r) => r.key === key);
@@ -110,8 +145,8 @@ function rekey(d: Draft, key: string, board: Board, finish: DraftFinish): Draft 
   let rows = d.rows.map((r) => (r.key === key ? { ...r, count: 0 } : r));
   const target = rows.find((r) => r.key === next);
   rows = target
-    ? rows.map((r) => (r.key === next ? { ...r, count: r.count + moved } : r))
-    : [...rows, { ...row, key: next, board, finish, count: moved, saved: 0, origin: undefined, absorbed: undefined }];
+    ? rows.map((r) => (r.key === next ? { ...r, count: r.count + moved, keepExact: r.keepExact || row.keepExact } : r))
+    : [...rows, { ...row, key: next, board, finish, count: moved, saved: 0, savedExact: false, origin: undefined, absorbed: undefined }];
   return { ...d, rows: rows.filter((r) => r.count > 0 || r.saved > 0) };
 }
 
@@ -128,24 +163,25 @@ export const setFinish = (d: Draft, key: string, finish: DraftFinish) => {
 /** Put a row on another printing of the same card, keeping board, count and
  *  finish (a finish the new printing lacks falls back to 'either'). The row
  *  remembers the saved printing so the swap shows as a change and can be undone;
- *  swapping back to it clears the mark. Lands on a row already there → merged. */
+ *  swapping back to it clears the mark. Lands on a row already there → merged.
+ *  Choosing a printing is choosing its art, so the row keeps it (`keepExact`). */
 export function swapPrinting(d: Draft, key: string, p: PrintingOut, finish?: DraftFinish): Draft {
   const row = d.rows.find((r) => r.key === key);
   if (!row) return d;
-  const origin = row.origin ?? (row.saved > 0 ? { printing: row.printing, finish: row.finish } : undefined);
+  const origin = row.origin ?? (row.saved > 0 ? { printing: row.printing, finish: row.finish, keepExact: row.keepExact } : undefined);
   const want = finish ?? row.finish;
   const fin: DraftFinish = want === 'either' || p.finishes.includes(want) ? want : 'either';
   const next = rowKey(p.scryfall_id, row.board, fin);
-  if (next === key) return d;
+  if (next === key) return setExact(d, key, true);
   const target = d.rows.find((r) => r.key === next);
   if (target) {
     // The source row stays (count 0) and the target remembers what it took, so undo can give it back.
-    const took = [{ key, printing: row.printing, count: row.count }, ...(row.absorbed ?? [])];
+    const took = [{ key, printing: row.printing, count: row.count, keepExact: row.keepExact, intoExact: target.keepExact }, ...(row.absorbed ?? [])];
     return {
       ...d,
       rows: d.rows
         .map((r) => (r.key === next
-          ? { ...r, count: r.count + row.count, absorbed: [...(r.absorbed ?? []), ...took] }
+          ? { ...r, count: r.count + row.count, keepExact: true, absorbed: [...(r.absorbed ?? []), ...took] }
           : r.key === key ? { ...r, count: 0, absorbed: undefined } : r))
         .filter((r) => r.count > 0 || r.saved > 0),
     };
@@ -153,7 +189,7 @@ export function swapPrinting(d: Draft, key: string, p: PrintingOut, finish?: Dra
   const back = origin && origin.printing.scryfall_id === p.scryfall_id && origin.finish === fin;
   return {
     ...d,
-    rows: d.rows.map((r) => (r.key === key ? { ...r, key: next, printing: p, finish: fin, origin: back ? undefined : origin } : r)),
+    rows: d.rows.map((r) => (r.key === key ? { ...r, key: next, printing: p, finish: fin, keepExact: true, origin: back ? undefined : origin } : r)),
   };
 }
 
@@ -174,25 +210,31 @@ export function restorePrinting(d: Draft, key: string): Draft {
     const gone = row.absorbed.filter((a, i, all) => !cur.rows.some((r) => r.key === a.key) && all.findIndex((b) => b.key === a.key) === i);
     const revived: DraftRow[] = gone.map((a) => {
       const [, board, finish] = a.key.split('|');
-      return { key: a.key, printing: a.printing, board: board as Board, finish: finish as DraftFinish, count: back.get(a.key) ?? 0, saved: 0 };
+      return { key: a.key, printing: a.printing, board: board as Board, finish: finish as DraftFinish, count: back.get(a.key) ?? 0, saved: 0, keepExact: a.keepExact, savedExact: false };
     });
     cur = {
       ...cur,
       rows: [
-        ...cur.rows.map((r) => (r.key === key ? { ...r, count: left, absorbed: undefined } : back.has(r.key) ? { ...r, count: r.count + back.get(r.key)! } : r)),
+        ...cur.rows.map((r) => (r.key === key ? { ...r, count: left, keepExact: row.absorbed![0]!.intoExact, absorbed: undefined } : back.has(r.key) ? { ...r, count: r.count + back.get(r.key)! } : r)),
         ...revived,
       ].filter((r) => r.count > 0 || r.saved > 0),
     };
   }
   const now = cur.rows.find((r) => r.key === key);
-  return now?.origin ? swapPrinting(cur, key, now.origin.printing, now.origin.finish) : cur;
+  if (!now?.origin) return cur;
+  const { printing, finish, keepExact } = now.origin;
+  // Landing on a row already there keeps the merge's pin; else the row gets its own back.
+  const home = rowKey(printing.scryfall_id, now.board, finish);
+  const back = swapPrinting(cur, key, printing, finish);
+  return cur.rows.some((r) => r.key === home) ? back : setExact(back, home, keepExact);
 }
 
-export type DraftStats = { size: number; target: number | null; added: number; removed: number; swapped: number; dirty: boolean };
+export type DraftStats = { size: number; target: number | null; added: number; removed: number; swapped: number; repinned: number; dirty: boolean };
 
 /** Deck size (commander + main + companion) vs the format's target, and the
  *  card-quantity diff vs the saved version. Per card and board, copies that
- *  only moved to another printing or finish count as `swapped`, not +/−. */
+ *  only moved to another printing or finish count as `swapped`, not +/−;
+ *  `repinned` = saved rows whose only change is keeping (or not) their printing. */
 export function draftStats(d: Draft, format: string | null | undefined): DraftStats {
   let size = 0, added = 0, removed = 0, swapped = 0;
   const groups = new Map<string, Map<string, number>>();
@@ -221,7 +263,8 @@ export function draftStats(d: Draft, format: string | null | undefined): DraftSt
   }
   const f = (format ?? '').toLowerCase();
   const target = ['commander', 'edh', 'brawl', 'paupercommander'].includes(f) ? 100 : f === 'oathbreaker' ? 60 : f ? 60 : null;
-  return { size, target, added, removed, swapped, dirty: added + removed + swapped > 0 };
+  const repinned = d.rows.filter((r) => r.count > 0 && r.saved > 0 && !r.origin && r.keepExact !== r.savedExact).length;
+  return { size, target, added, removed, swapped, repinned, dirty: added + removed + swapped + repinned > 0 };
 }
 
 export type DraftSection = { key: string; label: string; count: number; rows: DraftRow[] };
@@ -242,7 +285,7 @@ export function draftSections(d: Draft): DraftSection[] {
 /** Save payload: every live row (count 0 rows are dropped = removed), plus the
  *  saved token board unchanged. */
 export const draftCards = (d: Draft): DraftCardIn[] => [
-  ...d.rows.filter((r) => r.count > 0).map((r) => ({ scryfall_id: r.printing.scryfall_id, board: r.board, finish: r.finish, count: r.count })),
+  ...d.rows.filter((r) => r.count > 0).map((r) => ({ scryfall_id: r.printing.scryfall_id, board: r.board, finish: r.finish, count: r.count, keep_exact: r.keepExact })),
   ...(d.tokens ?? []),
 ];
 

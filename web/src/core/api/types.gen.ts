@@ -1179,6 +1179,12 @@ export type ChangeOut = {
      * After
      */
     after: number;
+    /**
+     * Pinned
+     *
+     * The row's new keep-exact state when that changed, else None.
+     */
+    pinned: boolean | null;
 };
 
 /**
@@ -2660,7 +2666,30 @@ export type DayPriceOut = {
  * DeckCardOut
  */
 export type DeckCardOut = {
+    /**
+     * The stored printing (what a save writes back).
+     */
     printing: PrintingOut;
+    /**
+     * Set when any printing fills this row: the one standing for it (a pledged copy, else the policy's pick). None = the stored printing itself.
+     */
+    shown?: PrintingOut | null;
+    /**
+     * Shown Finish
+     */
+    shown_finish?: 'nonfoil' | 'foil' | null;
+    /**
+     * Keep Exact
+     *
+     * Pinned to its stored printing whatever the deck's policy.
+     */
+    keep_exact?: boolean;
+    /**
+     * Owned
+     *
+     * Copies you own that could fill this row (every printing when `shown` is set).
+     */
+    owned: number;
     /**
      * Board
      */
@@ -2688,13 +2717,13 @@ export type DeckCardOut = {
     /**
      * Pledged Here
      *
-     * Copies of this printing pledged to THIS deck (any finish).
+     * Copies pledged to THIS deck (any finish; every printing when `shown` is set).
      */
     pledged_here: number;
     /**
      * Free
      *
-     * Copies you own that no deck has pledged (any finish).
+     * Copies you own that no deck has pledged (any finish; every printing when `shown` is set).
      */
     free: number;
 };
@@ -2850,7 +2879,7 @@ export type DeckDetailOut = {
 export type DeckEarmarkOut = {
     earmark: CardEarmarkOut;
     /**
-     * The preferred printing, else your copy with the most free, else the first standard printing.
+     * The preferred printing, else your copy with the most free, else the cheapest printing.
      */
     printing: PrintingOut | null;
     /**
@@ -3261,6 +3290,12 @@ export type DeckSummaryOut = {
      */
     commanders: Array<string>;
     /**
+     * Printing Policy
+     *
+     * Which printing stands for the deck's cards: exact = the stored printings; cheapest = any printing, shown at the cheapest; generic = any printing, shown at the newest standard one. Precons are always exact.
+     */
+    printing_policy: 'exact' | 'cheapest' | 'generic';
+    /**
      * File Name
      *
      * MTGJSON deck fileName for precon copies; None for imports / hand-built decks.
@@ -3316,6 +3351,12 @@ export type DraftCardIn = {
      * Count
      */
     count: number;
+    /**
+     * Keep Exact
+     *
+     * Pin this card to its printing.
+     */
+    keep_exact?: boolean;
 };
 
 /**
@@ -3378,16 +3419,6 @@ export type DraftCombosIn = {
 };
 
 /**
- * DraftIn
- */
-export type DraftIn = {
-    /**
-     * Cards
-     */
-    cards: Array<DraftCardIn>;
-};
-
-/**
  * DupeOut
  */
 export type DupeOut = {
@@ -3443,7 +3474,7 @@ export type DupeOut = {
 export type EarmarkEntryOut = {
     earmark: CardEarmarkOut;
     /**
-     * The preferred printing, else your copy with the most free, else the first standard printing.
+     * The preferred printing, else your copy with the most free, else the cheapest printing.
      */
     printing: PrintingOut | null;
     /**
@@ -5585,6 +5616,68 @@ export type PairedOut = {
 };
 
 /**
+ * PickOut
+ */
+export type PickOut = {
+    /**
+     * The printing standing for the card.
+     */
+    printing: PrintingOut;
+    /**
+     * Finish
+     *
+     * The finish its price is for.
+     */
+    finish: 'nonfoil' | 'foil';
+    /**
+     * Owned
+     *
+     * Copies of the card you own, every printing.
+     */
+    owned: number;
+    /**
+     * Free
+     *
+     * Owned copies no deck has pledged, every printing.
+     */
+    free: number;
+};
+
+/**
+ * PicksIn
+ */
+export type PicksIn = {
+    /**
+     * Scryfall Ids
+     */
+    scryfall_ids: Array<string>;
+    /**
+     * Policy
+     *
+     * cheapest = the cheapest printing; generic = the newest standard one.
+     */
+    policy: 'cheapest' | 'generic';
+};
+
+/**
+ * PicksOut
+ */
+export type PicksOut = {
+    /**
+     * Policy
+     */
+    policy: string;
+    /**
+     * Picks
+     *
+     * Asked printing id -> its stand-in (tokens and unknown ids are omitted).
+     */
+    picks: {
+        [key: string]: PickOut;
+    };
+};
+
+/**
  * PieceOut
  */
 export type PieceOut = {
@@ -5613,7 +5706,7 @@ export type PieceOut = {
      */
     image_uri: string | null;
     /**
-     * The printing to add: your copy with the most free, else the first standard printing.
+     * The printing to add: your copy with the most free, else the cheapest printing.
      */
     printing?: PrintingOut | null;
 };
@@ -5768,6 +5861,22 @@ export type PrefsOut = {
      * Prefs
      */
     prefs: Array<PrefOut>;
+};
+
+/**
+ * PreviewIn
+ */
+export type PreviewIn = {
+    /**
+     * Cards
+     */
+    cards: Array<DraftCardIn>;
+    /**
+     * Printing Policy
+     *
+     * Judge the draft under this policy; None = the deck's.
+     */
+    printing_policy?: 'exact' | 'cheapest' | 'generic' | null;
 };
 
 /**
@@ -7135,6 +7244,12 @@ export type SaveIn = {
      * Cards
      */
     cards: Array<DraftCardIn>;
+    /**
+     * Printing Policy
+     *
+     * Judge the draft under this policy; None = the deck's.
+     */
+    printing_policy?: 'exact' | 'cheapest' | 'generic' | null;
     /**
      * Expected Version Id
      */
@@ -10982,7 +11097,7 @@ export type DeckCopyResponses = {
 export type DeckCopyResponse = DeckCopyResponses[keyof DeckCopyResponses];
 
 export type DeckPreviewData = {
-    body: DraftIn;
+    body: PreviewIn;
     path: {
         /**
          * Slug
@@ -11715,6 +11830,31 @@ export type CardSimilarResponses = {
 };
 
 export type CardSimilarResponse = CardSimilarResponses[keyof CardSimilarResponses];
+
+export type CardPicksData = {
+    body: PicksIn;
+    path?: never;
+    query?: never;
+    url: '/api/cards/picks';
+};
+
+export type CardPicksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CardPicksError = CardPicksErrors[keyof CardPicksErrors];
+
+export type CardPicksResponses = {
+    /**
+     * Successful Response
+     */
+    200: PicksOut;
+};
+
+export type CardPicksResponse = CardPicksResponses[keyof CardPicksResponses];
 
 export type CardFloorsData = {
     body: FloorsIn;
