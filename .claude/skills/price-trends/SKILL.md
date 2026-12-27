@@ -40,6 +40,7 @@ If backfill says no owned printings have TCGplayer ids, the fix is `uv run mm se
 
 ## Guardrails
 
+- **History is permanent.** Never delete or thin stored prices or `db/price-archive/` (CLAUDE.md core rule 6). If the last day loaded is more than a few days old, say so and offer `uv run mm prices capture`.
 - Relay stdout verbatim; do not recompute or round differently.
 - "Priced N of M" matters: unpriced printings are left out of the totals, not counted as $0.
 - Values are TCGplayer market prices (Scryfall prices fill gaps); a change is price movement on a constant basket, not buys or sells.

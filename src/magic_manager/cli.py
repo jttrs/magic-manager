@@ -578,7 +578,7 @@ scrapers_app = typer.Typer(no_args_is_help=True,
 app.add_typer(scrapers_app, name="scrapers")
 
 prices_app = typer.Typer(no_args_is_help=True,
-                         help="Card price history: load the TCGplayer daily archive, capture, status, prune.")
+                         help="Card price history: load the TCGplayer daily archive, capture, status, trend.")
 app.add_typer(prices_app, name="prices")
 
 
@@ -675,14 +675,6 @@ def prices_trend(
     typer.echo(price_trends.render_markdown(res))
     for n in res.notes:
         typer.echo(n, err=True)
-
-
-@prices_app.command("prune")
-def prices_prune(as_json: bool = typer.Option(False, "--json", help="Machine-readable output.")):
-    """Apply the retention rule (daily recent, weekly older) to card price history."""
-    from . import price_history
-    n = price_history.prune()
-    typer.echo(json.dumps({"deleted": n}) if as_json else f"deleted {n} rows")
 
 
 ingest_app = typer.Typer(no_args_is_help=True,

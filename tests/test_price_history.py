@@ -1,5 +1,5 @@
 """Card price history: tcgcsv archive reader, universe mapping, resumable
-backfill, retention, and the sets.sync going-forward hook. Fully offline: the
+backfill, which days it wants, and the sets.sync going-forward hook. Fully offline: the
 archive is a tiny .7z built here and ``tcgcsv.archive_day`` is monkeypatched."""
 from __future__ import annotations
 
@@ -167,30 +167,44 @@ def test_backfill_missing_failed_and_topup(env, archives):
     assert ("o1", "nonfoil", "tcgplayer", "2025-06-02", 9.0) in _hist("2025-06-02")
 
 
-def test_retention_wanted_days_and_prune(env, monkeypatch):
-    ret = ph.Retention(daily_days=10, weekly_weekday=0)
-    today = date(2026, 1, 31)
-    days = ph.wanted_days(date(2025, 12, 1), today, today=today, ret=ret)
-    assert date(2026, 1, 22) in days and date(2026, 1, 21) not in days  # 10 daily days: 22..31
-    assert all(d.weekday() == 0 for d in days if d < date(2026, 1, 22))
-    monkeypatch.setattr(ph, "retention", lambda: ret)
-    with db.connect() as conn:
-        ph.write_prices(conn, [("n1", "nonfoil", src, d, 1.0) for src in ("tcgplayer", "scryfall")
-                               for d in ("2025-12-29", "2025-12-30", "2026-01-21", "2026-01-22")])
-    assert ph.prune(today=today) == 4  # 12-30 and 01-21 (Tue/Wed) x 2 sources
-    assert {d for *_, d, _p in _hist()} == {"2025-12-29", "2026-01-22"}
+def test_wanted_days_every_day_from_the_daily_start_mondays_before():
+    days = ph.wanted_days(date(2025, 12, 1), date(2026, 1, 31), daily=date(2026, 1, 22))
+    assert days[-10:] == [date(2026, 1, 22 + i) for i in range(10)]
+    assert days[:-10] == [date(2025, 12, d) for d in (1, 8, 15, 22, 29)] + [date(2026, 1, d) for d in (5, 12, 19)]
+    assert ph.wanted_days(date(2026, 1, 2), date(2026, 1, 1), daily=date(2024, 1, 1)) == []
 
 
-def test_retention_config(tmp_path, monkeypatch):
+def test_daily_from_config(tmp_path, monkeypatch):
     monkeypatch.setenv("MAGIC_MANAGER_CONFIG_DIR", str(tmp_path))
-    assert ph.retention() == ph.Retention()  # no file
-    config_mod._cached_toml.cache_clear()  # load_toml caches the "no file" result per dir
-    (tmp_path / "price_history.toml").write_text("[retention]\ndaily_days = 30\n")
-    assert ph.retention() == ph.Retention(daily_days=30, weekly_weekday=0)
+    default = date.fromisoformat(ph.DAILY_FROM)
+    assert ph.daily_from() == default  # no file
+    for text, want in (('"2025-01-06"', date(2025, 1, 6)), ("2025-01-06", date(2025, 1, 6)), ('"x"', default)):
+        config_mod._cached_toml.cache_clear()  # load_toml caches per dir
+        (tmp_path / "price_history.toml").write_text(f"[archive]\ndaily_from = {text}\n")
+        assert ph.daily_from() == want
     config_mod._cached_toml.cache_clear()
-    (tmp_path / "price_history.toml").write_text('[retention]\ndaily_days = "x"\n')
-    assert ph.retention() == ph.Retention()  # bad value -> defaults (warns)
-    config_mod._cached_toml.cache_clear()
+
+
+def test_capture_goes_back_for_a_day_that_failed_earlier(env, archives, monkeypatch):
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 2))
+    monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 5))
+    archives["have"].update({f"2025-06-0{d}": ROWS for d in range(2, 6)})
+    archives["boom"] = {"2025-06-03"}
+    first = ph.capture()
+    assert (first.days_loaded, first.days_failed) == (3, 1)
+    archives["boom"] = set()
+    again = ph.capture()
+    assert (again.days_loaded, again.days_skipped) == (1, 2)
+    assert {r[3] for r in _hist()} == {f"2025-06-0{d}" for d in range(2, 6)}
+
+
+def test_backfill_never_deletes_older_prices(env, archives, monkeypatch):
+    old = [f"2024-03-0{d}" for d in range(1, 8)]   # a whole week, years back
+    with db.connect() as conn:
+        ph.write_prices(conn, [("n1", "nonfoil", src, d, 1.0) for src in ("tcgplayer", "scryfall") for d in old])
+    archives["have"]["2025-06-02"] = ROWS
+    ph.backfill(start="2025-06-02", end="2025-06-02")
+    assert {r[3] for r in _hist()} == {*old, "2025-06-02"}
 
 
 def test_record_sync_prices_only_owned_roots(env, make_card):
@@ -249,20 +263,6 @@ def test_series_reused_across_days_and_sources(env):
         assert conn.execute("SELECT COUNT(*) FROM price_series").fetchone()[0] == 2
 
 
-def test_prune_keeps_mondays_by_integer_weekday(env, monkeypatch):
-    ret = ph.Retention(daily_days=5, weekly_weekday=0)
-    monkeypatch.setattr(ph, "retention", lambda: ret)
-    assert (ph.day_num("1970-01-01") + 3) % 7 == date(1970, 1, 1).weekday()
-    old = [date(2026, 1, 1 + i) for i in range(14)]   # 2026-01-01 .. 01-14
-    with db.connect() as conn:
-        ph.write_prices(conn, [("n1", "nonfoil", "tcgplayer", d.isoformat(), 1.0) for d in old])
-    with db.connect() as conn:
-        ph.prune(today=date(2026, 1, 31), conn=conn)
-    kept = {r[3] for r in _hist()}
-    assert kept == {d.isoformat() for d in old if d.weekday() == 0}
-    assert all(date.fromisoformat(k).weekday() == 0 for k in kept) and len(kept) == 2
-
-
 def test_corrupt_cached_archive_is_redownloaded(env, archives):
     archives["have"]["2025-06-05"] = ROWS
     uni = ph.universe(families=["tst"])
@@ -302,6 +302,7 @@ def test_recent_missing_day_retried_only_if_checked_early(env, archives, monkeyp
     now = {"v": "2025-06-09T12:00:00Z"}
     monkeypatch.setattr(db, "_utcnow_iso", lambda: now["v"])
     monkeypatch.setattr(ph, "_today", lambda: d)
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 1))
     r = ph.capture()
     assert r.days_missing >= 1
     with db.connect() as conn:
@@ -327,6 +328,7 @@ def test_backfill_stops_on_rate_limit(env, archives, monkeypatch):
     """A 429 stops the run at once (no further requests), the limited day stays
     unrecorded, earlier days are kept, and the CLI exits 1 naming the stop."""
     monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 6))
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 1))
     archives["have"]["2025-06-02"] = ROWS
     real = tcgcsv.archive_day
 
@@ -367,6 +369,7 @@ def test_backfill_stops_after_failed_streak(env, archives, monkeypatch):
     """A wall of failed downloads (403/503, error pages) stops the run after
     _MAX_FAILED_STREAK days instead of asking for every remaining day."""
     monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 10))
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 1))
     archives["boom"] = {f"2025-06-0{d}" for d in range(2, 10)}
     res = ph.backfill(start="2025-06-02", end="2025-06-09")
     assert res.days_failed == ph._MAX_FAILED_STREAK and "in a row" in res.note

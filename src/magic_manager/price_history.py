@@ -15,9 +15,9 @@ series for every card ever would be tens of millions of rows. The set of roots
 a day was loaded for is hashed into ``price_history_days.universe_hash``, so
 buying into a new family makes the next ``backfill`` reload those days.
 
-**Retention** (``config/price_history.toml``): daily points for the last
-``daily_days`` days, then one per week (``weekly_weekday``). :func:`prune`
-enforces it for both sources; :func:`backfill` only ever asks for wanted days.
+**Density** (``config/price_history.toml``): every day from ``daily_from`` on,
+Mondays before it (all that was downloaded). :func:`backfill` asks only for
+those days; nothing ever deletes a stored price.
 
 **Storage.** Compact: ``price_series`` maps ``(printing, finish, source)`` to a
 small integer id and ``card_price_history`` holds ``(series_id, day, cents)``
@@ -27,8 +27,9 @@ lives in :func:`day_num` / :func:`day_iso` / :func:`to_cents` /
 in dollars and ISO dates.
 
 **Files.** Archives are cached under :func:`archive_dir` (``MM_PRICE_ARCHIVE``
-or ``<db dir>/price-archive/tcgcsv``) so a reload never re-downloads.
-Everything here is re-derivable — nothing is precious.
+or ``<db dir>/price-archive/tcgcsv``) so a reload never re-downloads. Keep them
+forever, like the stored prices: they are the only copy we control (the site
+could close), and the prices can be reloaded from them.
 """
 from __future__ import annotations
 
@@ -46,6 +47,7 @@ from . import config as config_mod, db, scryfall, sets, tcgcsv, util
 
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 FIRST_ARCHIVE_DAY = "2024-02-08"
+DAILY_FROM = "2026-08-10"
 SOURCE_ARCHIVE = "tcgplayer"
 SOURCE_SYNC = "scryfall"
 # A day this recent that has no archive yet may simply not be published: its
@@ -54,23 +56,15 @@ _RECENT_RETRY_DAYS = 2
 _MAX_FAILED_STREAK = 3
 
 
-@dataclass(frozen=True)
-class Retention:
-    daily_days: int = 120
-    weekly_weekday: int = 0  # Monday
-
-
-def retention() -> Retention:
-    """The retention rule from ``config/price_history.toml`` ``[retention]``,
-    falling back to the baked-in defaults for a missing file or key."""
-    ret = Retention()
-    data = config_mod.load_toml("price_history.toml").get("retention") or {}
+def daily_from() -> date:
+    """The first day every day is wanted from (``config/price_history.toml``
+    ``[archive] daily_from``), else the baked-in default."""
+    value = (config_mod.load_toml("price_history.toml").get("archive") or {}).get("daily_from", DAILY_FROM)
     try:
-        return Retention(daily_days=int(data.get("daily_days", ret.daily_days)),
-                         weekly_weekday=int(data.get("weekly_weekday", ret.weekly_weekday)))
-    except (ValueError, TypeError) as e:  # bad config shouldn't break the run
-        print(f"  warn: bad [retention] in price_history.toml ({e!r}); using defaults", file=sys.stderr)
-        return ret
+        return date.fromisoformat(str(value))
+    except ValueError:  # bad config shouldn't break the run
+        print(f"  warn: bad daily_from {value!r} in price_history.toml; using {DAILY_FROM}", file=sys.stderr)
+        return date.fromisoformat(DAILY_FROM)
 
 
 def archive_dir() -> Path:
@@ -135,20 +129,11 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-def _is_daily(d: date, today: date, ret: Retention) -> bool:
-    return (today - d).days < ret.daily_days
-
-
-def wanted_days(start: date, end: date, *, today: date, ret: Retention) -> list[date]:
-    """Every day in ``[start, end]`` inside the daily window, else only the
-    weekly weekday."""
-    out: list[date] = []
-    d = start
-    while d <= end:
-        if _is_daily(d, today, ret) or d.weekday() == ret.weekly_weekday:
-            out.append(d)
-        d += timedelta(days=1)
-    return out
+def wanted_days(start: date, end: date, *, daily: date) -> list[date]:
+    """The days to load in ``[start, end]``: every day from ``daily`` on, only
+    Mondays before it."""
+    days = (start + timedelta(days=i) for i in range((end - start).days + 1))
+    return [d for d in days if d >= daily or d.weekday() == 0]
 
 
 # ---------- universe ----------
@@ -294,7 +279,10 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
             for sid, finish in targets:
                 prices[(sid, finish)] = float(price)
     except Exception as e:  # noqa: BLE001 — corrupt/unreadable archive: a failed day, not a crash
-        path.unlink(missing_ok=True)  # so the next run downloads it again
+        # A bad file is set aside, never deleted, and the next run downloads it again.
+        # A problem on this machine (disk full, no memory) says nothing about the file.
+        if path.exists() and not isinstance(e, (OSError, ImportError, MemoryError)):
+            path.replace(path.with_name(f"{path.name}.{datetime.now():%Y%m%d%H%M%S%f}.bad"))
         return settle("failed", 0, f"{type(e).__name__}: {e}")
     with db.transaction(conn) as c:
         write_prices(c, [(sid, fin, SOURCE_ARCHIVE, ds, p) for (sid, fin), p in prices.items()])
@@ -304,9 +292,26 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
 
 
 def _day_records(conn) -> dict[str, tuple[str, str | None, str | None]]:
-    return {d: (st, h, at) for d, st, h, at in conn.execute(
-        "SELECT day, status, universe_hash, loaded_at FROM price_history_days WHERE source = ?",
-        (SOURCE_ARCHIVE,))}
+    """``{day: (status, universe hash, checked at)}``. A day recorded as loaded
+    whose prices are gone (the retired thinning rule left such records) reads as
+    ``emptied``, so it is loaded again instead of being trusted."""
+    held = {day_iso(d) for (d,) in conn.execute(
+        "SELECT DISTINCT day FROM card_price_history WHERE series_id IN "
+        "(SELECT series_id FROM price_series WHERE source = ?)", (SOURCE_ARCHIVE,))}
+    return {d: ("emptied" if st == "loaded" and rows and d not in held else st, h, at)
+            for d, st, h, at, rows in conn.execute(
+                "SELECT day, status, universe_hash, loaded_at, rows FROM price_history_days WHERE source = ?",
+                (SOURCE_ARCHIVE,))}
+
+
+def _still_wanted(day: date, rec: tuple[str, str | None, str | None] | None) -> bool:
+    """No prices for the day yet and worth asking again: never tried, failed,
+    emptied, or 'missing' when checked so soon that it may just not have been published."""
+    if rec is None or rec[0] in ("failed", "emptied"):
+        return True
+    status, _hash, checked_at = rec
+    return (status == "missing" and checked_at is not None
+            and (date.fromisoformat(checked_at[:10]) - day).days <= _RECENT_RETRY_DAYS)
 
 
 def backfill(*, start: str | None = None, end: str | None = None,
@@ -317,10 +322,9 @@ def backfill(*, start: str | None = None, end: str | None = None,
     skipped, as is a recorded-missing one, unless ``force`` (a missing day this
     recent is retried — its archive may not be published yet). With
     ``families`` only those roots' printings are (re)loaded and day records are
-    left untouched. Ends by pruning to the retention rule."""
+    left untouched."""
     say = progress or (lambda _m: None)
     today = _today()
-    ret = retention()
     first = date.fromisoformat(start or FIRST_ARCHIVE_DAY)
     last = date.fromisoformat(end) if end else today
     topup = families is not None
@@ -334,18 +338,14 @@ def backfill(*, start: str | None = None, end: str | None = None,
         return res
     with db.transaction() as c:
         records = _day_records(c)
-    days = wanted_days(first, last, today=today, ret=ret)
+    days = wanted_days(first, last, daily=daily_from())
     streak = 0  # consecutive failed days: a wall of 403/503s must not walk the whole range
     for i, d in enumerate(days, start=1):
         ds = d.isoformat()
         rec = records.get(ds)
         if not force and not topup and rec:
-            status, h, checked_at = rec
-            # a 'missing' day checked soon after it happened may just not be published yet
-            retry = status == "failed" or (
-                status == "missing" and checked_at is not None
-                and (date.fromisoformat(checked_at[:10]) - d).days <= _RECENT_RETRY_DAYS)
-            if not retry and (status == "missing" or (status == "loaded" and h == rhash)):
+            status, h, _checked_at = rec
+            if not _still_wanted(d, rec) and (status == "missing" or (status == "loaded" and h == rhash)):
                 res.days_skipped += 1
                 continue
         if streak >= _MAX_FAILED_STREAK:
@@ -372,39 +372,28 @@ def backfill(*, start: str | None = None, end: str | None = None,
         else:
             res.days_failed += 1
             res.failures.append((ds, r.detail or ""))
-    prune(today=today)
     return res
 
 
 def capture(*, progress: Callable[[str], None] | None = None) -> BackfillResult:
-    """Top up to today: from the newest loaded archive day (or ``today -
-    daily_days``) through today."""
+    """Top up to today, from the newest loaded archive day — or from the first
+    day since :func:`daily_from` that still has no prices, so a day that failed
+    or was published late is never left behind."""
     today = _today()
+    daily = daily_from()
     with db.transaction() as c:
-        newest = c.execute("SELECT MAX(day) FROM price_history_days WHERE source = ? AND status = 'loaded'",
-                           (SOURCE_ARCHIVE,)).fetchone()[0]
-    start = newest or (today - timedelta(days=retention().daily_days)).isoformat()
+        records = _day_records(c)
+    start = max((d for d, rec in records.items() if rec[0] == "loaded"), default=daily.isoformat())
+    gap = next((d for d in wanted_days(daily, today, daily=daily) if _still_wanted(d, records.get(d.isoformat()))), None)
+    if gap:
+        start = min(start, gap.isoformat())
     return backfill(start=start, end=today.isoformat(), progress=progress)
-
-
-def prune(*, today: date | None = None, conn=None) -> int:
-    """Apply the retention rule to both sources: rows older than the daily
-    window survive only on the weekly weekday. Returns rows deleted."""
-    today = today or _today()
-    ret = retention()
-    cutoff = day_num(today - timedelta(days=ret.daily_days - 1))  # first daily day
-    # 1970-01-01 was a Thursday, so (day + 3) % 7 is the weekday with Monday = 0.
-    with db.transaction(conn) as c:
-        return c.execute(
-            "DELETE FROM card_price_history WHERE day < ? AND (day + 3) % 7 != ?",
-            (cutoff, ret.weekly_weekday)).rowcount
 
 
 def status(*, conn=None) -> dict:
     """What is loaded: day counts by status, first/last loaded day, rows per
     source, distinct printings, archive files, and wanted days not loaded."""
     today = _today()
-    ret = retention()
     with db.transaction(conn) as c:
         by_status = dict(c.execute(
             "SELECT status, COUNT(*) FROM price_history_days WHERE source = ? GROUP BY status", (SOURCE_ARCHIVE,)))
@@ -417,10 +406,9 @@ def status(*, conn=None) -> dict:
         printings = c.execute(
             "SELECT COUNT(DISTINCT s.scryfall_id) FROM card_price_history h "
             "JOIN price_series s USING (series_id)").fetchone()[0]
-        loaded = {d for (d,) in c.execute(
-            "SELECT day FROM price_history_days WHERE source = ? AND status = 'loaded'", (SOURCE_ARCHIVE,))}
+        loaded = {d for d, rec in _day_records(c).items() if rec[0] == "loaded"}
     files = list(archive_dir().glob("prices-*.7z")) if archive_dir().is_dir() else []
-    gaps = [d.isoformat() for d in wanted_days(date.fromisoformat(FIRST_ARCHIVE_DAY), today, today=today, ret=ret)
+    gaps = [d.isoformat() for d in wanted_days(date.fromisoformat(FIRST_ARCHIVE_DAY), today, daily=daily_from())
             if d.isoformat() not in loaded]
     return {
         "days_loaded": by_status.get("loaded", 0),
