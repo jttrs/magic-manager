@@ -40,7 +40,7 @@
 7. Rehearsal on a fresh `.backup` copy of the real DB (split it with `mm db split` when hosted
    behaviour matters; mock OAuth helpers from #199/#200 tests), tmp copies deleted afterwards.
 8. Security-review agent on the diff when it touches auth, isolation, files, network, extension.
-9. FINISH: `/ce-code-review` → `/findings-review` (or `findings-evaluation`) → fix →
+9. FINISH: `/ce-code-review` → `/findings-evaluation` → fix →
    `uv run python scripts/pr_review.py stamp --fixed N --deferred N --refuted N` into the PR
    body's `## Code review`; update CLAUDE.md (+ DESIGN.md for UI); rebase; push; `gh pr create`;
    wait for CI green; `scripts/pr_review.py check --pr <N>` OK. Do NOT merge.
