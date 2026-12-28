@@ -8,7 +8,7 @@
 **Anchor code:** `slz`
 **Family root type:** `box` (a Secret Lair-subtype booster product, not an expansion)
 **Family released:** 2026-09-02
-**Last audit:** 2026-11-01 via `/characterize-set slz` (batch run; tier decisions pending owner review).
+**Last audit:** 2026-11-01 via `/characterize-set slz` (batch run; tier decisions pending owner review). **Refreshed:** 2026-12-27 — 17 bonus prints (364–380), prices and full booster data.
 
 ---
 
@@ -16,9 +16,9 @@
 
 | Code | `set_type` | Cards | Released | Notes |
 |---|---|---:|---|---|
-| `slz` | box | 363 | 2026-09-02 | parent — standalone, `parent_set_code: null`, no children |
+| `slz` | box | 380 | 2026-09-02 | parent — standalone, `parent_set_code: null`, no children |
 
-**What it is.** MTGJSON's only sealed product is *"Secret Lair x MSCHF - The Zeta Set Booster Pack"* (`category: booster_pack`, `subtype: secret_lair`). It is a randomized booster product of **121 reprints × 3 versions = 363 prints**, every print credited to artist `MSCHF`, all `full_art: true`, black border, `frame: 2015`, nonfoil only, `security_stamp: oval`, `promo_types: null`, `booster: false` on Scryfall. Tournament-legal reprints (commander/legacy/vintage/modern legal, e.g. Dispatch); 6 cards are vintage-restricted (Brainstorm, Dig Through Time, Mental Misstep, Merchant Scroll, Sol Ring, Windfall).
+**What it is.** MTGJSON's only sealed product is *"Secret Lair x MSCHF - The Zeta Set Booster Pack"* (`category: booster_pack`, `subtype: secret_lair`). It is a randomized booster product of **121 reprints × 3 versions = 363 prints** (CN 1–363), plus a **17-card bonus sheet** (CN 364–380, below), every print credited to artist `MSCHF`, all `full_art: true`, black border, `frame: 2015`, nonfoil only, `security_stamp: oval`, `promo_types: null`, `booster: false` on Scryfall. Tournament-legal reprints (commander/legacy/vintage/modern legal, e.g. Dispatch); 6 cards are vintage-restricted (Brainstorm, Dig Through Time, Mental Misstep, Merchant Scroll, Sol Ring, Windfall).
 
 **Version layout (CN bands).** The same 121-card list repeats three times in identical order — CN `N`, `N+121`, `N+242` are the same card (e.g. Dispatch = 2 / 123 / 244; Chrome Mox mythic in each band; Oboro = 361 in v3). All 363 have **distinct `illustration_id`s**, so each version is distinct art, not a dupe.
 
@@ -30,13 +30,15 @@
 
 Per band: 52 common, 39 uncommon, 20 rare, 10 mythic. Scryfall rarity is identical across the three versions of a card — **version scarcity is NOT encoded in `rarity` or any promo_type, only in CN band + booster weights.**
 
+**Bonus sheet (CN 364–380, `promo_types: [sldbonus]`).** Wastes 364, Plains 365–367, Island 368–370, Swamp 371–373, Mountain 374–376, Forest 377–379 (all common, full-art) and Shivan Dragon 380 (rare, not full-art). One per pack, from its own MTGJSON `bonus` sheet (weight 30 per land, 1 for the Dragon: 1 in 481 packs); never on the wildcard sheet.
+
 No separately-rooted bonus sheet (checked Scryfall `/sets` 2026-08-15 → 2026-09-30: `slz` is the only set in the window). No `--only` needed; `set:slz+related` = just `slz`.
 
 ---
 
 ## 2. Treatments
 
-Uniform: every one of the 363 prints computes to treatment **`fa`** (full-art), nonfoil.
+CN 1–363 and the 16 bonus lands compute to treatment **`fa`** (full-art); the bonus Shivan Dragon 380 is the one `regular` print. All nonfoil.
 
 **Frame/finish treatment classes present:**
 
@@ -45,21 +47,23 @@ Uniform: every one of the 363 prints computes to treatment **`fa`** (full-art), 
 | full-art, no frame effect | 300 | all bands | `fa` | KEPT (collectible-alt) — every print surfaces via the treatment sub-selector |
 | full-art, `legendary` frame effect | 36 | all bands (12 cards × 3) | `fa` | KEPT — same class, legendary crown only |
 | full-art, `enchantment` frame effect | 27 | all bands (9 cards × 3) | `fa` | KEPT — same class, enchantment frame only |
+| bonus basics + Wastes (`sldbonus`) | 16 | 364–379 | `fa` | KEPT (default) — pending owner review |
+| bonus Shivan Dragon (`sldbonus`) | 1 | 380 | `regular` | rare-regular sub-selector |
 | showcase / borderless / extended-art / etched | 0 | — | — | none present |
 
 **v2/v3 scarcity versions (CN 122–363, 242 prints): kept (default) — pending owner review.** These are distinct-art, pack-scarce (~10% / ~5% of slots) versions of the v1 cards; nothing in the metadata separates them other than CN.
 
-**`promo_types` dupe-foil / stamped signals:** none — `promo_types` is null on every print, there are no foils, so no dupe-foil candidate exists. Configured `[dupe_foil] slz = []` (2026-11-08).
+**`promo_types` dupe-foil / stamped signals:** `sldbonus` on 364–380 only (a product-source tag, not a dupe signal); null on 1–363. There are no foils, so no dupe-foil candidate exists. Configured `[dupe_foil] slz = []` (2026-11-08).
 
-**Full-art convention:** `full_art = TRUE` on all 363 prints.
+**Full-art convention:** `full_art = TRUE` on 379 of 380 prints (all but Shivan Dragon 380).
 
-**Missing-set consequence:** because every print is `fa` (not `regular`), the rare/mythic/uncommon-chase sub-selectors find nothing; the `treatment=preferred` sub-selector carries the whole set **including commons and uncommons** — an unconfigured→configured `missing-set slz` would list all 363 prints.
+**Missing-set consequence:** every print but Shivan Dragon 380 is `fa` (not `regular`), so the rare/mythic/uncommon-chase sub-selectors find only that card; the `treatment=preferred` sub-selector carries the whole set **including commons and uncommons** — an unconfigured→configured `missing-set slz` lists the whole set.
 
 ---
 
 ## 3. Chase variants
 
-n/a in the `_modifier_chase` (uncommon-regular) sense — no `regular` prints exist. Note that the bare `chase` modifier matches **all 363** (each name has exactly 3 distinct-art `fa` prints), so `set:slz+related chase` is not a useful filter here. The real "chase" axis is the v2/v3 version scarcity (§1).
+n/a in the `_modifier_chase` (uncommon-regular) sense — the only `regular` print is a rare (Shivan Dragon 380). Note that the bare `chase` modifier matches **all of CN 1–363** (each name has exactly 3 distinct-art `fa` prints), so `set:slz+related chase` is not a useful filter here. The real "chase" axis is the v2/v3 version scarcity (§1).
 
 ---
 
@@ -75,9 +79,9 @@ No rule is active.
 
 | Candidate | Status | Rationale |
 |---|---|---|
-| v2 + v3 versions (CNs 122–363, pinned by `collector_numbers`) | kept (default) — pending owner review | Pack-scarcity tiers (~10% / ~5%) of distinct art; no promo_type/frame signal, so a rule would need the 242-CN list. Prices were all null at audit time, so `set_status.py` concentration check could not evaluate the $ shape. |
+| v2 + v3 versions (CNs 122–363, pinned by `collector_numbers`) | kept (default) — pending owner review | Pack-scarcity tiers (~10% / ~5%) of distinct art; no promo_type/frame signal, so a rule would need the 242-CN list. Prices 2026-12-27 (sum of one of each): v1 $902.81, v2 $2,256.07, v3 $4,238.65, so v2 + v3 are 86% of the family's missing $. |
 
-Before/after missing totals: n/a (family unconfigured; no prices on Scryfall as of 2026-11-01).
+Missing total 2026-12-27: 380 prints, $7,523.81 (none owned); $1,029.09 if v2 + v3 were excluded. Top: Chrome Mox 340 $653.02 / 219 $348.28 / 98 $167.76, Urborg, Tomb of Yawgmoth 242 $207.70.
 
 Filtered globally: none apply (no serialized, no digital/arena-stamped prints — `missing | grep -i arena` → 0).
 
@@ -91,10 +95,10 @@ n/a — no promo/prerelease channel; the product is the Secret Lair-subtype boos
 
 ## 7. Edge cases & gotchas
 
-- **Prices unpopulated.** At audit time Scryfall had `usd` null on effectively the whole set (one uncommon at $0.25), so value / EV / missing-$ reports read ~$0 until the market fills in. Re-sync (`mm set sync slz`) later.
+- **Prices filled in since the first audit.** All 380 prints are priced on 2026-12-27; a local catalog synced before that shows ~$0 until `mm set sync slz`.
 - **Not a `sld` drop.** Although MTGJSON tags the pack `subtype: secret_lair`, Scryfall files it as its own `box` set `slz`, not under `sld`; the Secret Lair tools (`sld.recent_drops`, `secret-lair-value`) key on `sld` and won't see it.
 - **Rarity ≠ scarcity.** A v3 common (weight 1) is far rarer than a v1 rare in pack terms; rarity filters (`rarity=rare`) don't express version scarcity — use CN bands.
-- **Name collisions:** each name appears exactly 3 times (CN N, N+121, N+242), all same rarity; no cross-set siblings in-family.
+- **Name collisions:** each CN 1–363 name appears exactly 3 times (CN N, N+121, N+242), all same rarity; the five bonus basics have 3 arts each; no cross-set siblings in-family.
 - Artist field is the brand `MSCHF` on every print (no per-card artist credit).
 
 ---
@@ -119,4 +123,4 @@ None configured yet (proposals pending owner review).
 
 | Booster type | Notes (what MTGJSON can't say) |
 |---|---|
-| `default` | 7 cards: 3 common + 2 uncommon + 1 rare/mythic + 1 wildcard (any of the 363). Version weights 17:2:1 (v1:v2:v3) per rarity sheet; rare/mythic sheet weights 51/6/3 rare, 34/4/2 mythic. `sealed_value.py slz --list-boosters` → EV $0.00 at **0.1% coverage** (prices null, not an unsynced-set problem). |
+| `default` | 8 cards: 3 common + 2 uncommon + 1 rare/mythic + 1 wildcard (any of CN 1–363) + 1 bonus (CN 364–380). Version weights 17:2:1 (v1:v2:v3) per rarity sheet; rare/mythic sheet weights 51/6/3 rare, 34/4/2 mythic. `sealed_value.py slz --list-boosters` → EV $57.74 at 100% coverage (2026-12-27). |
