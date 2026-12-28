@@ -86,8 +86,9 @@ Small PRs, one per item.
 - **Flaky earmark migration test:** confirm
   `tests/test_card_earmarks.py::test_v37_migration_single_and_split` is stable in CI history
   (reported order-dependent before #196).
-- **Set-doc owner decisions:** every paper family has a `docs/sets/<anchor>.md` (#232); each
-  keep/exclude tier there is "kept (default) — pending owner review". The 127 exclusion proposals
+- **Set-doc owner decisions:** every paper expansion, core, masters and Commander family has a
+  `docs/sets/<anchor>.md` (#232); the roots without one are listed under *Undocumented roots*. Each
+  keep/exclude tier in those docs is "kept (default) — pending owner review". The 127 exclusion proposals
   are `enabled = false` rules in `config/families.toml` (#235) that each user can already switch on
   under Settings → What counts → Customize by family (#236). Owner to decide:
   - which proposals become shipped defaults (delete the rule's `enabled = false` line);
@@ -113,7 +114,13 @@ Small PRs, one per item.
   preference turns the drop off globally, but a per-art match would fix it.
 - **Set-doc refreshes due:** re-characterize `nau` after its 2027-02-05 release (then add its
   `[dupe_foil]` entry) and `mdd` after 2027-04-09; read `trc` 132–177's source decks from MTGJSON.
-  (`pf27`/`pw27` annual promo roots are left undocumented by design.)
+- **Undocumented roots** (checked against Scryfall 2026-12-27): these paper families have no set doc.
+  - Playable products: Planechase (`hop`, `pc2`, `pca`), Archenemy (`arc`, `e01`), Vanguard (`pvan`).
+  - Not tournament-legal: 30th Anniversary Edition (`30a`), Collectors' Editions (`ced`, `cei`), World
+    Championship decks (`wc97`–`wc04`), `ptc`, and the oversized / championship prize sets.
+  - Promo roots (judge, FNM, Arena League, Player Rewards, MagicFest, WPN, …). The yearly
+    `pf27`/`pw27` are left undocumented by design.
+  - Owner to decide which of the others, if any, need a doc.
 - **Per-family rule switches, leftovers** (#236 review): the Serialized kind's Include is vetoed by
   shipped hard rules matching serialized prints while *Customize by family* is off; family rules
   apply to Collection and missing lists but not to generated checklists (`mm set master-list`);
@@ -150,6 +157,11 @@ Small PRs, one per item.
   user scopes by its exact `(kind, set_code, name, finish)`; if Deals and Secret Lair ever key the
   same drop under different name spellings, the other spelling keeps pre-refresh totals for ≤30 min
   (unconfirmed — check the two callers' names).
+- **Collection pickers, boxes with a count of 0:** an unchecked card-type box can be listed only so it
+  can be undone, with no card it could show. Ticking it can empty the sheet (Missing on, Foil
+  unchecked, the only card owned in foil: ticking Foil makes it owned), or show cards the 0 didn't
+  promise. Cause: `collectionCounts`' `listed` judges Owned/Missing with every finish on
+  (`web/src/core/collection.ts`).
 - **Card tags picker, stale search rows:** `oracleTagsQuery` keeps the previous search's data
   (`keepPreviousData`), so for the 200 ms debounce (and on reopening the popover) *All Scryfall tags*
   can list the previous search's rows under the new text; only an empty list says *Searching…*.

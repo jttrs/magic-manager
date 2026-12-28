@@ -65,6 +65,25 @@ test('Uncheck all on a card-type picker says what is hidden and offers Check all
   await expect(page.getByRole('article')).toHaveCount(cards.length);
 });
 
+test('emptying one picker leaves the others listed unchecked; checking there brings those cards back', async ({ page }) => {
+  await page.goto(COLLECTION_ALL_URL);
+  await page.getByRole('button', { name: /^Treatment/ }).click();
+  await page.getByRole('button', { name: 'Uncheck all' }).click();
+  await page.keyboard.press('Escape');
+  const rarity = page.getByRole('button', { name: /^Rarity/ });
+  await expect(rarity).toContainText('All rarities hidden');
+  await expect(page.getByRole('button', { name: /^Finish/ })).toContainText('All finishes hidden');
+  await rarity.click();
+  const mythic = page.getByRole('checkbox', { name: /^Mythic/ });
+  await expect(mythic).not.toBeChecked();
+  await mythic.check();
+  await expect(page.getByRole('checkbox', { name: /^Common/ })).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^Treatment/ })).not.toContainText('All treatments hidden');
+  const mythics = cards.filter((c) => c.rarity === 'mythic');
+  await expect(page.getByRole('article')).toHaveCount(mythics.length);
+});
+
 test('card-type filters: rarity, finish and treatment pickers (with counts), chase include/exclude with an explainer', async ({ page }) => {
   await page.goto(COLLECTION_ALL_URL);
   const rarity = page.getByRole('button', { name: /^Rarity/ });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-merge review stamp: prove /ce-code-review + /findings-review ran on THIS code.
+"""Pre-merge review stamp: prove /ce-code-review + /findings-evaluation ran on THIS code.
 
     uv run python scripts/pr_review.py stamp --fixed 3 --deferred 1 --refuted 2
         → prints the "## Code review" block to paste into the PR body.
@@ -29,7 +29,8 @@ GENERATED = ("web/openapi.json", "web/src/core/api/", "extension/src/stores.js",
 NOT_DOCS = ("CLAUDE.md", ".claude/", ".github/")
 STAMP_RE = re.compile(
     r"<!-- mm-review v1 patch=(?P<patch>[0-9a-f]{40}) -->.*?"
-    r"`/ce-code-review`: run.*?`/findings-review`: run",
+    # `/findings-evaluation` was called `/findings-review` until Nov 2026; older stamps still count.
+    r"`/ce-code-review`: run.*?`/findings-(?:evaluation|review)`: run",
     re.S,
 )
 
@@ -68,7 +69,7 @@ def stamp(args) -> int:
     print(f"## Code review\n"
           f"<!-- mm-review v1 patch={pid} -->\n"
           f"- `/ce-code-review`: run\n"
-          f"- `/findings-review`: run — fixed {args.fixed} · deferred {args.deferred} · refuted {args.refuted}\n"
+          f"- `/findings-evaluation`: run — fixed {args.fixed} · deferred {args.deferred} · refuted {args.refuted}\n"
           f"- Reviewed changes: `{pid[:12]}` (generated with `scripts/pr_review.py stamp`)")
     return 0
 
@@ -94,7 +95,7 @@ def check(args) -> int:
     m = stamps[-1] if stamps else None  # the newest stamp wins if an old one was left behind
     if not m:
         print("review check: FAIL — the PR body has no '## Code review' stamp. Run /ce-code-review, "
-              "then /findings-review, fix what survives, then paste the output of "
+              "then /findings-evaluation, fix what survives, then paste the output of "
               "`uv run python scripts/pr_review.py stamp --fixed N --deferred N --refuted N`.")
         return 1
     want = patch_id(base, head)

@@ -23,6 +23,7 @@ Commander-focused Marvel set)
 | `amsh` | memorabilia | 66 | Art Series (not in default checklist) |
 | `tmsc` | token | 32 | commander tokens |
 | `tmsh` | token | 27 | tokens |
+| `smsh` | token | 1 | Substitute Cards — one Double-Faced Substitute Card |
 
 Default `set:msh+related` resolution works; `msh` is the true parent. **No promo
 code** (`pmsh` doesn't exist) — msh has no prerelease/promo-pack tier. **Sync

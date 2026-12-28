@@ -69,6 +69,13 @@ def test_generated_files_do_not_change_the_fingerprint(repo, capsys):
     assert _check(body, repo) == 0
 
 
+def test_the_second_step_counts_under_its_old_name_too(repo, capsys):
+    body = _stamp(capsys)
+    assert "`/findings-evaluation`: run" in body
+    assert _check(body.replace("/findings-evaluation", "/findings-review"), repo) == 0
+    assert _check(body.replace("/findings-evaluation", "/something-else"), repo) == 1
+
+
 def test_missing_stamp_fails_and_docs_only_is_exempt(repo, capsys):
     assert _check("## What changes\nstuff\n", repo) == 1
     _git(repo, "checkout", "-q", "main"); _git(repo, "checkout", "-qb", "docs")

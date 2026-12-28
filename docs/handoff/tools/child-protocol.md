@@ -24,7 +24,7 @@ You are a **builder** for the coordinator that briefed you. The coordinator owns
 - Concise replies to the owner; plain language.
 
 ## Done = PR + handoff (do NOT merge)
-0. **Review first (CLAUDE.md rule 4):** run `/ce-code-review` on your branch, then `/findings-review` on its output, fix what survives, and put the output of `uv run python scripts/pr_review.py stamp --fixed N --deferred N --refuted N` in the PR body's `## Code review` section. Re-stamp after any later code change. Your handoff message says "review stamp: OK" (from `scripts/pr_review.py check --pr <N>`).
+0. **Review first (CLAUDE.md rule 4):** run `/ce-code-review` on your branch, then `/findings-evaluation` on its output, fix what survives, and put the output of `uv run python scripts/pr_review.py stamp --fixed N --deferred N --refuted N` in the PR body's `## Code review` section. Re-stamp after any later code change. Your handoff message says "review stamp: OK" (from `scripts/pr_review.py check --pr <N>`).
 1. Gates = CI green on the PR (`ci.yml`: `pytest` / `web-check` / `e2e` / `extension`, required on main — read with `gh pr checks <N>`). Locally: targeted tests for what you touched + `npm --prefix web run check` when web changed (no full local pytest/e2e). Add tests for what you build (engine pytest + vitest for core view-models + e2e with mocked API routes).
 2. Update `DESIGN.md` (UI patterns you added) and `CLAUDE.md` (engine/API map) concisely.
 3. `git fetch && git rebase origin/main` (regen client on conflict), push, then

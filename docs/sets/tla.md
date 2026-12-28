@@ -25,6 +25,7 @@
 | `ftla` | memorabilia | 10 | 2025-11-21 | Beginner Box Front Cards |
 | `ttla` | token | 22 | 2025-11-21 |  |
 | `ttle` | token | 2 | 2025-11-21 | Eternal tokens |
+| `stla` | token | 1 | 2025-11-21 | Substitute Cards |
 
 **Separately-rooted bonus sheets:** none — TLA has no equivalent to SPM's mar-not-a-child-of-spm gotcha. The `sourcematerial` reskin prints (61 total) live inside `tla` itself (CN range 297-350ish, `boosterfun+sourcematerial+universesbeyond` promo_types) rather than a separate `atla` or `xtla`-style set code.
 
