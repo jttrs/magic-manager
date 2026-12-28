@@ -2,9 +2,8 @@
 """Bring the REAL database's card price history up to date, from any checkout.
 
 Copies the daily price files GitHub has stored and this computer lacks
-(``price_store.pull``), then loads the missing days since ``daily_from``
-(``price_history.capture``; older gaps, or the past of a newly owned set family,
-need ``mm prices backfill``).
+(``price_store.pull``), then loads every missing day (``price_history.capture``; the past
+of a newly owned set family needs ``mm prices backfill``).
 A worktree has its own throwaway database, so this always targets the main
 checkout's ``db/magic_manager.db`` (or ``MAGIC_MANAGER_DB`` when set), and never
 migrates it: refused (exit 2) unless this code and that database are at the same
@@ -89,8 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"| Database | `{path}` |")
     # tcgcsv publishes a day's file late that day (UTC): the last two aren't overdue yet
     settled = (price_history._today() - timedelta(days=1)).isoformat()
-    since = price_history.daily_from().isoformat()   # older gaps are backfill's
-    if overdue := [d for d in after["gaps"] if since <= d < settled]:
+    if overdue := [d for d in reversed(after["gaps"]) if d < settled]:   # newest first
         print(f"\nStill missing: {', '.join(overdue[:10])}{' …' if len(overdue) > 10 else ''}")
     if res.failures:
         print("\nFailed: " + "; ".join(f"{day} ({why})" for day, why in res.failures))
@@ -98,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nGitHub's copy can't be read for: {', '.join(bad)}")
     if res.note:
         print(f"\nStopped early: {res.note}")
-    return 1 if res.note or res.days_failed or set(bad) & set(after["gaps"]) else 0
+    return 1 if res.note or res.days_failed or set(bad) & {*after["gaps"], *after["no_file"]} else 0
 
 
 if __name__ == "__main__":

@@ -680,7 +680,8 @@ def prices_status(as_json: bool = typer.Option(False, "--json", help="Machine-re
     typer.echo(f"rows: {st['rows']['tcgplayer']} tcgplayer, {st['rows']['scryfall']} scryfall; "
                f"{st['printings']} printings")
     typer.echo(f"archive: {st['archive_files']} files, {st['archive_bytes']} bytes")
-    typer.echo(f"gaps: {len(st['gaps'])} wanted days not loaded")
+    typer.echo(f"gaps: {len(st['gaps'])} wanted days not loaded"
+               + (f" · {len(st['no_file'])} the site has no file for" if st["no_file"] else ""))
 
 
 @prices_app.command("trend")

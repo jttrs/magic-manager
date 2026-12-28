@@ -60,6 +60,14 @@ def test_stopping_early_exits_1(up, monkeypatch, capsys):
     assert up.main([]) == 1 and "Stopped early: rate limiting" in capsys.readouterr().out
 
 
+def test_a_day_the_site_has_no_file_for_is_not_reported(up, monkeypatch, capsys):
+    with db.connect() as conn:
+        conn.execute("INSERT INTO price_history_days (source, day, status, rows, loaded_at) "
+                     "VALUES ('tcgplayer', '2026-01-01', 'missing', 0, '2026-02-01')")
+    monkeypatch.setattr(ph, "capture", _load("2026-01-02"))
+    assert up.main([]) == 0 and "Still missing" not in capsys.readouterr().out
+
+
 def test_failed_days_are_named(up, monkeypatch, capsys):
     monkeypatch.setattr(ph, "capture", lambda progress=None: ph.BackfillResult(
         days_failed=1, failures=[("2026-01-03", "HTTP 503")]))

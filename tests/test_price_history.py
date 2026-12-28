@@ -195,8 +195,24 @@ def test_capture_goes_back_for_a_day_that_failed_earlier(env, archives, monkeypa
     assert (first.days_loaded, first.days_failed) == (3, 1)
     archives["boom"] = set()
     again = ph.capture()
-    assert (again.days_loaded, again.days_skipped) == (1, 2)
+    assert (again.days_loaded, again.days_skipped) == (1, 1)
     assert {r[3] for r in _hist()} == {f"2025-06-0{d}" for d in range(2, 6)}
+
+
+def test_capture_leaves_old_days_alone_when_a_new_family_is_owned(env, archives, monkeypatch):
+    """One old gap must not make a routine top-up reload every day after it."""
+    monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 6))
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 2))
+    archives["have"].update({f"2025-06-0{d}": ROWS for d in (3, 4, 5, 6)})
+    archives["boom"].add("2025-06-02")
+    ph.backfill(start="2025-06-02")
+    archives["boom"].clear()
+    archives["have"]["2025-06-02"] = ROWS
+    with db.connect() as conn:
+        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('o1', 'nonfoil', 1)")
+    seen: list[str] = []
+    ph.capture(progress=seen.append)
+    assert [line.split()[1].rstrip(":") for line in seen] == ["2025-06-02", "2025-06-06"]
 
 
 def test_backfill_never_deletes_older_prices(env, archives, monkeypatch):
@@ -240,7 +256,8 @@ def test_status(env, archives):
     assert st["first_day"] == st["last_day"] == "2025-06-02"
     assert st["rows"]["tcgplayer"] == 6 and st["rows"]["scryfall"] == 0 and st["printings"] == 4
     assert st["archive_files"] == 1 and st["archive_bytes"] > 0
-    assert "2025-06-02" not in st["gaps"] and "2025-06-09" in st["gaps"]
+    assert "2025-06-02" not in st["gaps"] + st["no_file"]
+    assert st["no_file"] == ["2025-06-09"] and "2025-06-16" in st["gaps"]   # the site has none / never asked
 
 
 def test_day_and_cents_encoding():
