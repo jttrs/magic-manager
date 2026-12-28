@@ -1,5 +1,5 @@
 name: pr-review
-# CLAUDE.md rule 4: every PR carries a /ce-code-review + /findings-review stamp
+# CLAUDE.md rule 4: every PR carries a /ce-code-review + /findings-evaluation stamp
 # that matches its current changes (scripts/pr_review.py). Docs-only PRs are exempt.
 on:
   pull_request:
