@@ -190,11 +190,6 @@ Small PRs, one per item.
   user scopes by its exact `(kind, set_code, name, finish)`; if Deals and Secret Lair ever key the
   same drop under different name spellings, the other spelling keeps pre-refresh totals for ≤30 min
   (unconfirmed — check the two callers' names).
-- **Collection pickers, boxes with a count of 0:** an unchecked card-type box can be listed only so it
-  can be undone, with no card it could show. Ticking it can empty the sheet (Missing on, Foil
-  unchecked, the only card owned in foil: ticking Foil makes it owned), or show cards the 0 didn't
-  promise. Cause: `collectionCounts`' `listed` judges Owned/Missing with every finish on
-  (`web/src/core/collection.ts`).
 - **Card tags picker, stale search rows:** `oracleTagsQuery` keeps the previous search's data
   (`keepPreviousData`), so for the 200 ms debounce (and on reopening the popover) *All Scryfall tags*
   can list the previous search's rows under the new text; only an empty list says *Searching…*.

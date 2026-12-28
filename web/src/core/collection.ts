@@ -265,9 +265,10 @@ export function collectionCounts(cards: readonly CollectionCardOut[], f: Collect
     };
     let n = count({ ...f, exclude: f.exclude.filter((k) => k !== t.key) });
     // Hidden by another filter: ticking it moves that filter too, so count after the move.
-    if (!n && listed.has(t.key)) {
+    // (An unchecked option is always on offer, so it can be undone: it needs a true count too.)
+    if (!n && carriers.length && (listed.has(t.key) || excluded.has(t.key))) {
       const on = [...checked].filter((k) => groupOf.get(k) === t.group);
-      n = count({ ...f, ...pickTraits(pool, f, t.group, on, [...on, t.key], [...listed]) });
+      n = count({ ...f, ...pickTraits(pool, f, t.group, on, [...on, t.key], [...new Set([...listed, ...excluded])]) });
     }
     if (n || listed.has(t.key)) traits.set(t.key, n);
   }
@@ -282,9 +283,11 @@ type TraitPick = { exclude: string[]; show: ('owned' | 'missing')[] };
 /**
  * Change one card-type picker from the options drawn checked (`from`) to `to`.
  * Unchecking hides just that option. Checking always shows it: when the other filters
- * hide every such printing, they move to let it through — and options of this picker
- * that only LOOKED unchecked (nothing of theirs was showing) are unchecked for real,
- * so you get what you ticked and nothing else.
+ * hide every such printing, they move to let it through (the card types first; Owned and
+ * Missing both turn on only if nothing you checked can show without that) — and options of
+ * this picker that only LOOKED unchecked (nothing of theirs was showing) are unchecked for
+ * real, so you get what you ticked and nothing else. When no printing could show at all
+ * (the name search rules them out, say), the option is only cleared.
  */
 export function pickTraits(
   cards: readonly CollectionCardOut[], f: CollectionFilters, group: TraitGroup,
@@ -293,18 +296,22 @@ export function pickTraits(
   const mine = listed.filter((k) => groupOf.get(k) === group);
   const added = to.filter((k) => !from.includes(k));
   const off = to.length ? from.filter((k) => !to.includes(k)) : mine;
-  let exclude = [...new Set([...f.exclude.filter((k) => !added.includes(k)), ...off])];
-  if (!added.length) return { exclude, show: [...f.show] };
-  const show = eitherShow(f.show);
-  const shown = new Set(filterCollection(cards, { ...f, show, exclude }).flatMap(carriedTraits));
-  // (With both Owned and Missing off nothing was showing, so every pick counts as hidden.)
-  const hidden = f.show.length ? added.filter((k) => !shown.has(k)) : added;
-  if (hidden.length) {
+  const cleared: TraitPick = { exclude: [...new Set([...f.exclude.filter((k) => !added.includes(k)), ...off])], show: [...f.show] };
+  if (!added.length) return cleared;
+  const shownBy = (p: TraitPick) => new Set(filterCollection(cards, { ...f, ...p }).flatMap(carriedTraits));
+  const attempt = (show: TraitPick['show']): TraitPick | null => {
+    let { exclude } = cleared;
+    const shown = shownBy({ exclude, show });
+    // (With both Owned and Missing off nothing was showing, so every pick counts as hidden.)
+    const hidden = f.show.length ? added.filter((k) => !shown.has(k)) : added;
+    if (!hidden.length) return { exclude, show };
     exclude = [...new Set([...exclude, ...mine.filter((k) => !to.includes(k))])];
     const kept = hidden.map((k) => new Set(reveal(cards, { ...f, show, exclude }, (c) => carriedTraits(c).includes(k), group)));
     exclude = exclude.filter((k) => kept.every((s) => s.has(k)));
-  }
-  return { exclude, show };
+    const now = shownBy({ exclude, show });
+    return added.some((k) => now.has(k)) ? { exclude, show } : null;
+  };
+  return attempt(eitherShow(f.show)) ?? (f.show.length === 1 ? attempt(eitherShow([])) : null) ?? cleared;
 }
 
 /** Exclusions after Owned/Missing changes: switching one on always brings its cards back. */
