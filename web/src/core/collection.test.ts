@@ -152,6 +152,18 @@ describe('pickers follow what is on the sheet', () => {
     const f = pick({ ...ALL, show: [] }, 'Rarity', 'rarity:', (on) => [...on, 'rarity:rare']);
     expect(ids(f)).toEqual(['r-std', 'r-ext']);
   });
+  it('checking a rarity you own only in an unchecked finish checks that finish back on', () => {
+    const own = [
+      card({ scryfall_id: 'r', rarity: 'rare', owned: { nonfoil: 1 } }),
+      card({ scryfall_id: 'c', rarity: 'common', finishes: ['nonfoil', 'foil'], owned: { foil: 1 } }),
+    ];
+    const f: CollectionFilters = { ...ALL, show: ['owned'], exclude: ['finish:foil'] };
+    const before = collectionCounts(own, f);
+    expect(before.checked.has('rarity:common')).toBe(false);
+    expect(before.traits.get('rarity:common')).toBe(1);
+    const g = { ...f, ...pickTraits(own, f, 'Rarity', ['rarity:rare'], ['rarity:rare', 'rarity:common'], [...before.traits.keys()]) };
+    expect(filterCollection(own, g).map((c) => c.scryfall_id)).toEqual(['r', 'c']);
+  });
   it('a name nothing matches leaves nothing to list', () => {
     expect(collectionCounts(pool, { ...ALL, q: 'zzz' }).traits.size).toBe(0);
   });

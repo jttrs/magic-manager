@@ -158,11 +158,14 @@ const carriedTraits = perCard((c): string[] => [...traitsOf(c), ...finishTraits(
 
 const groupOf = new Map(TRAITS.map((t) => [t.key, t.group]));
 
-/** The traits to check back on so `c` shows again: its unchecked ones, plus its
- *  finishes when none of them is checked. Empty = no trait is hiding it. */
-function blockers(c: CollectionCardOut, excluded: ReadonlySet<string>): string[] {
-  const fins = finishTraits(c).map((f) => f.trait);
-  return [...traitsOf(c).filter((t) => excluded.has(t)), ...(fins.every((t) => excluded.has(t)) ? fins : [])];
+/** Every way to check traits back on so `c` might show, smallest first: its unchecked
+ *  rarity/treatment/chase traits always, with each choice of its unchecked finishes —
+ *  Owned/Missing is judged on the checked finishes, so which ones matters. */
+function lifts(c: CollectionCardOut, excluded: ReadonlySet<string>): string[][] {
+  const must = [...new Set(traitsOf(c))].filter((t) => excluded.has(t));
+  const fins = [...new Set(finishTraits(c).map((f) => f.trait))].filter((t) => excluded.has(t));
+  const choices = fins.reduce<string[][]>((sets, t) => [...sets, ...sets.map((s) => [...s, t])], [[]]);
+  return choices.toSorted((a, b) => a.length - b.length).map((s) => [...must, ...s].toSorted());
 }
 
 /**
@@ -177,22 +180,33 @@ function reveal(cards: readonly CollectionCardOut[], f: CollectionFilters, want:
   const facets = collectionFacets(f);
   if (wanted.some((c) => passes(c, facets))) return base;
   const excluded = new Set(base);
+  const without = (keys: ReadonlySet<string>) => base.filter((k) => !keys.has(k));
   // Printings hidden by the same traits share one lifted filter.
-  const lifted = new Map<string, { keys: string[]; facets: Facets<CollectionCardOut, CollectionFacet> }>();
+  const lifted = new Map<string, { keys: ReadonlySet<string>; facets: Facets<CollectionCardOut, CollectionFacet> }>();
   let fewest = Infinity;
-  let lift = new Set<string>();
+  let sets = new Set<ReadonlySet<string>>();
   for (const c of wanted) {
-    const keys = [...new Set(blockers(c, excluded))].toSorted();
-    const groups = new Set(keys.map((k) => groupOf.get(k))).size;
-    if (groups > fewest) continue;
-    const id = keys.join();
-    let l = lifted.get(id);
-    if (!l) lifted.set(id, l = { keys, facets: collectionFacets({ ...f, exclude: base.filter((k) => !keys.includes(k)) }) });
-    if (!passes(c, l.facets)) continue;
-    if (groups < fewest) { fewest = groups; lift = new Set(); }
-    for (const k of l.keys) lift.add(k);
+    for (const keys of lifts(c, excluded)) {
+      const groups = new Set(keys.map((k) => groupOf.get(k))).size;
+      if (groups > fewest) break;
+      const id = keys.join();
+      let l = lifted.get(id);
+      if (!l) {
+        const set = new Set(keys);
+        lifted.set(id, l = { keys: set, facets: collectionFacets({ ...f, exclude: without(set) }) });
+      }
+      if (!passes(c, l.facets)) continue;
+      if (groups < fewest) { fewest = groups; sets = new Set(); }
+      sets.add(l.keys);
+      break;
+    }
   }
-  return base.filter((k) => !lift.has(k));
+  const all = without(new Set([...sets].flatMap((s) => [...s])));
+  const [first] = sets;
+  if (!first) return base;
+  // Together, two printings' finishes can turn each other from missing to owned; one alone always shows.
+  const together = collectionFacets({ ...f, exclude: all });
+  return wanted.some((c) => passes(c, together)) ? all : without(first);
 }
 
 /** With neither Owned nor Missing on, the other filters are judged on both. */
