@@ -170,6 +170,35 @@ def family_basket(families: Iterable[str]) -> list[Item]:
 
 # ---------- history lookups ----------
 
+def _read_rows(conn, series_ids: list[int], lo: int, hi: int,
+               only: list[int] | None = None) -> dict[int, list[tuple[int, int]]]:
+    """``{series_id: [(day, cents)]}`` in ``[lo, hi]``, oldest first; ``only`` = just those days."""
+    # "+day" keeps SQLite scanning each series once and filtering, not seeking per day
+    pick = f" AND +day IN ({','.join(map(str, only))})" if only is not None else ""
+    out: dict[int, list[tuple[int, int]]] = {}
+    for series_id, day, cents in conn.execute(
+            f"SELECT series_id, day, cents FROM card_price_history WHERE series_id IN "
+            f"({','.join('?' * len(series_ids))}) AND day BETWEEN ? AND ?{pick} ORDER BY series_id, day",
+            (*series_ids, lo, hi)):
+        out.setdefault(series_id, []).append((day, cents))
+    return out
+
+
+def _read_sampled(conn, series_ids: list[int], days: list[int], lo: int) -> dict[int, list[tuple[int, int]]]:
+    """The rows that decide each series' price on ``days``: that day's own row, or —
+    where it has none — every row of the ``TOLERANCE_DAYS`` before it."""
+    out = _read_rows(conn, series_ids, days[0], days[-1], only=days)
+    for series_id in series_ids:
+        got = out.get(series_id, [])
+        have = {d for d, _v in got}
+        absent = [d for d in days if d not in have]
+        if absent:
+            near = _read_rows(conn, [series_id], max(lo, absent[0] - TOLERANCE_DAYS), absent[-1]).get(series_id)
+            if near:
+                out[series_id] = sorted({**dict(got), **dict(near)}.items())
+    return out
+
+
 class _PriceIndex:
     """History for a set of ``(scryfall_id, finish)`` keys over ``[lo, hi]``,
     loaded once per source into per-series sorted day lists so any number of
@@ -185,7 +214,11 @@ class _PriceIndex:
         self._series = series
 
     @classmethod
-    def load(cls, keys: Iterable[tuple[str, str]], lo: date, hi: date, source: str, conn=None) -> "_PriceIndex":
+    def load(cls, keys: Iterable[tuple[str, str]], lo: date, hi: date, source: str, conn=None,
+             sample: Iterable[date] | None = None) -> "_PriceIndex":
+        """``sample``: the only days :meth:`at` will be asked for. Then a series is read
+        on just those days, plus the days before any of them it has no price on — the
+        same answers from a fraction of the rows (:meth:`series` needs them all)."""
         wanted = list(dict.fromkeys(keys))
         index = cls(wanted, source, {})
         lookup = list(dict.fromkeys(wanted + [(sid, "etched") for sid, fin in wanted if fin == "foil"]))
@@ -195,13 +228,12 @@ class _PriceIndex:
                 ids = price_history.series_ids(c, ((sid, fin, src) for sid, fin in lookup), create=False)
                 by_series = {series_id: key for key, series_id in ids.items()}
                 for chunk in util.chunks(sorted(by_series), 500):
-                    marks = ",".join("?" * len(chunk))
-                    for series_id, day, cents in c.execute(
-                            f"SELECT series_id, day, cents FROM card_price_history WHERE series_id IN ({marks}) "
-                            f"AND day BETWEEN ? AND ? ORDER BY day", (*chunk, lo_n, hi_n)):
-                        days, vals = index._series.setdefault(by_series[series_id], ([], []))
-                        days.append(day)
-                        vals.append(cents)
+                    if sample is None:
+                        found = _read_rows(c, chunk, lo_n, hi_n)
+                    else:
+                        found = _read_sampled(c, chunk, sorted({price_history.day_num(d) for d in sample}), lo_n)
+                    for series_id, rows in found.items():
+                        index._series[by_series[series_id]] = ([d for d, _v in rows], [v for _d, v in rows])
         return index
 
     def drop_presale(self, conn=None) -> set[str]:
@@ -374,7 +406,9 @@ def trend(selector: str, *, owned: bool = False, since: str = "90d", until: str 
         notes.append(f"history only starts {first}; earlier prices are unavailable")
 
     keys = [(i.scryfall_id, i.finish) for i in items]
-    idx = _PriceIndex.load(keys, start - timedelta(days=TOLERANCE_DAYS), end, source)
+    mondays = [d for i in range((end - start).days + 1) if (d := start + timedelta(days=i)).weekday() == 0]
+    idx = _PriceIndex.load(keys, start - timedelta(days=TOLERANCE_DAYS), end, source, sample=[
+        start, end, *mondays, *(d for _label, n in _ANCHORS if start < (d := end - timedelta(days=n)) < end)])
     if settle_start:
         idx.drop_presale()
     p_start = idx.at(start)

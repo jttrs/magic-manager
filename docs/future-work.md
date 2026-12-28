@@ -57,7 +57,7 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 Small PRs, one per item.
 
 - **Price history — remember the Collection chart's answer:** `GET /api/collection/price-trend`
-  works it out each time (1–3 s for ~15,000 printings; the browser keeps it 10 minutes). If
+  works it out each time (up to ~2.5 s for ~15,000 printings; the browser keeps it 10 minutes). If
   several people use the hosted app at once, keep each user's answer for a few minutes, keyed on
   `db.user_scope()` with `@db.user_cache`.
 - **Price history — daily capture on the server:** `mm prices capture` is manual for now (owner
@@ -66,12 +66,8 @@ Small PRs, one per item.
   `catalog-backup`'s plist + `bin/*.sh` + `install.sh SERVICES` pattern. Until then, gaps
   close themselves while they're inside tcgcsv's archive (back to 2024-02-08), and the daily
   job in `jttrs/magic-manager-prices` keeps each file on GitHub (`mm prices capture --from-github`).
-- **Price history — daily prices before August 2026:** only Mondays were downloaded from
-  2024-02-08 to 2026-08-09 (about 780 days missing). Setting `daily_from` in
-  `config/price_history.toml` earlier makes `mm prices backfill` fetch them: ~3 GB of files,
-  ~700 MB more in the database, and many hours, since tcgcsv limits downloads after ~15 in a row.
 - **Price history — families you start owning later:** `backfill` re-reads every kept archive
-  when the owned-family set changes (local files only, ~5 min). If that gets annoying, top up
+  when the owned-family set changes (local files only, ~1,050 days, ~35 min). If that gets annoying, top up
   only the new roots (`mm prices backfill --families <new>`) automatically instead.
 
 - **One filter for which printings a family includes** (owner, 2026-12-27): Collection

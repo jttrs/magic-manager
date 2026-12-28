@@ -15,9 +15,9 @@ series for every card ever would be tens of millions of rows. The set of roots
 a day was loaded for is hashed into ``price_history_days.universe_hash``, so
 buying into a new family makes the next ``backfill`` reload those days.
 
-**Density** (``config/price_history.toml``): every day from ``daily_from`` on,
-Mondays before it (all that was downloaded). :func:`backfill` asks only for
-those days; nothing ever deletes a stored price.
+**Density** (``config/price_history.toml``): every day from ``daily_from`` on —
+the first archive there is. (A later date would ask only for Mondays before it.)
+Nothing ever deletes a stored price.
 
 **Storage.** Compact: ``price_series`` maps ``(printing, finish, source)`` to a
 small integer id and ``card_price_history`` holds ``(series_id, day, cents)``
@@ -47,7 +47,7 @@ from . import config as config_mod, db, scryfall, sets, tcgcsv, util
 
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 FIRST_ARCHIVE_DAY = "2024-02-08"
-DAILY_FROM = "2026-08-10"
+DAILY_FROM = FIRST_ARCHIVE_DAY
 SOURCE_ARCHIVE = "tcgplayer"
 SOURCE_SYNC = "scryfall"
 # A day this recent that has no archive yet may simply not be published: its
@@ -318,13 +318,14 @@ def _still_wanted(day: date, rec: tuple[str, str | None, str | None] | None) -> 
 
 def backfill(*, start: str | None = None, end: str | None = None,
              families: Iterable[str] | None = None, force: bool = False,
+             days: Iterable[date] | None = None,
              progress: Callable[[str], None] | None = None) -> BackfillResult:
     """Load the wanted archive days in ``[start, end]`` (default: the first
     archive day → today, UTC). A day already loaded for the same universe is
     skipped, as is a recorded-missing one, unless ``force`` (a missing day this
     recent is retried — its archive may not be published yet). With
     ``families`` only those roots' printings are (re)loaded and day records are
-    left untouched."""
+    left untouched. ``days`` replaces the range with exactly those days."""
     say = progress or (lambda _m: None)
     today = _today()
     first = date.fromisoformat(start or FIRST_ARCHIVE_DAY)
@@ -340,7 +341,7 @@ def backfill(*, start: str | None = None, end: str | None = None,
         return res
     with db.transaction() as c:
         records = _day_records(c)
-    days = wanted_days(first, last, daily=daily_from())
+    days = sorted(days) if days is not None else wanted_days(first, last, daily=daily_from())
     streak = 0  # consecutive failed days: a wall of 403/503s must not walk the whole range
     for i, d in enumerate(days, start=1):
         ds = d.isoformat()
@@ -378,23 +379,24 @@ def backfill(*, start: str | None = None, end: str | None = None,
 
 
 def capture(*, progress: Callable[[str], None] | None = None) -> BackfillResult:
-    """Top up to today, from the newest loaded archive day — or from the first
-    day since :func:`daily_from` that still has no prices, so a day that failed
-    or was published late is never left behind."""
+    """Top up to today: the newest loaded archive day on, plus every earlier day
+    since :func:`daily_from` that still has no prices, so a day that failed or was
+    published late is never left behind. Other old days are left alone (a newly
+    owned family's past is :func:`backfill`'s)."""
     today = _today()
     daily = daily_from()
     with db.transaction() as c:
         records = _day_records(c)
     start = max((d for d, rec in records.items() if rec[0] == "loaded"), default=daily.isoformat())
-    gap = next((d for d in wanted_days(daily, today, daily=daily) if _still_wanted(d, records.get(d.isoformat()))), None)
-    if gap:
-        start = min(start, gap.isoformat())
-    return backfill(start=start, end=today.isoformat(), progress=progress)
+    return backfill(progress=progress, days=[
+        d for d in wanted_days(min(daily, date.fromisoformat(start)), today, daily=daily)
+        if d.isoformat() >= start or (d >= daily and _still_wanted(d, records.get(d.isoformat())))])
 
 
 def status(*, conn=None) -> dict:
     """What is loaded: day counts by status, first/last loaded day, rows per
-    source, distinct printings, archive files, and wanted days not loaded."""
+    source, distinct printings, archive files, wanted days not loaded (``gaps``), and
+    the ones the site turned out to have no file for (``no_file``)."""
     today = _today()
     with db.transaction(conn) as c:
         by_status = dict(c.execute(
@@ -408,10 +410,14 @@ def status(*, conn=None) -> dict:
         printings = c.execute(
             "SELECT COUNT(DISTINCT s.scryfall_id) FROM card_price_history h "
             "JOIN price_series s USING (series_id)").fetchone()[0]
-        loaded = {d for d, rec in _day_records(c).items() if rec[0] == "loaded"}
+        records = _day_records(c)
     files = list(archive_dir().glob("prices-*.7z")) if archive_dir().is_dir() else []
-    gaps = [d.isoformat() for d in wanted_days(date.fromisoformat(FIRST_ARCHIVE_DAY), today, daily=daily_from())
-            if d.isoformat() not in loaded]
+    gaps: list[str] = []
+    no_file: list[str] = []
+    for d in wanted_days(date.fromisoformat(FIRST_ARCHIVE_DAY), today, daily=daily_from()):
+        rec = records.get(d.isoformat())
+        if rec is None or rec[0] != "loaded":
+            (gaps if _still_wanted(d, rec) else no_file).append(d.isoformat())
     return {
         "days_loaded": by_status.get("loaded", 0),
         "days_missing": by_status.get("missing", 0),
@@ -421,7 +427,7 @@ def status(*, conn=None) -> dict:
         "printings": printings,
         "archive_files": len(files),
         "archive_bytes": sum(f.stat().st_size for f in files),
-        "gaps": gaps,
+        "gaps": gaps, "no_file": no_file,
     }
 
 
