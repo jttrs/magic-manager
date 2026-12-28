@@ -14,7 +14,7 @@
 
 ## 1. Family map
 
-3 Scryfall codes, all linked via `parent_set_code` (clean graph — no separately-
+5 Scryfall codes, all linked via `parent_set_code` (clean graph — no separately-
 rooted bonus sheets; the "The Hobbit may have a masterpiece/scene sheet" theory
 was checked and is **false** — the poster/headliner prints all live inside `hob`
 itself, see §4). A standard modern UB expansion + a commander-style eternal
@@ -25,9 +25,11 @@ sibling + a token set.
 | `hob` | expansion | 321 | 2026-08-14 | parent — includes the poster series 239–248, the headliner 249, and all surgefoil dupes 250–284 |
 | `hoc` | **eternal** | 158 | 2026-08-14 | The Hobbit Eternal — the commander-style sibling. `set_type: eternal`, NOT `commander` (mirrors TMT's `tmc` / echoes LTR's `ltc` role). Holds The One Ring reprint (hoc 44/84), Orcish Bowmasters (hoc 19/59), and the 2 boxtoppers (hoc 25/28) |
 | `thob` | token | 15 | 2026-08-14 | tokens |
+| `ahob` | memorabilia | 54 | 2026-08-14 | Art Series (not in default checklist) |
+| `ahoc` | memorabilia | 12 | 2026-08-14 | Eternal Art Series (not in default checklist) |
 
 `mm set master-list hob` / `set:hob+related` resolve the whole family from the
-parent (no `--only` needed). 474 prints in the family total; the default-scoped
+parent (no `--only` needed). 540 prints in the family total; the default-scoped
 value-bearing sets are `hob` (expansion) + `hoc` (eternal).
 
 **`mm` invocations:** default resolution works.
@@ -43,7 +45,7 @@ mm query missing-set hob
 
 `selectors.FAMILY_DUPE_FOIL_PROMO_TYPES["hob"] = frozenset({"surgefoil"})` (configured — see §8).
 
-Every print carries `universesbeyond` (474/474) — it's the UB marker, not a
+Every `hob`, `hoc` and `thob` print carries `universesbeyond` (474/474) — it's the UB marker, not a
 treatment signal. The meaningful tokens:
 
 | promo_type | Treatment keyword | Dupe of a sibling? | Notes |

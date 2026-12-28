@@ -23,6 +23,7 @@
 | `fj25` | memorabilia | 46 | Jumpstart Front Cards (roots to `j25`, a 2-level chain) |
 | `ffdn` | memorabilia | 10 | Front Cards |
 | `tfdn` | token | 33 | tokens |
+| `tfdc` | token | 17 | Foundations Commander tokens (2026-10-02) |
 | `fdc` | commander | 3 | Foundations Commander (tiny — 3 cards) |
 
 Default `set:fdn+related` resolution works. **Topology is clean:** `fdn` is the

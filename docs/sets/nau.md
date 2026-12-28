@@ -7,7 +7,7 @@
 **Anchor code:** `nau`
 **Family root type:** `expansion`
 **Family released:** 2027-02-05 (**UNRELEASED** at audit time — pre-release placeholder in Scryfall/MTGJSON)
-**Last audit:** 2026-11-27 (preview refresh of the 2026-11-01 placeholder audit).
+**Last audit:** 2026-11-27 (preview refresh of the 2026-11-01 placeholder audit). **Re-checked:** 2026-12-27 — same 24 + 4 + 1 printings; both `nac` face commanders were renamed.
 
 > ⚠️ **Preview-season snapshot.** Scryfall now lists **24 `nau` printings** (9 card
 > names), **4 `nac`** and **1 `tnau`**: early previews, not the set. Previewed cards
@@ -23,7 +23,7 @@
 | Code | `set_type` | Cards (Scryfall, 2026-11-27) | Released | Notes |
 |---|---|---:|---|---|
 | `nau` | expansion | 24 | 2027-02-05 | parent (`parent_set_code: null`); 9 previewed names, CNs 5–410 |
-| `nac` | commander | 4 | 2027-02-05 | **new since the first audit**: Nauctis Commander — face commanders "The Ignoble Serpent" 6 and "Zekes, Acid Rock Fan" 8 (foil-only), Crucible of Worlds 345 / 365 |
+| `nac` | commander | 4 | 2027-02-05 | **new since the first audit**: Nauctis Commander — face commanders The Noble Serpent 6 and Xeketh, Revenist Faithful 8 (foil-only), Crucible of Worlds 345 / 365 |
 | `tnau` | token | 1 | 2027-02-05 | only card is `God Pack Celebration Card` 10 |
 
 No `pnau` promo set or art series yet. `set:nau+related` covers all three codes.
@@ -81,9 +81,9 @@ No `pnau` set yet. Expect a prerelease / promo set and WPN prints under `pw27`.
 - **`God Pack Celebration Card`** (`tnau` 10): `layout: token`, `type_line: Card`,
   foil-only, no price. A pack-insert celebration card, filed as a token, so it's
   tracked if owned but never in missing-set lists. Still no `tnau` 1–9.
-- **Commander face cards are quoted names** (`"The Ignoble Serpent"`,
-  `"Zekes, Acid Rock Fan"` include the quote marks on Scryfall); search by the
-  quoted name.
+- **Commander face cards were renamed on Scryfall:** `nac` 6 and 8 were listed as
+  `"The Ignoble Serpent"` and `"Zekes, Acid Rock Fan"` until at least 2026-11-27; they are now
+  The Noble Serpent and Xeketh, Revenist Faithful.
 - **Same art on two CNs:** Salinae 353 and 369 share `illustration_id`. Once tags
   arrive, check whether one is a fancy-foil twin for `[dupe_foil]`.
 
