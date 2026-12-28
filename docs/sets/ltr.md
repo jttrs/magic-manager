@@ -82,7 +82,7 @@ Scryfall's web UI groups these as "Scene Cards" via a hand-curated CN range (see
 
 | Scene # | Artist | CN range | Cards | Theme (informal) |
 |---:|---|---|---:|---|
-| 1 | Livia Prima | 399–404 | 6 | Shire / Hobbits |
+| 1 | Livia Prima | 399–404 | 6 | Shire / Hobbits (tagged `prerelease` but not date-stamped, so they count everywhere; the stamped copies are `pltr` 399s–404s) |
 | 2 | Colin Boyer | 405–410 | 6 | Balrog / Moria |
 | 3 | David Rapoza | 411–419 | 9 | Isengard / Ents |
 | 4 | Tyler Jacobson | 420–437 | 18 | Minas Tirith / Battle of Pelennor **(contains LTR 433 Orcish Bowmasters)** |

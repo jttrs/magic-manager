@@ -53,7 +53,7 @@ def test_physical_buyable_drops_meld_backs(tmp_db, tla_family, seed_cards, make_
     # A meld back: every family printing of this name has a 'b'-suffix CN.
     seed_cards([
         make_card(id="front", set="tla", collector_number="99", rarity="rare", name="Front Half"),
-        make_card(id="back", set="tla", collector_number="99b", rarity="rare", name="Merged Back"),
+        make_card(id="back", set="tla", collector_number="99b", rarity="rare", name="Merged Back", layout="meld"),
     ])
     rows = _rows_for(["front", "back"])
     kept = {r.scryfall_id for r in missing.physical_buyable(rows, "tla")}

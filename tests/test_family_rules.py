@@ -179,8 +179,9 @@ def test_kind_catalog_and_errors(tmp_db):
         cp.set_family_all("nope", "hide")
 
 
-def test_master_list_follows_kind_overrides(cards, tmp_path):
+def test_master_list_follows_kind_overrides(cards, tmp_path, monkeypatch):
     from magic_manager import sets
+    monkeypatch.setattr(selectors, "FAMILY_UNOBTAINABLE_RULES", {"tla": [CHASE]})
     def n(**kw):
         return sets.write_master_list_md(["tla"], tmp_path / "m.md", **kw)[0]
     assert n(include_variants=None) == 3        # stamped hidden at default prefs
@@ -188,6 +189,16 @@ def test_master_list_follows_kind_overrides(cards, tmp_path):
     cp.set_variant_kind("promo_pack", "show")
     assert n(include_variants=None) == 4
     assert n(include_variants=False) == 3       # the explicit flag keeps the old rule
+
+
+def test_master_list_follows_family_rules(cards, tmp_path):
+    from magic_manager import sets
+    cp.set_variant_kind("promo_pack", "show")    # ...so only the family's hide rule is left
+    n = lambda: sets.write_master_list_md(["tla"], tmp_path / "m.md", include_variants=None)[0]  # noqa: E731
+    assert n() == 3
+    _on()
+    cp.set_family_rule("tla", HID, "count")
+    assert n() == 4
 
 
 # ---------- ids ----------

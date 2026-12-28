@@ -21,7 +21,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import collection_view, scryfall, selectors as sel_mod
+from . import collection_view, scryfall
+from .family_prints import scene_of, scenes_configured as configured
 
 FINISHES = ("nonfoil", "foil")
 
@@ -58,24 +59,6 @@ class SceneProgress:
 
 def scene_key(sc: dict) -> str:
     return f"{str(sc['set']).lower()}:{int(sc['cn_lo'])}-{int(sc['cn_hi'])}"
-
-
-def configured(family: str) -> list[dict]:
-    """The family's scene config, in config order (empty when none)."""
-    return list(sel_mod.FAMILY_SCENES.get(family.lower(), []))
-
-
-def scene_of(scenes: list[dict], set_code: str, collector_number: str) -> dict | None:
-    """The scene a printing belongs to: same set, a plain-numeric collector
-    number inside ``[cn_lo, cn_hi]`` (variant suffixes like ``731z`` never match)."""
-    if not collector_number.isdigit():
-        return None
-    cn = int(collector_number)
-    sc_set = set_code.lower()
-    for sc in scenes:
-        if str(sc["set"]).lower() == sc_set and int(sc["cn_lo"]) <= cn <= int(sc["cn_hi"]):
-            return sc
-    return None
 
 
 def _price(card: collection_view.CollectionCard, finish: str,

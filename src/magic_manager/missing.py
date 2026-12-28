@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from . import collection_prefs as _prefs
-from . import db, ownership as _ownership, sets as sets_mod, selectors as sel_mod
+from . import db, family_prints, ownership as _ownership, sets as sets_mod, selectors as sel_mod
 from .card_floor import cheapest_floor as _cheapest
 
 
@@ -132,6 +132,7 @@ def missing_printings(
     for slug_key in sub_rows:
         for r in sub_rows[slug_key]:
             union[r.scryfall_id] = r
+    union = {r.scryfall_id: r for r in _worth_listing(list(union.values()), code_l)}
 
     # 2a. --chase include: fold in the chase-tier prints that the preferred
     # filter / unobtainable rules excluded above. Sourced via the inclusion
@@ -141,6 +142,21 @@ def missing_printings(
         for r in _chase_printings(code_l):
             union.setdefault(r.scryfall_id, r)
     return _collapse_foil_twins(list(union.values()), code_l)
+
+
+def _worth_listing(
+    rows: list[sel_mod.MaterializedRow], code: str,
+) -> list[sel_mod.MaterializedRow]:
+    """Only printings that belong to the family (``family_prints``, the rule Collection
+    and checklists share), minus the foils that never count as missing."""
+    if not rows:
+        return rows
+    anchor = sets_mod.family_root(code) or code
+    family = family_prints.FamilyPrints(
+        anchor, _family_codes_for(code), for_missing=True,
+        tokens=_prefs.get().tokens_in_missing == "include")
+    return [r for r in rows
+            if family.belongs(r.card) and not family_prints.never_missing(r.card, anchor)]
 
 
 def _collapse_foil_twins(
@@ -222,9 +238,11 @@ def _chase_printings(code: str) -> list[sel_mod.MaterializedRow]:
         rows = _drop_tokens(rows)
     rows = _drop_meld_back_faces(rows, code)
     chase_tier = frozenset({"chase"})
+    anchor = sets_mod.family_root(code) or code
     return [
         r for r in rows
         if sel_mod._is_family_unobtainable(r.card, code, chase_tier)
+        and not family_prints.never_missing(r.card, anchor)
     ]
 
 
@@ -405,44 +423,17 @@ def _drop_meld_back_faces(
     *,
     family_codes: set[str] | None = None,
 ) -> list[sel_mod.MaterializedRow]:
-    """Drop rows whose card name has ALL its family printings on a 'b'-suffix
-    collector number — these are meld-back faces (not real products).
-
-    Heuristic: a meld card has two front halves (e.g. Fang + Vanille) plus
-    the merged back face (Ragnarok). Wizards prints the back face with the
-    same set + a CN like ``99b``, ``381b``, ``446b``, ``526b``. Scryfall
-    captures it as a separate ``cards`` row, but neither TCGplayer nor
-    ManaPool sells it as a standalone product — it's only obtained as the
-    back of one of the front-half printings.
-
-    The signal: every printing of the card name in the family has a CN
-    that ends in ``b``. Real cards with a 'b' variant (e.g. neon-ink
-    ``Traveling Chocobo`` 551b) ALSO have non-'b' siblings under the same
-    name, so they pass through. Robust across families without a per-set
-    allowlist.
+    """Drop meld backs (:func:`family_prints.meld_back_names`): not sold on their own,
+    only obtained as the back of a front half.
 
     ``family_codes`` is resolved lazily when ``None`` (see
-    :func:`drop_datestamped_with_sibling`).
-    """
+    :func:`drop_datestamped_with_sibling`)."""
     if not rows:
         return rows
     if family_codes is None:
         family_codes = _family_codes_for(anchor_code)
-    placeholders = ",".join("?" for _ in family_codes)
-    with db.connect() as conn:
-        fam_rows = conn.execute(
-            f"SELECT name, collector_number "
-            f"FROM cards WHERE set_code IN ({placeholders})",
-            list(family_codes),
-        ).fetchall()
-    cns_by_name: dict[str, list[str]] = {}
-    for fr in fam_rows:
-        cns_by_name.setdefault(fr["name"], []).append(fr["collector_number"] or "")
-    meld_back_names = {
-        name for name, cns in cns_by_name.items()
-        if cns and all(cn.endswith("b") for cn in cns)
-    }
-    return [r for r in rows if r.card.get("name") not in meld_back_names]
+    backs = family_prints.meld_back_names(family_codes)
+    return [r for r in rows if r.card.get("name") not in backs]
 
 
 # ---------- scarcity-tier concentration flag (advisory, never an action) ----------

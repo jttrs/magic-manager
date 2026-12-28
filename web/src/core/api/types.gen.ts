@@ -1604,6 +1604,12 @@ export type CollectionCardOut = {
      */
     is_chase: boolean;
     /**
+     * Never Missing
+     *
+     * Not a gap when unowned: exists only as a foil that never counts as missing (surge foil).
+     */
+    never_missing?: boolean;
+    /**
      * Functions
      *
      * Function group keys (card functions + Scryfall Tagger).

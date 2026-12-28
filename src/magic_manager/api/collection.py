@@ -68,6 +68,7 @@ class CollectionCardOut(BaseModel):
     standard_frame: bool
     is_bulk: bool
     is_chase: bool
+    never_missing: bool = Field(False, description="Not a gap when unowned: exists only as a foil that never counts as missing (surge foil).")
     functions: list[str] = Field(default_factory=list,
                                  description="Function group keys (card functions + Scryfall Tagger).")
     card_owned: int = Field(0, description="Copies of this card owned in any printing, any set.")

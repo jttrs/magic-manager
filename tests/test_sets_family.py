@@ -8,6 +8,8 @@ running them before asserting.
 
 from __future__ import annotations
 
+import pytest
+
 from magic_manager import sets
 
 
@@ -17,8 +19,17 @@ def test_japanshowcase_promo_type_is_excluded():
     assert sets.is_excluded_variant({"promo_types": ["japanshowcase"], "border_color": "black"}) is True
 
 
-def test_prerelease_promo_type_is_excluded():
-    assert sets.is_excluded_variant({"promo_types": ["prerelease"], "border_color": "black"}) is True
+@pytest.mark.parametrize("promo_types, cn, excluded", [
+    (["prerelease", "datestamped"], "399s", True),
+    (["setpromo", "prerelease"], "15bs", True),      # stamped copy, numbered as one, no datestamped tag
+    (["prerelease"], "399", False),                  # LTR's Shire scene: tagged, not stamped
+    (["promopack", "stamped"], "204p", True),
+    (["promopack"], "381", False),                   # BLB's Promo Pack alternate art
+    (["prerelease", "serialized"], "1", True),       # another signal still counts
+])
+def test_only_stamped_copies_are_excluded(promo_types, cn, excluded):
+    card = {"promo_types": promo_types, "border_color": "black", "collector_number": cn}
+    assert sets.is_excluded_variant(card) is excluded
 
 
 def test_white_border_is_excluded():

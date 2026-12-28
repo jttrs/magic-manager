@@ -1774,6 +1774,7 @@ def _card_dict(row) -> dict:
         # to hard-exclude tokens from buy-lists (the user won't buy tokens to
         # complete a set); a rarity gate alone is fragile (rare/mythic tokens exist).
         "is_token":         row["is_token"],
+        "finishes":         row["finishes"],
     }
 
 

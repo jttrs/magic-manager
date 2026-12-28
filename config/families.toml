@@ -1,7 +1,8 @@
 # Per-family treatment/unobtainable config (selectors.py).
 #
 # REQUIRED: config.py raises ConfigError if this file is missing or unparseable
-# (unlike promo_types.toml / precon.toml, which have baked-in defaults). Three sections:
+# (unlike promo_types.toml / precon.toml, which have baked-in defaults). Sections:
+#   [extra_sets]      family -> member sets that count whatever their set type.
 #   [dupe_foil]       family -> fancy-foil promo_types that mark a same-art dupe
 #                     (collapsed by the preferred filter). Empty = no dupe signal.
 #   [[unobtainable.<fam>.rules]]  predicate rules for prints the user won't pursue;
@@ -18,6 +19,13 @@
 #   set_codes (list of set codes: the print's own set, e.g. a promo set `pala`),
 #   border_color (string), collector_numbers (list of CN strings).
 # Non-predicate keys: tier ("hard" default | "chase"), enabled (bool, default true), note.
+
+[extra_sets]
+# Member sets that count in the family (Collection, checklists, missing lists)
+# although their set type (draft_innovation) isn't in the default "What counts" list.
+fdn = ["j25"]   # Foundations Jumpstart: a real product of the family (docs/sets/fdn.md §7)
+mh3 = ["h2r"]   # Modern Horizons 2 Timeshifts, the retro-frame bonus sheet (docs/sets/mh3.md §7)
+mkm = ["clu"]   # Ravnica: Clue Edition, incl. the box-topper shock lands (docs/sets/mkm.md §1, §7)
 
 [dupe_foil]
 10e = []

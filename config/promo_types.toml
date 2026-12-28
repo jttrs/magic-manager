@@ -31,3 +31,8 @@ fancy_foil = [
     "dragonscalefoil", "cosmicfoil", "silverfoil", "chocobotrackfoil",
     "gilded", "neonink", "embossed", "manafoil", "textured",
 ]
+
+# Foil sheets that never count as missing, in any family
+# (family_prints.NEVER_MISSING_FOILS). Applies to a print with no nonfoil copy; a
+# collector-edition print that also comes in nonfoil still counts through it.
+never_missing = ["surgefoil"]
