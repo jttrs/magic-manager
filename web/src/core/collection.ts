@@ -172,9 +172,10 @@ function lifts(c: CollectionCardOut, excluded: ReadonlySet<string>): string[][] 
  * Exclusions with just enough lifted that a printing satisfying `want` shows. Nothing
  * changes when one already does, or when no printing could (the name search rules them
  * all out, say). Otherwise the printings hidden by the FEWEST trait groups come back, so
- * a filter that isn't in the way (Chase, say) keeps your choice.
+ * a filter that isn't in the way (Chase, say) keeps your choice. `picking` is the picker
+ * being used: its other options are only checked back on when nothing else would do.
  */
-function reveal(cards: readonly CollectionCardOut[], f: CollectionFilters, want: (c: CollectionCardOut) => boolean): string[] {
+function reveal(cards: readonly CollectionCardOut[], f: CollectionFilters, want: (c: CollectionCardOut) => boolean, picking?: TraitGroup): string[] {
   const base = [...f.exclude];
   const wanted = cards.filter(want);
   const facets = collectionFacets(f);
@@ -183,12 +184,13 @@ function reveal(cards: readonly CollectionCardOut[], f: CollectionFilters, want:
   const without = (keys: ReadonlySet<string>) => base.filter((k) => !keys.has(k));
   // Printings hidden by the same traits share one lifted filter.
   const lifted = new Map<string, { keys: ReadonlySet<string>; facets: Facets<CollectionCardOut, CollectionFacet> }>();
-  let fewest = Infinity;
+  let least = Infinity;
   let sets = new Set<ReadonlySet<string>>();
   for (const c of wanted) {
     for (const keys of lifts(c, excluded)) {
-      const groups = new Set(keys.map((k) => groupOf.get(k))).size;
-      if (groups > fewest) break;
+      const groups = new Set(keys.map((k) => groupOf.get(k)));
+      const cost = groups.size + (picking && groups.has(picking) ? TRAITS.length : 0);
+      if (cost > least) break;
       const id = keys.join();
       let l = lifted.get(id);
       if (!l) {
@@ -196,7 +198,7 @@ function reveal(cards: readonly CollectionCardOut[], f: CollectionFilters, want:
         lifted.set(id, l = { keys: set, facets: collectionFacets({ ...f, exclude: without(set) }) });
       }
       if (!passes(c, l.facets)) continue;
-      if (groups < fewest) { fewest = groups; sets = new Set(); }
+      if (cost < least) { least = cost; sets = new Set(); }
       sets.add(l.keys);
       break;
     }
@@ -299,7 +301,7 @@ export function pickTraits(
   const hidden = f.show.length ? added.filter((k) => !shown.has(k)) : added;
   if (hidden.length) {
     exclude = [...new Set([...exclude, ...mine.filter((k) => !to.includes(k))])];
-    const kept = hidden.map((k) => new Set(reveal(cards, { ...f, show, exclude }, (c) => carriedTraits(c).includes(k))));
+    const kept = hidden.map((k) => new Set(reveal(cards, { ...f, show, exclude }, (c) => carriedTraits(c).includes(k), group)));
     exclude = exclude.filter((k) => kept.every((s) => s.has(k)));
   }
   return { exclude, show };

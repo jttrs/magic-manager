@@ -164,6 +164,18 @@ describe('pickers follow what is on the sheet', () => {
     const g = { ...f, ...pickTraits(own, f, 'Rarity', ['rarity:rare'], ['rarity:rare', 'rarity:common'], [...before.traits.keys()]) };
     expect(filterCollection(own, g).map((c) => c.scryfall_id)).toEqual(['r', 'c']);
   });
+  it('checking one finish leaves the other unchecked when it can', () => {
+    const own = [
+      card({ scryfall_id: 'm', rarity: 'mythic', finishes: ['nonfoil', 'foil'], owned: { nonfoil: 1 } }),
+      card({ scryfall_id: 'c', rarity: 'common', finishes: ['nonfoil', 'foil'], owned: { foil: 1 } }),
+    ];
+    const f: CollectionFilters = { ...ALL, show: ['owned'], exclude: ['rarity:mythic', 'finish:foil'] };
+    const before = collectionCounts(own, f);
+    expect(before.traits.get('finish:nonfoil')).toBe(1);
+    const g = { ...f, ...pickTraits(own, f, 'Finish', [], ['finish:nonfoil'], [...before.traits.keys()]) };
+    expect(g.exclude).toEqual(['finish:foil']);
+    expect(filterCollection(own, g).map((c) => c.scryfall_id)).toEqual(['m']);
+  });
   it('a name nothing matches leaves nothing to list', () => {
     expect(collectionCounts(pool, { ...ALL, q: 'zzz' }).traits.size).toBe(0);
   });
