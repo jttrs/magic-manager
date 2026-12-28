@@ -34,13 +34,13 @@ Quote the selector when it has spaces.
 
 ## History must be loaded
 
-If the script notes **"no history loaded"** (or the window is mostly empty), tell the user to run `uv run mm prices backfill` — a one-time ~0.7 GB download, resumable. **Never run it unprompted.** To bring history up to date later: `uv run mm prices capture`. `uv run mm prices status` shows what is loaded.
+If the script notes **"no history loaded"** (or the window is mostly empty), tell the user to run `uv run mm prices backfill` — a one-time ~0.7 GB download, resumable. **Never run it unprompted.** To bring history up to date later: [[update-prices]]. `uv run mm prices status` shows what is loaded.
 
 If backfill says no owned printings have TCGplayer ids, the fix is `uv run mm set backfill-tcgplayer-ids` — ask first, it streams the ~500 MB Scryfall bulk file once. For programmatic follow-ups use `--json` on the CLI (`mm prices trend|backfill|capture|status --json`) or the script.
 
 ## Guardrails
 
-- **History is permanent.** Never delete or thin stored prices or `db/price-archive/` (CLAUDE.md core rule 6). If the last day loaded is more than a few days old, say so and offer `uv run mm prices capture --from-github` (loads the files the daily GitHub job stored, then any still missing).
+- **History is permanent.** Never delete or thin stored prices or `db/price-archive/` (CLAUDE.md core rule 6). If the last day loaded is more than a few days old, say so and offer [[update-prices]].
 - Relay stdout verbatim; do not recompute or round differently.
 - "Priced N of M" matters: unpriced printings are left out of the totals, not counted as $0.
 - Values are TCGplayer market prices (Scryfall prices fill gaps); a change is price movement on a constant basket, not buys or sells.
