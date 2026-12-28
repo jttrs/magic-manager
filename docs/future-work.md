@@ -57,7 +57,7 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 Small PRs, one per item.
 
 - **Price history — remember the Collection chart's answer:** `GET /api/collection/price-trend`
-  works it out each time (1–3 s for ~15,000 printings; the browser keeps it 10 minutes). If
+  works it out each time (up to ~2.5 s for ~15,000 printings; the browser keeps it 10 minutes). If
   several people use the hosted app at once, keep each user's answer for a few minutes, keyed on
   `db.user_scope()` with `@db.user_cache`.
 - **Price history — daily capture on the server:** `mm prices capture` is manual for now (owner

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from typer.testing import CliRunner
@@ -332,3 +332,26 @@ def test_price_history_routes(env):
         assert t["points"][0] == {"day": t["start"], "usd": 130.0} and t["points"][-1] == {"day": "2025-06-30", "usd": 136.0}
         assert t["change_usd"] == 6.0
         assert c.get("/api/collection/price-trend", params={"window": "5y"}).status_code == 422
+
+
+def test_sampled_read_gives_the_same_prices_as_a_full_one(tmp_db):
+    import random
+    rnd = random.Random(7)
+    lo, hi = date(2025, 1, 1), date(2025, 6, 30)
+    days = [lo + timedelta(days=i) for i in range((hi - lo).days + 1)]
+    keys = [(f"c{i}", fin) for i in range(30) for fin in ("nonfoil", "foil")]
+    rows = []
+    for i, (sid, fin) in enumerate(keys):
+        first = rnd.choice(days[:120])                       # released partway through
+        for d in days:
+            if d >= first and rnd.random() < (1.0, 0.5, 0.05)[i % 3]:   # complete, patchy, sparse
+                rows.append((sid, "etched" if fin == "foil" and i % 4 == 1 else fin,
+                             rnd.choice(("tcgplayer", "tcgplayer", "scryfall")), d.isoformat(), rnd.randint(1, 900) / 100))
+    with db.connect() as conn:
+        ph.write_prices(conn, rows)
+    sample = [lo, hi, *(d for d in days if d.weekday() == 0)]
+    back = lo - timedelta(days=pt.TOLERANCE_DAYS)
+    full = pt._PriceIndex.load(keys, back, hi, "tcgplayer")
+    quick = pt._PriceIndex.load(keys, back, hi, "tcgplayer", sample=sample)
+    assert all(quick.at(d) == full.at(d) for d in sample)
+    assert any(full.at(d) for d in sample)
