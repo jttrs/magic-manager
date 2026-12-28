@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionCardOut } from './api';
-import { collectionCounts, filterCollection, traitsOf, type CollectionFilters } from './collection';
+import { collectionCounts, filterCollection, pickShow, pickTags, pickTraits, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
 
 const card = (o: Partial<CollectionCardOut>): CollectionCardOut => ({
   scryfall_id: 'id', oracle_id: 'o', name: 'Y', family: 'fin', set_code: 'fin', collector_number: '1',
@@ -46,7 +46,9 @@ describe('collection facet counts', () => {
     expect(counts.traits.get('rarity:mythic')).toBeUndefined();
     // another group's exclusion does apply
     const noChase = collectionCounts(cards, { ...ALL, exclude: ['chase:yes'] });
-    expect(noChase.traits.get('rarity:mythic')).toBeUndefined();
+    // (the only mythic is a chase card: still listed, unchecked, with what ticking it brings back)
+    expect(noChase.checked.has('rarity:mythic')).toBe(false);
+    expect(noChase.traits.get('rarity:mythic')).toBe(1);
     expect(noChase.traits.get('chase:yes')).toBe(1);
   });
   it('function counts ignore the function filter', () => {
@@ -83,5 +85,74 @@ describe('card-tag filter', () => {
     expect(collectionCounts(tagged, { ...ALL, otIds: new Set(['o3']) }).fn.get('ramp')).toBe(2);
     // ...but other filters still apply
     expect(collectionCounts(tagged, { ...ALL, otIds: new Set(['o3']), exclude: ['rarity:common'] }).fn.get('ramp')).toBe(1);
+  });
+});
+
+describe('pickers follow what is on the sheet', () => {
+  const pool = [
+    card({ scryfall_id: 'm-std', rarity: 'mythic' }),
+    card({ scryfall_id: 'm-b', rarity: 'mythic', treatment: 'b', finishes: ['foil'] }),
+    card({ scryfall_id: 'm-chase', rarity: 'mythic', treatment: 'shw', is_chase: true }),
+    card({ scryfall_id: 'r-std', rarity: 'rare', owned: { nonfoil: 1 }, functions: ['ramp'] }),
+    card({ scryfall_id: 'r-ext', rarity: 'rare', treatment: 'ext' }),
+    card({ scryfall_id: 's-b', rarity: 'special', treatment: 'b' }),
+  ];
+  const ids = (f: CollectionFilters) => filterCollection(pool, f).map((c) => c.scryfall_id);
+  /** Drive a picker the way the view does: from what is drawn checked. */
+  const pick = (f: CollectionFilters, group: TraitGroup, prefix: string, to: (on: string[]) => string[]): CollectionFilters => {
+    const c = collectionCounts(pool, f);
+    const on = [...c.checked].filter((k) => k.startsWith(prefix));
+    return { ...f, ...pickTraits(pool, f, group, on, to(on), [...c.traits.keys()]) };
+  };
+  const noTreatments = pick(ALL, 'Treatment', 'treat:', () => []);
+
+  it('unchecking every treatment leaves the other pickers listed, all unchecked', () => {
+    expect(ids(noTreatments)).toEqual([]);
+    const c = collectionCounts(pool, noTreatments);
+    expect(c.checked.size).toBe(0);
+    expect([...c.traits.keys()].toSorted()).toEqual([...collectionCounts(pool, ALL).traits.keys()].toSorted());
+    expect(c.fn.get('ramp')).toBe(1);
+  });
+  it('checking a rarity then shows that rarity only, and checks the treatments it brought back', () => {
+    const before = collectionCounts(pool, noTreatments).traits.get('rarity:mythic');
+    const f = pick(noTreatments, 'Rarity', 'rarity:', (on) => [...on, 'rarity:mythic']);
+    expect(ids(f)).toEqual(['m-std', 'm-b', 'm-chase']);
+    expect(before).toBe(3);
+    const { checked } = collectionCounts(pool, f);
+    expect([...checked].filter((k) => k.startsWith('treat:')).toSorted()).toEqual(['treat:b', 'treat:shw', 'treat:std']);
+    expect([...checked].filter((k) => k.startsWith('rarity:'))).toEqual(['rarity:mythic']);
+  });
+  it('a filter that is not in the way keeps your choice', () => {
+    const f = pick({ ...noTreatments, exclude: [...noTreatments.exclude, 'chase:yes'] }, 'Rarity', 'rarity:', (on) => [...on, 'rarity:mythic']);
+    expect(ids(f)).toEqual(['m-std', 'm-b']);
+    expect(f.exclude).toContain('chase:yes');
+  });
+  it('checking a finish after emptying the treatments shows that finish only', () => {
+    const f = pick(noTreatments, 'Finish', 'finish:', (on) => [...on, 'finish:foil']);
+    expect(ids(f)).toEqual(['m-b']);
+  });
+  it('Check all in another picker brings everything back', () => {
+    const f = pick(noTreatments, 'Rarity', 'rarity:', () => ['rarity:mythic', 'rarity:rare', 'rarity:special']);
+    expect(ids(f)).toEqual(pool.map((c) => c.scryfall_id));
+  });
+  it('emptying two pickers, then checking one option, still shows it', () => {
+    const f = pick(pick(ALL, 'Rarity', 'rarity:', () => []), 'Treatment', 'treat:', (on) => [...on, 'treat:b']);
+    expect(ids(f)).toEqual(['m-b', 's-b']);
+  });
+  it('an option another filter hides reads unchecked, and returns with that filter', () => {
+    const noB = pick(ALL, 'Treatment', 'treat:', (on) => on.filter((k) => k !== 'treat:b'));
+    expect(collectionCounts(pool, noB).checked.has('rarity:special')).toBe(false);
+    expect(ids(pick(noB, 'Treatment', 'treat:', (on) => [...on, 'treat:b']))).toEqual(pool.map((c) => c.scryfall_id));
+  });
+  it('Owned/Missing and functions open an emptied sheet too; both off is not a dead end', () => {
+    const missing: CollectionFilters = { ...noTreatments, show: ['missing'] };
+    expect(collectionCounts(pool, missing).show.owned).toBe(1);
+    expect(ids({ ...missing, show: ['owned'], exclude: pickShow(pool, missing, ['owned']) })).toEqual(['r-std']);
+    expect(ids({ ...noTreatments, fn: ['ramp'], ...pickTags(pool, { ...noTreatments, fn: ['ramp'] }) })).toEqual(['r-std']);
+    const f = pick({ ...ALL, show: [] }, 'Rarity', 'rarity:', (on) => [...on, 'rarity:rare']);
+    expect(ids(f)).toEqual(['r-std', 'r-ext']);
+  });
+  it('a name nothing matches leaves nothing to list', () => {
+    expect(collectionCounts(pool, { ...ALL, q: 'zzz' }).traits.size).toBe(0);
   });
 });

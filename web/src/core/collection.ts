@@ -53,6 +53,16 @@ export const TRAITS: readonly TraitDef[] = [
   { key: 'chase:no', label: 'Not chase', group: 'Chase' },
 ];
 
+/** Remember a fact per printing: payload rows never change, and the pickers' counts ask many times. */
+function perCard<R>(read: (c: CollectionCardOut) => R): (c: CollectionCardOut) => R {
+  const seen = new WeakMap<CollectionCardOut, R>();
+  return (c) => {
+    let v = seen.get(c);
+    if (v === undefined) seen.set(c, v = read(c));
+    return v;
+  };
+}
+
 type InvFinish = 'nonfoil' | 'foil';
 type FinishTrait = { trait: string; inv: InvFinish };
 
@@ -60,11 +70,11 @@ const isFancy = (c: CollectionCardOut) => (c.treatment ? c.treatment.split('|') 
 
 /** A printing's finishes as picker traits. Its foil is "fancy" (surge, etched,
  *  galaxy…) when the treatment carries `ff`; inventory files both as foil. */
-function finishTraits(c: CollectionCardOut): FinishTrait[] {
-  return c.finishes.map((f) =>
+const finishTraits = perCard((c): FinishTrait[] =>
+  c.finishes.map((f) =>
     f === 'nonfoil' ? { trait: 'finish:nonfoil', inv: 'nonfoil' } : { trait: isFancy(c) ? 'finish:fancy' : 'finish:foil', inv: 'foil' },
-  );
-}
+  ),
+);
 
 /** Inventory finishes of `c` whose finish trait is still checked. */
 function allowedFinishes(c: CollectionCardOut, excluded: ReadonlySet<string>): InvFinish[] {
@@ -72,13 +82,13 @@ function allowedFinishes(c: CollectionCardOut, excluded: ReadonlySet<string>): I
 }
 
 /** Non-finish trait keys a printing carries (one rarity, ≥1 treatment, one chase key). */
-export function traitsOf(c: CollectionCardOut): string[] {
+export const traitsOf = perCard((c): string[] => {
   const rarity = ['mythic', 'rare', 'uncommon', 'common'].includes(c.rarity) ? c.rarity : 'special';
   const all = c.treatment ? c.treatment.split('|') : [];
   const codes = all.filter((t) => t !== 'ff');
   const treat = codes.length ? codes.map((t) => `treat:${t}`) : c.standard_frame || all.length ? ['treat:std'] : ['treat:other'];
   return [`rarity:${rarity}`, ...treat, c.is_chase ? 'chase:yes' : 'chase:no'];
-}
+});
 
 const ownedIn = (c: CollectionCardOut, fins: readonly InvFinish[]) =>
   [...new Set(fins)].reduce((s, f) => s + (c.owned[f] ?? 0), 0);
@@ -143,42 +153,155 @@ export function filterCollection(cards: readonly CollectionCardOut[], f: Collect
   return cards.filter((c) => passes(c, facets));
 }
 
+/** Every trait key a printing carries, finishes included. */
+const carriedTraits = perCard((c): string[] => [...traitsOf(c), ...finishTraits(c).map((f) => f.trait)]);
+
+const groupOf = new Map(TRAITS.map((t) => [t.key, t.group]));
+
+/** The traits to check back on so `c` shows again: its unchecked ones, plus its
+ *  finishes when none of them is checked. Empty = no trait is hiding it. */
+function blockers(c: CollectionCardOut, excluded: ReadonlySet<string>): string[] {
+  const fins = finishTraits(c).map((f) => f.trait);
+  return [...traitsOf(c).filter((t) => excluded.has(t)), ...(fins.every((t) => excluded.has(t)) ? fins : [])];
+}
+
+/**
+ * Exclusions with just enough lifted that a printing satisfying `want` shows. Nothing
+ * changes when one already does, or when no printing could (the name search rules them
+ * all out, say). Otherwise the printings hidden by the FEWEST trait groups come back, so
+ * a filter that isn't in the way (Chase, say) keeps your choice.
+ */
+function reveal(cards: readonly CollectionCardOut[], f: CollectionFilters, want: (c: CollectionCardOut) => boolean): string[] {
+  const base = [...f.exclude];
+  const wanted = cards.filter(want);
+  const facets = collectionFacets(f);
+  if (wanted.some((c) => passes(c, facets))) return base;
+  const excluded = new Set(base);
+  // Printings hidden by the same traits share one lifted filter.
+  const lifted = new Map<string, { keys: string[]; facets: Facets<CollectionCardOut, CollectionFacet> }>();
+  let fewest = Infinity;
+  let lift = new Set<string>();
+  for (const c of wanted) {
+    const keys = [...new Set(blockers(c, excluded))].toSorted();
+    const groups = new Set(keys.map((k) => groupOf.get(k))).size;
+    if (groups > fewest) continue;
+    const id = keys.join();
+    let l = lifted.get(id);
+    if (!l) lifted.set(id, l = { keys, facets: collectionFacets({ ...f, exclude: base.filter((k) => !keys.includes(k)) }) });
+    if (!passes(c, l.facets)) continue;
+    if (groups < fewest) { fewest = groups; lift = new Set(); }
+    for (const k of l.keys) lift.add(k);
+  }
+  return base.filter((k) => !lift.has(k));
+}
+
+/** With neither Owned nor Missing on, the other filters are judged on both. */
+const eitherShow = (show: CollectionFilters['show']): ('owned' | 'missing')[] => (show.length ? [...show] : ['owned', 'missing']);
+
 export type CollectionCounts = {
   show: { owned: number; missing: number };
-  /** Every trait key (rarity, finish, treatment, chase), each group counted under the other filters. */
+  /** Every trait worth listing (rarity, finish, treatment, chase) → how many printings
+   *  show with it checked. One the other filters hide is still listed, unchecked. */
   traits: Map<string, number>;
+  /** Traits to draw checked: those some printing on the sheet carries. */
+  checked: ReadonlySet<string>;
   fn: Map<string, number>;
 };
 
-/** Option counts for every collection control, each under every OTHER filter. */
+/** Option counts for every collection control: what you would see if you picked it. */
 export function collectionCounts(cards: readonly CollectionCardOut[], f: CollectionFilters): CollectionCounts {
   const facets = collectionFacets(f);
-  const excluded = new Set(f.exclude);
   const show = { owned: 0, missing: 0 };
+  const excluded = new Set(f.exclude);
   for (const c of cards) {
     if (!passes(c, facets, 'show')) continue;
     const st = showState(c, excluded, f.gaps);
     if (st) show[st]++;
   }
+  // Switched off and hidden by the card types: count what switching it on brings back.
+  for (const s of ['owned', 'missing'] as const) {
+    if (show[s] || f.show.includes(s)) continue;
+    const alone: CollectionFilters = { ...f, show: [s] };
+    show[s] = filterCollection(cards, { ...alone, exclude: reveal(cards, alone, () => true) }).length;
+  }
+  const checked = new Set<string>();
+  for (const c of cards) {
+    if (!passes(c, facets)) continue;
+    for (const t of carriedTraits(c)) if (!excluded.has(t)) checked.add(t);
+  }
+  // Listed: every trait some printing carries under the filters that aren't card types.
+  const open = collectionFacets({ ...f, show: eitherShow(f.show), exclude: [] });
+  const listed = new Set<string>(checked);
+  for (const c of cards) if (passes(c, open)) for (const t of carriedTraits(c)) listed.add(t);
   // Each trait option is counted with only ITS OWN exclusion lifted: the printings that
   // would show if you ticked it (for a checked option, exactly the ones shown). Lifting
   // a whole group would miscount multi-valued groups (Finish, Treatment) — and Show
   // judges owned/missing on the checked finishes, so other finish exclusions must stay.
   const traits = new Map<string, number>();
+  // Only printings the non-card-type filters could ever show (Show is judged per finish, so it stays in `count`).
+  const { q, tags, functions, em } = facets;
+  const pool = cards.filter((c) => q(c) && tags(c) && functions(c) && em(c));
   for (const t of TRAITS) {
-    const facetsT = collectionFacets({ ...f, exclude: f.exclude.filter((k) => k !== t.key) });
-    const carries = t.group === 'Finish'
-      ? (c: CollectionCardOut) => finishTraits(c).some((x) => x.trait === t.key)
-      : (c: CollectionCardOut) => traitsOf(c).includes(t.key);
-    let n = 0;
-    for (const c of cards) if (carries(c) && passes(c, facetsT)) n++;
-    if (n) traits.set(t.key, n);
+    const carriers = pool.filter((c) => carriedTraits(c).includes(t.key));
+    const count = (g: CollectionFilters) => {
+      const fs = collectionFacets(g);
+      return carriers.reduce((n, c) => n + (passes(c, fs) ? 1 : 0), 0);
+    };
+    let n = count({ ...f, exclude: f.exclude.filter((k) => k !== t.key) });
+    // Hidden by another filter: ticking it moves that filter too, so count after the move.
+    if (!n && listed.has(t.key)) {
+      const on = [...checked].filter((k) => groupOf.get(k) === t.group);
+      n = count({ ...f, ...pickTraits(pool, f, t.group, on, [...on, t.key], [...listed]) });
+    }
+    if (n || listed.has(t.key)) traits.set(t.key, n);
   }
-  return {
-    show,
-    traits,
-    fn: facetCounts(cards, facets, 'tags', fnKeys),
-  };
+  // Functions narrow what the card types leave; when those leave nothing, picking one brings cards back.
+  const fnBase: CollectionFilters = { ...f, show: eitherShow(f.show) };
+  const fnFacets = collectionFacets({ ...fnBase, exclude: reveal(cards, { ...fnBase, fn: [], otIds: undefined }, () => true) });
+  return { show, traits, checked, fn: facetCounts(cards, fnFacets, 'tags', fnKeys) };
+}
+
+type TraitPick = { exclude: string[]; show: ('owned' | 'missing')[] };
+
+/**
+ * Change one card-type picker from the options drawn checked (`from`) to `to`.
+ * Unchecking hides just that option. Checking always shows it: when the other filters
+ * hide every such printing, they move to let it through — and options of this picker
+ * that only LOOKED unchecked (nothing of theirs was showing) are unchecked for real,
+ * so you get what you ticked and nothing else.
+ */
+export function pickTraits(
+  cards: readonly CollectionCardOut[], f: CollectionFilters, group: TraitGroup,
+  from: readonly string[], to: readonly string[], listed: readonly string[],
+): TraitPick {
+  const mine = listed.filter((k) => groupOf.get(k) === group);
+  const added = to.filter((k) => !from.includes(k));
+  const off = to.length ? from.filter((k) => !to.includes(k)) : mine;
+  let exclude = [...new Set([...f.exclude.filter((k) => !added.includes(k)), ...off])];
+  if (!added.length) return { exclude, show: [...f.show] };
+  const show = eitherShow(f.show);
+  const shown = new Set(filterCollection(cards, { ...f, show, exclude }).flatMap(carriedTraits));
+  // (With both Owned and Missing off nothing was showing, so every pick counts as hidden.)
+  const hidden = f.show.length ? added.filter((k) => !shown.has(k)) : added;
+  if (hidden.length) {
+    exclude = [...new Set([...exclude, ...mine.filter((k) => !to.includes(k))])];
+    const kept = hidden.map((k) => new Set(reveal(cards, { ...f, show, exclude }, (c) => carriedTraits(c).includes(k))));
+    exclude = exclude.filter((k) => kept.every((s) => s.has(k)));
+  }
+  return { exclude, show };
+}
+
+/** Exclusions after Owned/Missing changes: switching one on always brings its cards back. */
+export function pickShow(cards: readonly CollectionCardOut[], f: CollectionFilters, show: CollectionFilters['show']): string[] {
+  const added = show.filter((s) => !f.show.includes(s));
+  return added.length ? reveal(cards, { ...f, show: added }, () => true) : [...f.exclude];
+}
+
+/** Filters after picking a function or tag: when nothing at all was showing, the card
+ *  types (and Ownership) open up so the pick has cards to narrow. */
+export function pickTags(cards: readonly CollectionCardOut[], f: CollectionFilters): TraitPick {
+  const show = eitherShow(f.show);
+  return { exclude: reveal(cards, { ...f, show }, () => true), show };
 }
 
 /** Σ market price of a buy list (each printing at the finish its line names). */

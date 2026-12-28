@@ -35,7 +35,7 @@ import { EmptyNote, ErrorNote, GridSkeleton, GuideSheet } from '../components/St
 import { VirtualGuide, type GuideSection } from '../components/VirtualGuide';
 import { collectionBuyList, type CollectionCardOut, type CollectionOut } from '../core/api';
 import { activeRules, collectionPresets, collectionSortKeys, COLLECTION_SORT, NO_SCENE, sceneRanks, type CollectionSortKey } from '../core/scenes';
-import { buyFinish, buyTotal, collectionCounts, collectionStats, filterCollection, isMissing, NO_FUNCTION, setGroupIncluded, TRAITS, traitsIn, type TraitGroup } from '../core/collection';
+import { buyFinish, buyTotal, collectionCounts, collectionStats, filterCollection, isMissing, NO_FUNCTION, pickShow, pickTags, pickTraits, setGroupIncluded, TRAITS, traitsIn, type TraitGroup } from '../core/collection';
 import { InfoTip } from '../components/InfoTip';
 import { fmtCount, fmtInt, fmtUsd } from '../core/format';
 import { familiesInCardOrder, familyFacts, fromCollection, groupCards, type GuideCard } from '../core/guideCard';
@@ -132,12 +132,19 @@ export function CollectionView() {
     [q.data, search, gaps, otIds, cfIds],
   );
   const counts = facetData?.traits ?? null;
-  const included = (g: TraitGroup) => traitsIn(g).map((t) => t.key).filter((k) => !search.exclude.includes(k));
+  // Drawn checked = on the sheet right now, whichever filter put it there or took it away.
+  const included = (g: TraitGroup) => traitsIn(g).map((t) => t.key).filter((k) => facetData?.checked.has(k) ?? !search.exclude.includes(k));
   /** A group's options present in the data (or currently excluded), with counts. */
   const traitOptions = (g: TraitGroup) =>
     traitsIn(g)
-      .filter((t) => !counts || (counts.get(t.key) ?? 0) > 0 || search.exclude.includes(t.key))
+      .filter((t) => !counts || counts.has(t.key) || search.exclude.includes(t.key))
       .map((t) => ({ value: t.key, label: t.label, count: counts?.get(t.key) ?? 0 }));
+  const pickGroup = (g: TraitGroup) => (next: string[]) => {
+    if (q.data) set(pickTraits(q.data.cards, { ...search, gaps, otIds, cfIds }, g, included(g), next, traitOptions(g).map((o) => o.value)));
+  };
+  /** Adding a function or tag to an emptied sheet opens the card types up again (its cards may still be resolving). */
+  const opened = (added: boolean, patch: Partial<CollectionSearch>) =>
+    added && q.data ? { ...patch, ...pickTags(q.data.cards, { ...search, gaps, fn: patch.fn ?? search.fn, otIds: undefined, cfIds: undefined }) } : patch;
   const fnCounts = facetData?.fn ?? null;
   // The Function shortlist: roots some card carries (or already chosen), plus "No tagged function".
   const hasFunctions = !!q.data?.cards.some((c) => c.functions?.length);
@@ -303,7 +310,10 @@ export function CollectionView() {
             </InfoTip>
           }
           value={search.show}
-          onChange={(show) => set({ show: SHOW.filter((s) => show.includes(s)) })}
+          onChange={(next) => {
+            const show = SHOW.filter((s) => next.includes(s));
+            set({ show, exclude: q.data ? pickShow(q.data.cards, { ...search, gaps, otIds, cfIds }, show) : search.exclude });
+          }}
           options={[
             { value: 'owned', label: 'Owned', count: facetData?.show.owned },
             { value: 'missing', label: 'Missing', count: facetData?.show.missing },
@@ -316,7 +326,7 @@ export function CollectionView() {
           searchable={false}
           keepOrder
           value={included('Rarity')}
-          onChange={(v) => set({ exclude: setGroupIncluded(search.exclude, 'Rarity', v) })}
+          onChange={pickGroup('Rarity')}
           options={traitOptions('Rarity')}
         />
         <MultiSelect
@@ -326,7 +336,7 @@ export function CollectionView() {
           searchable={false}
           keepOrder
           value={included('Finish')}
-          onChange={(v) => set({ exclude: setGroupIncluded(search.exclude, 'Finish', v) })}
+          onChange={pickGroup('Finish')}
           options={traitOptions('Finish')}
         />
         <MultiSelect
@@ -336,7 +346,7 @@ export function CollectionView() {
           searchable={false}
           keepOrder
           value={included('Treatment')}
-          onChange={(v) => set({ exclude: setGroupIncluded(search.exclude, 'Treatment', v) })}
+          onChange={pickGroup('Treatment')}
           options={traitOptions('Treatment')}
         />
         <Segmented
@@ -351,12 +361,12 @@ export function CollectionView() {
           onChange={(mode) => set({ exclude: setGroupIncluded(search.exclude, 'Chase', mode === 'exclude' ? ['chase:no'] : ['chase:yes', 'chase:no']) })}
           options={[{ value: 'include', label: 'Include' }, { value: 'exclude', label: 'Exclude' }]}
         />
-        <FunctionPicker value={fnChoice} onChange={({ ids, match }) => set({ cf: ids, cfm: match })} />
+        <FunctionPicker value={fnChoice} onChange={({ ids, match }) => set(opened(ids.length > search.cf.length, { cf: ids, cfm: match }))} />
         <CardTagPicker
           functions={fnOptions}
           loading={tagsLoading}
           value={{ fn: search.fn, ot: search.ot }}
-          onChange={({ fn, ot }) => set({ fn, ot })}
+          onChange={({ fn, ot }) => set(opened(fn.length + ot.length > search.fn.length + search.ot.length, { fn, ot }))}
         />
         <Segmented
           label="Earmarked"

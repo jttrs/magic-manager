@@ -123,7 +123,7 @@ export function MultiSelect({ label, options, value, onChange, noun, placeholder
             <div className="min-h-0 overflow-y-auto overscroll-contain py-1">
               {shown.length === 0 && (
                 emptyExtra ? <div className="flex flex-col items-start gap-1 px-3 py-2 text-sm text-on-chrome-muted">{emptyExtra(q)}</div>
-                  : <p className="px-3 py-2 text-sm text-on-chrome-muted">No {noun} match “{q}”.</p>
+                  : <p className="px-3 py-2 text-sm text-on-chrome-muted">{q ? `No ${noun} match “${q}”.` : `No ${noun} under the other filters.`}</p>
               )}
               {groups.map(([group, opts]) => (
                 <fieldset key={group || 'all'} className="py-0.5">
