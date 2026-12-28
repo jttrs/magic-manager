@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionCardOut } from './api';
-import { collectionCounts, filterCollection, pickShow, pickTags, pickTraits, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
+import { collectionCounts, filterCollection, pickShow, pickTags, pickTraits, traitsIn, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
 
 const card = (o: Partial<CollectionCardOut>): CollectionCardOut => ({
   scryfall_id: 'id', oracle_id: 'o', name: 'Y', family: 'fin', set_code: 'fin', collector_number: '1',
@@ -175,6 +175,44 @@ describe('pickers follow what is on the sheet', () => {
     const g = { ...f, ...pickTraits(own, f, 'Finish', [], ['finish:nonfoil'], [...before.traits.keys()]) };
     expect(g.exclude).toEqual(['finish:foil']);
     expect(filterCollection(own, g).map((c) => c.scryfall_id)).toEqual(['m']);
+  });
+  /** Tick one option of `cards`' picker as the view does; its count beforehand comes along. */
+  const tick = (cards: CollectionCardOut[], f: CollectionFilters, group: TraitGroup, key: string) => {
+    const c = collectionCounts(cards, f);
+    const mine = new Set(traitsIn(group).map((t) => t.key));
+    const on = [...c.checked].filter((k) => mine.has(k));
+    const g = { ...f, ...pickTraits(cards, f, group, on, [...on, key], [...new Set([...c.traits.keys(), ...f.exclude])]) };
+    return { promised: c.traits.get(key) ?? 0, g, ids: filterCollection(cards, g).map((x) => x.scryfall_id), checked: collectionCounts(cards, g).checked };
+  };
+  it('checking a finish you own everything in turns Owned on instead of emptying the sheet', () => {
+    const own = [card({ scryfall_id: 'a', finishes: ['nonfoil', 'foil'], owned: { foil: 1 } })];
+    const f: CollectionFilters = { ...ALL, show: ['missing'], exclude: ['finish:foil'] };
+    expect(filterCollection(own, f)).toHaveLength(1);
+    const r = tick(own, f, 'Finish', 'finish:foil');
+    expect(r.ids).toEqual(['a']);
+    expect(r.promised).toBe(1);
+    expect(r.g.show).toEqual(['owned', 'missing']);
+    expect(r.checked.has('finish:foil')).toBe(true);
+  });
+  it('an unchecked option counts what checking it brings back, even when only its own finish hides it', () => {
+    const own = [card({ scryfall_id: 'm', rarity: 'mythic', finishes: ['nonfoil', 'foil'], owned: { foil: 1 } })];
+    const f: CollectionFilters = { ...ALL, show: ['missing'], exclude: ['rarity:mythic', 'finish:nonfoil', 'finish:foil'] };
+    const r = tick(own, f, 'Rarity', 'rarity:mythic');
+    expect(r.ids).toEqual(['m']);
+    expect(r.promised).toBe(1);
+    expect(r.g.show).toEqual(['missing']);
+  });
+  it('Check all keeps Missing only while some checked option has a missing card', () => {
+    const own = [card({ scryfall_id: 'm', rarity: 'mythic', owned: { nonfoil: 1 } }), card({ scryfall_id: 'r', rarity: 'rare' })];
+    const f: CollectionFilters = { ...ALL, show: ['missing'], exclude: ['rarity:mythic', 'rarity:rare'] };
+    const g = { ...f, ...pickTraits(own, f, 'Rarity', [], ['rarity:mythic', 'rarity:rare'], ['rarity:mythic', 'rarity:rare']) };
+    expect(g).toMatchObject({ show: ['missing'], exclude: [] });
+  });
+  it('checking an option no card can show just clears it', () => {
+    const f: CollectionFilters = { ...ALL, show: ['missing'], q: 'zzz', exclude: ['rarity:rare', 'finish:foil'] };
+    const r = tick(pool, f, 'Rarity', 'rarity:rare');
+    expect(r.promised).toBe(0);
+    expect(r.g).toMatchObject({ show: ['missing'], exclude: ['finish:foil'] });
   });
   it('a name nothing matches leaves nothing to list', () => {
     expect(collectionCounts(pool, { ...ALL, q: 'zzz' }).traits.size).toBe(0);
