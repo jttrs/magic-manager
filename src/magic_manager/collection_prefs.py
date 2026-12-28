@@ -78,14 +78,15 @@ _HIDE_SHOW = (("hide", "Leave out"), ("show", "Include"))
 DEFINITIONS: tuple[PrefDef, ...] = (
     PrefDef(
         "set_types", "Set types in a family",
-        "Which kinds of related sets count as part of a family in Collection and on checklists. "
+        "Which kinds of related sets count as part of a family in Collection, "
+        "on checklists and in missing lists. "
         "The family's own set always counts.",
         "multi", _SET_TYPE_CHOICES, _default_set_types(),
     ),
     PrefDef(
         "variant_prints", "Variant prints",
         "White- and yellow-bordered prints and stamped variants (prerelease, store, serialized) "
-        "in Collection and on checklists.",
+        "in Collection, on checklists and in missing lists.",
         "choice", _HIDE_SHOW, "hide",
     ),
     PrefDef(

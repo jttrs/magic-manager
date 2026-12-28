@@ -232,6 +232,13 @@ def test_docs_config_refs_have_config(raw):
         f"config/families.toml: {sorted(missing)} — the doc and config drifted.")
 
 
+def test_extra_sets_are_recorded_in_the_family_doc(raw):
+    for fam, codes in raw["extra_sets"].items():
+        text = (DOCS_SETS / f"{fam}.md").read_text(encoding="utf-8")
+        for code in codes:
+            assert f'`[extra_sets] {fam} = ' in text and f'"{code}"' in text, f"{fam}: {code} missing from its doc §8"
+
+
 # ---------- promo_types.toml ↔ baked-in default sync (F7) ----------
 #
 # The flat promo-type constants ship a baked-in Python default AND a committed

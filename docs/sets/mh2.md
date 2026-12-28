@@ -124,6 +124,7 @@ Esper Sentinel.
 
 ## 8. Code refs
 
+- `config/families.toml` `[extra_sets] mh2 = ["h1r"]` — `h1r` counts in Collection, checklists and missing lists although its set type isn't in the default "What counts" list.
 - `config/families.toml` `[dupe_foil] mh2 = []` — configured 2026-11-08 (enables `mm query missing-set mh2`).
 - `config/families.toml` `[[unobtainable.mh2.rules]]` — 2 proposed rules, `enabled = false` (off until switched on).
 - `config/families.toml` `[[scenes.mh2]]` — none.

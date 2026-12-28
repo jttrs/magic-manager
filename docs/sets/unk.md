@@ -145,6 +145,7 @@ cards (`RW90b`, `PLA012`, …) were Scryfall's CNs until it renumbered; look car
 
 ## 8. Code refs
 
+- `config/families.toml` `[extra_sets] unk = ["punk"]` — `punk` counts in Collection, checklists and missing lists although its set type isn't in the default "What counts" list.
 - `config/families.toml` `[dupe_foil] unk = []` — configured 2026-11-08 (enables `mm query missing-set unk`).
 - `config/families.toml` `[[unobtainable.unk.rules]]` — None configured yet (proposals pending owner review).
 - `config/families.toml` `[[scenes.unk]]` — n/a (no scenes).

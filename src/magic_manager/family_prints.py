@@ -11,7 +11,9 @@ belongs unless it is:
 * in a member set whose type doesn't count (``sets.set_counts``: the user's
   "What counts" set types, plus the ``[extra_sets]`` a family names);
 * a variant copy the user leaves out (``sets.variant_hidden``: stamped, white
-  border, …), unless a family rule they set to Count/Chase brings it back;
+  border, …), unless a family rule they set to Count/Chase brings it back. White
+  isn't a variant in a set printed that way (:func:`white_bordered_sets`) unless
+  the user set that kind to hide;
 * covered by one of the family's hard-tier rules.
 
 A configured scene panel yields only to the first three: a scene is incomplete
@@ -25,16 +27,17 @@ What each surface adds, and why (nothing else may differ):
 * **Missing lists** narrow to what is worth buying (rarity, treatment dupes,
   chase tier, :func:`never_missing`). They also keep Japan showcase prints
   (:data:`MISSING_KEEPS_KINDS`): the owner wants them listed as missing but not
-  seeded on checklists (``docs/sets/eoe.md`` §5). Asking for chase prints
+  seeded on checklists (``docs/sets/eoe.md`` §5). They never name serialized
+  prints, even when the user shows them: a numbered 1-of-N copy isn't something to
+  shop for. Asking for chase prints
   (``chase=include|only``) lists all of the family's chase tier, also those of a
   variant kind that is left out (DFT's yellow-bordered First Place foils).
 """
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable
 
-from . import collection_prefs, config, db, scryfall, selectors as sel_mod, sets as sets_mod
+from . import collection_prefs, config, db, scryfall, selectors as sel_mod, sets as sets_mod, util
 
 _HARD_TIER = frozenset({"hard"})
 
@@ -82,20 +85,23 @@ def never_missing(card: dict, anchor: str) -> bool:
     """True for a printing that exists only as a foil the owner doesn't collect
     (surge foil). One that also comes in nonfoil still counts through that copy, and
     so does one a family rule the user set to Count/Chase names."""
-    if not NEVER_MISSING_FOILS & set(_json_list(card.get("promo_types"))):
+    if not NEVER_MISSING_FOILS & set(util.decode_json_list(card.get("promo_types"))):
         return False
-    if "nonfoil" in _json_list(card.get("finishes")):
+    if "nonfoil" in util.decode_json_list(card.get("finishes")):
         return False
     return not sel_mod.family_rule_keeps_print(card, anchor)
 
 
-def _json_list(raw) -> list:
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except ValueError:
-            return []
-    return raw if isinstance(raw, list) else []
+def white_bordered_sets(codes: Iterable[str]) -> set[str]:
+    """The sets where white is an ordinary border (Revised to Ninth Edition, Portal
+    Three Kingdoms, MB2's white-bordered sheet), not a variant copy: at least a quarter
+    of the set has it. Elsewhere it's a handful of prints (5% at most)."""
+    codes = [c.lower() for c in codes]
+    marks = ",".join("?" for _ in codes)
+    with db.connect() as conn:
+        return {r[0].lower() for r in conn.execute(
+            f"SELECT set_code FROM cards WHERE set_code IN ({marks}) GROUP BY set_code "
+            "HAVING 4 * SUM(COALESCE(border_color, '') = 'white') >= COUNT(*)", codes)}
 
 
 class FamilyPrints:
@@ -115,7 +121,9 @@ class FamilyPrints:
         self.kinds = collection_prefs.variant_kind_overrides() if variants is None else {}
         self.shipped_variants = variants is False
         self.scenes = scenes_configured(self.anchor)
+        codes = list(codes)
         self.meld_backs = meld_back_names(codes)
+        self.white_sets = white_bordered_sets(codes)
         self.set_types = {s["code"].lower(): s.get("set_type") for s in scryfall.all_sets()}
         if for_missing:
             keep = set(MISSING_KEEPS_KINDS)
@@ -123,10 +131,15 @@ class FamilyPrints:
                 keep.add("prerelease")
             self.kinds = {**dict.fromkeys(keep, "show"), **self.kinds}
 
-    def _variant_out(self, card) -> bool:
+    def variant_out(self, card: dict) -> bool:
+        """True if ``card`` is a variant copy left out for this user."""
+        signals = card
+        if (card.get("border_color") == "white" and self.kinds.get("white_border") != "hide"
+                and (card.get("set") or card.get("set_code") or "").lower() in self.white_sets):
+            signals = {**card, "border_color": None}
         if self.shipped_variants:
-            return sets_mod.is_excluded_variant(card)
-        return (sets_mod.variant_hidden(card, self.prefs, self.kinds)
+            return sets_mod.is_excluded_variant(signals)
+        return (sets_mod.variant_hidden(signals, self.prefs, self.kinds)
                 and not sel_mod.family_rule_keeps_print(card, self.anchor))
 
     def belongs(self, card: dict) -> bool:
@@ -135,11 +148,11 @@ class FamilyPrints:
         if (is_token and not self.tokens) or card.get("name") in self.meld_backs:
             return False
         if sel_mod._is_digital_only(card) and (
-                sel_mod._is_digital_only_except_serialized(card) or self._variant_out(card)):
+                sel_mod._is_digital_only_except_serialized(card) or self.variant_out(card)):
             return False
         if scene_of(self.scenes, code, card.get("collector_number") or ""):
             return True
         if not (self.any_set or is_token
                 or sets_mod.set_counts(code, self.anchor, self.set_types.get(code), self.prefs.set_types)):
             return False
-        return not self._variant_out(card) and not sel_mod._is_family_unobtainable(card, self.anchor, _HARD_TIER)
+        return not self.variant_out(card) and not sel_mod._is_family_unobtainable(card, self.anchor, _HARD_TIER)

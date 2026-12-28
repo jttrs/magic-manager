@@ -111,27 +111,12 @@ def missing_printings(
             if slug_key in REGULAR_SLUGS:
                 sub_rows[slug_key] = _apply_preferred_post_filter(sub_rows[slug_key], code_l)
 
-    # 1b. Drop meld-back faces. Identified by: every printing of this card
-    # name in the family has a 'b' suffix on its collector number. Meld
-    # backs aren't sold as products on TCGplayer or ManaPool — they're the
-    # back face of a meld pair, only obtainable as part of the front-face
-    # printing.
-    for slug_key in list(sub_rows.keys()):
-        sub_rows[slug_key] = _drop_meld_back_faces(sub_rows[slug_key], code_l)
-
-    # 1c. Tokens NEVER belong in a missing-set buy-list — the user won't buy
-    # tokens (or emblems) to "complete" a set. One chokepoint over all four
-    # sub-selectors (they all funnel through sub_rows before the union).
-    # (Opt-in via the "Tokens in missing lists" preference.)
-    if prefs.tokens_in_missing != "include":
-        for slug_key in list(sub_rows.keys()):
-            sub_rows[slug_key] = _drop_tokens(sub_rows[slug_key])
-
     # 2. Union by scryfall_id (printing-level dedup).
     union: dict[str, sel_mod.MaterializedRow] = {}
     for slug_key in sub_rows:
         for r in sub_rows[slug_key]:
             union[r.scryfall_id] = r
+    # Only what belongs to the family: tokens and meld backs go here too.
     union = {r.scryfall_id: r for r in _worth_listing(list(union.values()), code_l)}
 
     # 2a. --chase include: fold in the chase-tier prints that the preferred

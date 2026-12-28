@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 
+import openpyxl
 import pytest
 
 from magic_manager import collection_prefs as cp, collection_view, config, db, family_prints, missing, selectors, sets
@@ -14,6 +15,7 @@ SETS = [
     {"code": "ptla", "parent_set_code": "tla", "name": "Promos", "set_type": "promo"},
     {"code": "bon", "parent_set_code": "tla", "name": "Bonus", "set_type": "draft_innovation"},
     {"code": "oth", "parent_set_code": "tla", "name": "Other", "set_type": "draft_innovation"},
+    {"code": "wht", "parent_set_code": "tla", "name": "White", "set_type": "expansion"},
     {"code": "ttla", "parent_set_code": "tla", "name": "Tokens", "set_type": "token"},
 ]
 # id: (set, number, belongs, extra fields). Everything is a rare, so all of it that
@@ -27,6 +29,8 @@ PRINTS = {
     "surge_nf": ("tla", "63", True, {"promo_types": ["surgefoil"]}),
     "bonus": ("bon", "1", True, {}),
     "numbered_b": ("tla", "70b", True, {}),
+    "white_set": ("wht", "1", True, {"border_color": "white"}),    # an old core set: white is its normal border
+    "white_stray": ("tla", "82", False, {"border_color": "white"}),
     "other": ("oth", "1", False, {}),
     "meld": ("tla", "71b", False, {"layout": "meld"}),
     "datestamp": ("ptla", "1s", False, {"promo_types": ["prerelease", "datestamped"]}),
@@ -64,12 +68,17 @@ def _collection():
 
 
 def _checklist(tmp_path, codes=None, **kw):
-    r = sets.resolve("tla")
-    path = tmp_path / "c.md"
-    sets.write_master_list_md(codes or r.filtered_codes(), path, anchor_code="tla",
-                              **{"include_variants": None, "prepopulate_from_inventory": False, **kw})
-    by_cn = {(s, cn): k for k, (s, cn, *_r) in PRINTS.items()}
-    return {by_cn[(s.lower(), cn)] for s, cn in re.findall(r"^- \((\S+)\) (\S+) \[N:", path.read_text(), re.M)}
+    """What a checklist lists; the two writers must agree."""
+    codes = codes or sets.resolve("tla").filtered_codes()
+    kw = {"anchor_code": "tla", "include_variants": None, "prepopulate_from_inventory": False, **kw}
+    sets.write_master_list_md(codes, tmp_path / "c.md", **kw)
+    sets.write_master_list_xlsx(codes, tmp_path / "c.xlsx", **kw)
+    md = set(re.findall(r"^- \((\S+)\) (\S+) \[N:", (tmp_path / "c.md").read_text(), re.M))
+    known = {(s.upper(), cn): k for k, (s, cn, *_r) in PRINTS.items()}
+    xlsx = {(str(r[0]).upper(), str(r[1])) for ws in openpyxl.load_workbook(tmp_path / "c.xlsx")
+            for r in ws.iter_rows(max_col=2, values_only=True)} & set(known)
+    assert {known[(s.upper(), cn)] for s, cn in md} == {known[k] for k in xlsx}
+    return {known[k] for k in xlsx}
 
 
 def _missing(**kw):
@@ -96,9 +105,10 @@ def test_the_three_surfaces_agree(fam, tmp_path):
 ])
 def test_a_what_counts_setting_moves_them_together(fam, tmp_path, change):
     change()
-    coll = set(_collection())
-    assert _checklist(tmp_path) == coll
-    assert _missing() - {"japan"} <= coll
+    cards = _collection()
+    assert _checklist(tmp_path) == set(cards)
+    never = {k for k, c in cards.items() if c.never_missing} | {"serial"}   # both written exceptions
+    assert _missing() - {"japan"} == set(cards) - never - {"japan"}
 
 
 # ---------- the written differences ----------
@@ -124,6 +134,22 @@ def test_checklist_honours_sets_the_caller_named(fam, tmp_path):
 def test_hidden_japan_showcase_leaves_missing_lists_too(fam):
     cp.set_variant_kind("japan_showcase", "hide")
     assert "japan" not in _missing()
+
+
+def test_hiding_white_border_hides_white_bordered_sets_too(fam, tmp_path):
+    cp.set_variant_kind("white_border", "hide")
+    assert "white_set" not in _collection() and "white_set" not in _missing()
+    assert "white_set" not in _checklist(tmp_path)
+
+
+def test_meld_back_with_unknown_layout_is_still_dropped(fam):
+    with db.connect() as conn:
+        conn.execute("UPDATE cards SET layout = NULL WHERE scryfall_id = 'meld'")
+    assert "meld" not in _collection() and "meld" not in _missing()
+
+
+def test_extra_sets_count_when_a_member_set_is_the_anchor(fam):
+    assert "bon" in sets.resolve("ptla").filtered_codes()
 
 
 def test_datestamped_setting_still_reaches_missing_lists(fam):

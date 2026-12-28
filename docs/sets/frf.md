@@ -107,6 +107,7 @@ No rule is active. Proposals below are in `config/families.toml` as `enabled = f
 
 ## 8. Code refs
 
+- `config/families.toml` `[extra_sets] frf = ["cp2"]` — `cp2` counts in Collection, checklists and missing lists although its set type isn't in the default "What counts" list.
 - `config/families.toml` `[dupe_foil] frf = []` — configured 2026-11-08 (enables `mm query missing-set frf`).
 - `config/families.toml` `[[unobtainable.frf.rules]]` — 3 proposed rules, `enabled = false` (off until switched on).
 - `config/families.toml` `[[scenes.frf]]` — none.
