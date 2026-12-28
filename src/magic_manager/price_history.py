@@ -15,9 +15,9 @@ series for every card ever would be tens of millions of rows. The set of roots
 a day was loaded for is hashed into ``price_history_days.universe_hash``, so
 buying into a new family makes the next ``backfill`` reload those days.
 
-**Density** (``config/price_history.toml``): every day from ``daily_from`` on,
-Mondays before it (all that was downloaded). :func:`backfill` asks only for
-those days; nothing ever deletes a stored price.
+**Density** (``config/price_history.toml``): every day from ``daily_from`` on —
+the first archive there is. (A later date would ask only for Mondays before it.)
+Nothing ever deletes a stored price.
 
 **Storage.** Compact: ``price_series`` maps ``(printing, finish, source)`` to a
 small integer id and ``card_price_history`` holds ``(series_id, day, cents)``
@@ -47,7 +47,7 @@ from . import config as config_mod, db, scryfall, sets, tcgcsv, util
 
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 FIRST_ARCHIVE_DAY = "2024-02-08"
-DAILY_FROM = "2026-08-10"
+DAILY_FROM = FIRST_ARCHIVE_DAY
 SOURCE_ARCHIVE = "tcgplayer"
 SOURCE_SYNC = "scryfall"
 # A day this recent that has no archive yet may simply not be published: its

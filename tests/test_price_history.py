@@ -18,6 +18,7 @@ SETS = [{"code": "tst", "name": "Test", "set_type": "expansion"},
 
 @pytest.fixture
 def env(tmp_db, tmp_path, monkeypatch, make_card, seed_cards):
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2026, 8, 10))   # a later start: Mondays only before it
     monkeypatch.setenv("MM_PRICE_ARCHIVE", str(tmp_path / "arch"))
     monkeypatch.setattr(scryfall, "all_sets", lambda: list(SETS))
     seed_cards([

@@ -1,9 +1,8 @@
 # Card price history (price_history.py). A stored price is never deleted.
-# From `daily_from` on, every day is loaded; before it, one day a week (Mondays) —
-# that is all that was downloaded. An earlier date makes `mm prices backfill` fetch
-# the days in between (~3.5 MB and ~60,000 prices each; the site limits how fast).
+# Every day is loaded from `daily_from` on: the first daily file tcgcsv.com has.
+# (A later date would ask only for Mondays before it.)
 [archive]
-daily_from = "2026-08-10"
+daily_from = "2024-02-08"
 
 # The PRIVATE GitHub repository that keeps a copy of every price file, one release
 # a year (price_store.py). Its daily job is deploy/price-files/price-files.yml.
