@@ -1,0 +1,19 @@
+{
+ "deck": {
+  "code": "kOJLhCU",
+  "name": "Kastral, the Windcrested",
+  "format": "commander",
+  "bracket": null,
+  "cardCount": 100,
+  "deckText": "Commander\n1 Kastral, the Windcrested (BLB) 335\n\nDeck\n1 Sol Ring (SLZ) 114\n1 Shabraz, the Skyshark (PLST) C20-14\n1 Unclaimed Territory (40K) 304★\n1 Azorius Signet (MOX) qza3zc\n1 Cloudchaser Kestrel\n11 Island (SLD) 1400\n\nSideboard\n1 Flying Drone (MSC) 621\n\nTokens\n1 Beast (TMSC) 11",
+  "heroCard": "Kastral, the Windcrested",
+  "heroImage": "https://art.moxgate.com/img/art/front/7/5/75a84790-665b-4a23-a00f-84d1009e3d28.webp?1783910758",
+  "counts": {
+   "creatures": 49,
+   "spells": 15,
+   "lands": 36
+  },
+  "handle": "Storm",
+  "updatedAt": 1797982608713
+ }
+}

@@ -1,6 +1,6 @@
 ---
 name: import-deck
-description: "Read a deck from Moxfield, Archidekt, MTGGoldfish, ManaBox, Scryfall, or MythicHub into the local DB (creating/appending a deck), or push a local deck back to Moxfield. Archidekt/MTGGoldfish/ManaBox/Scryfall fetch directly; Moxfield uses a Playwright browser session (Cloudflare-gated) with a clipboard-bookmarklet + UI-export fallback. Re-pulling a deck already imported from a source is refused unless --force (which replaces its cards). Triggers: \"import my moxfield/archidekt/mtggoldfish/manabox/scryfall/mythichub deck\", \"pull this deck <url>\", \"add this decklist from <url>\", \"load <deck url> into a deck\", \"push <deck> to moxfield\", \"sync <deck> to moxfield\"."
+description: "Read a deck from Moxfield, Archidekt, MTGGoldfish, ManaBox, Scryfall, MythicHub, or Moxgate into the local DB (creating/appending a deck), or push a local deck back to Moxfield. Archidekt/MTGGoldfish/ManaBox/Scryfall/Moxgate fetch directly; Moxfield uses a Playwright browser session (Cloudflare-gated) with a clipboard-bookmarklet + UI-export fallback. Re-pulling a deck already imported from a source is refused unless --force (which replaces its cards). Triggers: \"import my moxfield/archidekt/mtggoldfish/manabox/scryfall/mythichub/moxgate deck\", \"pull this deck <url>\", \"add this decklist from <url>\", \"load <deck url> into a deck\", \"push <deck> to moxfield\", \"sync <deck> to moxfield\"."
 ---
 
 # import-deck
@@ -11,9 +11,9 @@ lives in `scripts/import_deck.py`, the resolve+write lives in
 `src/magic_manager/decksource.py` behind `mm deck import-deck`, and this skill only
 wires the pipeline and relays output.
 
-## Read a deck (Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub → DB)
+## Read a deck (Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub / Moxgate → DB)
 
-One pipeline for all six. `import_deck.py` detects the source from the URL and
+One pipeline for all seven. `import_deck.py` detects the source from the URL and
 fetches; the CLI resolves cards against Scryfall and writes them:
 
 ```
@@ -38,6 +38,10 @@ cards to the deck) stays a separate, explicit `mm deck compose <slug>`.
   Full printing fidelity (scryfall_id + set + CN + foil). Sections map
   commanders→commander, nonlands/lands→main, maybeboard→maybe; the "outside"
   (considering) bucket is skipped. Carries no author.
+- **Moxgate** (`moxgate.com/d/<code>`) — a shared deck's open JSON, plain fetch.
+  Set + collector number + author; cards the deck names without choosing a printing
+  come in by name, on Scryfall's default printing. The site lists no finishes: a
+  foil-only printing is saved as foil, everything else as nonfoil.
 - **MythicHub** (`mythichub.com/decks/<uuid>`) — read from the deck's tab **already
   open in the user's Chrome** (macOS; Chrome → View → Developer → *Allow JavaScript
   from Apple Events*). The site refuses plain fetches, so with no open tab the script
@@ -102,6 +106,17 @@ and prints the block to paste by hand instead.
 - `uv sync` then `uv run playwright install chromium` (one-time; the Chromium binary
   isn't pulled by `uv sync`). Only the Moxfield paths need it.
 - Optional `.env`: `MOXFIELD_EMAIL`, `MOXFIELD_PASSWORD` (memory-only, never logged).
+
+## Adding a deck site
+
+1. A row in `decksource.DECK_SITES` + `parse_<key>` (+ `PARSERS`) in the same file.
+2. `fetch_<key>` in `scripts/import_deck.py` (dispatch is by name).
+3. A public sample in `config/scraper_canaries.toml`; a trimmed real deck in
+   `tests/fixtures/decks/` with a parser test, named in `PINS` (`tests/test_scraper_health.py`).
+4. The host in `web/src/core/scraperHealth.ts`, the name in `web/src/core/ingest.ts`,
+   the host in `.claude/hooks/deck-import-guard.sh`, a row in `docs/scraper-health.md`.
+
+A section the parser doesn't know must stop the import, never fall into the main deck.
 
 ## Files
 

@@ -24,6 +24,7 @@ const DECK_HOSTS: [RegExp, string][] = [
   [/(^|\.)manabox\.app$/i, 'manabox'],
   [/(^|\.)scryfall\.com$/i, 'scryfall'],
   [/(^|\.)mythichub\.com$/i, 'mythichub'],
+  [/(^|\.)moxgate\.com$/i, 'moxgate'],
 ];
 
 /** The deck builder a pasted link belongs to (mirrors decksource.source_of), or null. */

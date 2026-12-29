@@ -14,6 +14,7 @@ describe('scraper health', () => {
     expect(deckSourceOf('https://manabox.app/decks/x')).toBe('manabox');
     expect(deckSourceOf('https://scryfall.com/@u/decks/1')).toBe('scryfall');
     expect(deckSourceOf('https://mythichub.com/decks/4144944c?utm_medium=qr')).toBe('mythichub');
+    expect(deckSourceOf('https://www.moxgate.com/d/kOJLhCU')).toBe('moxgate');
     expect(deckSourceOf('https://notmoxfield.com/decks/1')).toBeNull();
     expect(deckSourceOf('not a url')).toBeNull();
     expect(deckKey('mtggoldfish')).toBe('deck-import/mtggoldfish');

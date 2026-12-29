@@ -61,6 +61,7 @@ PINS = {
     "deck-import/manabox": ("test_decksource.py", "test_parse_manabox_shape"),
     "deck-import/scryfall": ("test_decksource.py", "test_parse_scryfall_shape"),
     "deck-import/mythichub": ("test_decksource.py", "test_parse_mythichub_real_deck"),
+    "deck-import/moxgate": ("test_decksource.py", "test_parse_moxgate_real_deck"),
     "deck-import/moxfield": ("test_decksource.py", "test_parse_moxfield_boards_and_finishes"),
     "companion-deck/moxfield": ("test_companion.py", "test_moxfield_reader_output_becomes_deck_lines"),
     "companion-deck/archidekt": ("test_companion_imports.py", "test_archidekt_reader_output_becomes_the_same_payload_as_the_api_import"),
@@ -85,6 +86,12 @@ def test_every_scraper_has_an_offline_pin():
             continue
         file, name = PINS[s.key]
         assert name in (TESTS / file).read_text(), f"{s.key}: pin {file}::{name} is missing"
+
+
+def test_the_web_knows_the_same_deck_sites():
+    ts = (TESTS.parent / "web/src/core/scraperHealth.ts").read_text()
+    web = dict(re.findall(r"\[/\(\^\|\\\.\)([^$]+)\$/i, '(\w+)'\]", ts))
+    assert {h.replace("\\", ""): k for h, k in web.items()} == {s.host: s.key for s in decksource.DECK_SITES}
 
 
 def test_canary_samples_are_valid_for_their_scraper():
@@ -247,7 +254,7 @@ def test_every_deck_sample_is_checked_except_moxfield_which_needs_the_browser(mo
     seen = []
     monkeypatch.setattr(scrape_canary, "check_deck", lambda src, s: seen.append(src) or scrape_canary.Check(sh.deck_key(src), "ok"))
     scrape_canary.check_decks()
-    assert sorted(seen) == ["archidekt", "manabox", "mtggoldfish", "scryfall"]
+    assert sorted(seen) == ["archidekt", "manabox", "moxgate", "mtggoldfish", "scryfall"]
 
 
 def _cv(name, **kw):

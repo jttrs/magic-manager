@@ -34,6 +34,12 @@ min_cards = 75
 card = "Patron of the Orochi"
 commander = "Patron of the Orochi"
 
+[deck.moxgate]
+url = "https://www.moxgate.com/d/P9KhLh9"
+min_cards = 100
+card = "Chief of the Wilds"
+commander = "Chief of the Wilds"
+
 # Moxfield is Cloudflare-gated: read in a real (headed) Chrome, so this one
 # opens a browser window briefly. One visit checks both the server import
 # (the deck API response → decksource.parse_moxfield) and the companion's

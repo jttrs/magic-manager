@@ -295,15 +295,25 @@ def resolve_identifiers(
     legitimately differs: decksource submits a name tier, collection_sync does
     not, and each decides whether an id-bearing row also contributes a (set,cn)
     fallback), so this helper owns only the duplicated batch+index step.
+
+    ``/cards/collection`` knows a card only by its oracle name or front face, so a
+    name is sent as its front face, and one it doesn't know is searched exactly:
+    that finds a printing by its flavor name (``Pelican Town`` = Homeward Path).
     """
     warnings: list[str] = []
     found: list[dict] = []
-    for idents in (id_idents, setcn_idents, list(name_idents)):
+    flavored: dict[str, dict] = {}
+    fronts = [{**i, "name": i["name"].split(" // ")[0]} for i in name_idents]
+    for idents in (id_idents, setcn_idents, fronts):
         if not idents:
             continue
         got, not_found = collection(idents)
         found.extend(got)
         for nf in not_found:
+            card = _by_flavor_name(nf["name"]) if idents is fronts and nf.get("name") else None
+            if card is not None:
+                flavored[nf["name"].lower()] = card
+                continue
             warnings.append(f"scryfall could not resolve identifier {nf!r}")
 
     by_sid = {c["id"]: c for c in found if c.get("id")}
@@ -317,4 +327,15 @@ def resolve_identifiers(
         if nm:
             by_name.setdefault(nm, c)
             by_name.setdefault(nm.split(" // ")[0], c)
+    for nm, c in flavored.items():
+        by_name.setdefault(nm, c)
     return by_sid, by_setcn, by_name, warnings
+
+
+def _by_flavor_name(name: str) -> dict | None:
+    """The printing whose flavor name is exactly ``name``, or None."""
+    try:
+        hits = list(search('!"' + name.replace('"', "") + '" unique:prints'))
+    except ScryfallError:
+        return None
+    return next((c for c in hits if (c.get("flavor_name") or "").lower() == name.lower()), None)

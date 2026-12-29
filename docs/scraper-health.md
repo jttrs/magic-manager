@@ -16,7 +16,7 @@ covered with no other change (offline pin: its fixture + `EXPECT` row, which
 |---|---|---|---|
 | `store-price/<shopify/meta store>` | store product page → price/stock/title via its recipe | `tests/test_vendor_recipes.py` (saved page per store) | HTTP: the store's `sample_url` |
 | `store-price/<open-tab store>` (Best Buy, Target, eBay, …) | rendered page (companion reader / AppleScript) → recipe | `test_rendered_recipes_pick_the_right_price`, `companion-readers.spec.ts` | Browser: `[store.<key>]` in `config/scraper_canaries.toml` (or a `sample_url`). eBay: none (listings end) → real use only |
-| `deck-import/archidekt` · `mtggoldfish` · `manabox` · `scryfall` | `scripts/import_deck.py` → `decksource.parse_*` | `tests/test_decksource.py` | HTTP: a public sample deck (same fetcher the app runs) |
+| `deck-import/archidekt` · `mtggoldfish` · `manabox` · `scryfall` · `moxgate` | `scripts/import_deck.py` → `decksource.parse_*` | `tests/test_decksource.py` | HTTP: a public sample deck (same fetcher the app runs) |
 | `deck-import/moxfield` | headed Chrome → the deck API response → `parse_moxfield` | `test_parse_moxfield_boards_and_finishes` | Browser: a public precon deck |
 | `deck-import/mythichub` | the deck's open Chrome tab (AppleScript) → its embedded data → `parse_mythichub` | `test_parse_mythichub_real_deck` | None: the site's bot check refuses automated reads. Real use only |
 | `companion-deck/moxfield` | `extension/src/readers/moxfield-deck.js` (+ `moxfield-api.js`) → the app's strict model | `companion-readers.spec.ts` → `test_companion.py` | Browser: the same visit, reader injected verbatim |
