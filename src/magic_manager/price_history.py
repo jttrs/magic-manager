@@ -247,15 +247,7 @@ def _record_day(conn, day: str, status: str, rows: int, detail: str | None) -> N
 Prices = dict[tuple[str, str], float]   # (scryfall_id, finish) -> dollars
 
 
-def load_day(day: date, *, uni: dict, download: bool = True) -> DayResult:
-    """Load one archive day into ``card_price_history`` and record it (one transaction)."""
-    r, prices = _read_day(day, uni=uni, download=download)
-    if r.status == "loaded":
-        _write_days([(r.day, prices)])
-    return r
-
-
-def _read_day(day: date, *, uni: dict, download: bool = True, record: bool = True) -> tuple[DayResult, Prices]:
+def _read_day(day: date, *, uni: dict, record: bool = True) -> tuple[DayResult, Prices]:
     """One archive day's prices for ``uni``, for :func:`_write_days`. Never raises on a
     missing or bad archive: that is a ``missing`` / ``failed`` result, recorded here
     unless ``record`` is False (a top-up for some families must not claim the day)."""
@@ -269,8 +261,6 @@ def _read_day(day: date, *, uni: dict, download: bool = True, record: bool = Tru
         return DayResult(ds, status, rows, detail), {}
 
     if not path.exists():
-        if not download:
-            return DayResult(ds, "missing", 0, "not downloaded"), {}
         try:
             archive_dir().mkdir(parents=True, exist_ok=True)
             path = tcgcsv.archive_day(ds, archive_dir())
@@ -317,9 +307,9 @@ def _day_records(conn) -> dict[str, tuple[str, str | None, str | None]]:
     """``{day: (status, universe hash, checked at)}``. A day recorded as loaded
     whose prices are gone (the retired thinning rule left such records) reads as
     ``emptied``, so it is loaded again instead of being trusted."""
-    def held(day: str) -> bool:   # stops at the first price: the whole table has far too many to scan
+    def held(day: str) -> bool:   # CROSS JOIN: one lookup per series, never a scan of every price
         return conn.execute(
-            "SELECT 1 FROM price_series s JOIN card_price_history h ON h.series_id = s.series_id AND h.day = ? "
+            "SELECT 1 FROM price_series s CROSS JOIN card_price_history h ON h.series_id = s.series_id AND h.day = ? "
             "WHERE s.source = ? LIMIT 1", (day_num(day), SOURCE_ARCHIVE)).fetchone() is not None
 
     return {d: ("emptied" if st == "loaded" and rows and not held(d) else st, h, at)

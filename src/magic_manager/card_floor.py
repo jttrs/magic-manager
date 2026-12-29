@@ -301,11 +301,7 @@ def printing_floors(scryfall_ids: Iterable[str], *, live: bool = False) -> dict[
     if not ids:
         return {}
     with db.connect() as c:
-        rows = c.execute(
-            f"SELECT scryfall_id, oracle_id, name FROM cards WHERE scryfall_id IN ({','.join('?' * len(ids))})",
-            ids).fetchall()
-        local = {r["scryfall_id"] for r in rows}
-        rows += all_printings.shown(c, [i for i in ids if i not in local]).values()
+        rows = list(all_printings.identity(c, ids).values())
         oids = [r["oracle_id"] for r in rows if r["oracle_id"]]
         found: dict[str, dict] = {}
         floors = (anywhere_floors(oids, finish_mode="preserve", cards=found) if live

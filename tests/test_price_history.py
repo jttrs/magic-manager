@@ -78,6 +78,13 @@ ROWS = [_row(100, "Normal", 1.5), _row(100, "Foil", None, 3.0), _row(301, "Foil"
         _row(100, "Foil", 0)]
 
 
+def _load(day, uni):
+    r, prices = ph._read_day(day, uni=uni)
+    if r.status == "loaded":
+        ph._write_days([(r.day, prices)])
+    return r
+
+
 def _hist(day=None):
     with db.connect() as conn:
         q = ("SELECT s.scryfall_id, s.finish, s.source, h.day, h.cents FROM card_price_history h "
@@ -117,7 +124,7 @@ def test_read_archive_ignores_other_categories(env):
 def test_load_day_writes_rows_and_record(env, archives):
     archives["have"]["2025-06-02"] = ROWS
     uni = ph.universe(families=["tst"])
-    r = ph.load_day(date(2025, 6, 2), uni=uni)
+    r = _load(date(2025, 6, 2), uni=uni)
     assert (r.status, r.rows) == ("loaded", 6)
     got = {(s, f): p for s, f, _src, _d, p in _hist("2025-06-02")}
     assert got[("n1", "nonfoil")] == 1.5 and got[("n2", "nonfoil")] == 1.5
@@ -127,21 +134,18 @@ def test_load_day_writes_rows_and_record(env, archives):
     with db.connect() as conn:
         rec = tuple(conn.execute("SELECT status, rows, universe_hash FROM price_history_days").fetchone())
     assert rec == ("loaded", len(got), ph.ALL_PRINTINGS)
-    ph.load_day(date(2025, 6, 2), uni=uni)  # idempotent upsert
+    _load(date(2025, 6, 2), uni=uni)  # idempotent upsert
     assert len(_hist("2025-06-02")) == len(got)
 
 
-def test_load_day_missing_failed_and_local_only(env, archives):
+def test_load_day_missing_and_failed(env, archives):
     uni = ph.universe(families=["tst"])
-    assert ph.load_day(date(2025, 6, 3), uni=uni).status == "missing"
+    assert _load(date(2025, 6, 3), uni=uni).status == "missing"
     archives["boom"].add("2025-06-04")
-    r = ph.load_day(date(2025, 6, 4), uni=uni)
+    r = _load(date(2025, 6, 4), uni=uni)
     assert r.status == "failed" and "curl" in r.detail
     (env / "arch" / "prices-2025-06-05.ppmd.7z").write_bytes(b"not a 7z")
-    assert ph.load_day(date(2025, 6, 5), uni=uni).status == "failed"
-    n = len(archives["calls"])
-    assert ph.load_day(date(2025, 6, 6), uni=uni, download=False).status == "missing"
-    assert len(archives["calls"]) == n
+    assert _load(date(2025, 6, 5), uni=uni).status == "failed"
     with db.connect() as conn:
         assert dict(conn.execute("SELECT day, status FROM price_history_days")) == {
             "2025-06-03": "missing", "2025-06-04": "failed", "2025-06-05": "failed"}
@@ -332,9 +336,9 @@ def test_corrupt_cached_archive_is_redownloaded(env, archives):
     bad = env / "arch" / "prices-2025-06-05.ppmd.7z"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_bytes(b"garbage")
-    assert ph.load_day(date(2025, 6, 5), uni=uni).status == "failed"
+    assert _load(date(2025, 6, 5), uni=uni).status == "failed"
     assert not bad.exists() and archives["calls"] == []
-    assert ph.load_day(date(2025, 6, 5), uni=uni).status == "loaded"
+    assert _load(date(2025, 6, 5), uni=uni).status == "loaded"
     assert archives["calls"] == ["2025-06-05"]
 
 

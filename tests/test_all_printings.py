@@ -107,15 +107,33 @@ def test_a_newer_file_adds_and_updates_and_keeps_what_left_it(world, make_card, 
 
 
 def test_the_viewer_works_on_a_printing_the_catalog_lacks(world):
-    from magic_manager import card_floor, inventory, provenance
+    from magic_manager import card_floor, function_search, inventory, provenance
     from magic_manager.api import cards as cards_api
     all_printings.refresh()
     inventory.inventory_add("here", "nonfoil", 2)
     assert cards_api.faces("far").faces[0].name == "Reprinted"
     assert provenance.card_holdings("far").other_printings_owned == 2
     assert card_floor.printing_floors(["far"])["far"].nonfoil.scryfall_id == "here"
-    with pytest.raises(LookupError):
-        cards_api.faces("nope")
+    assert function_search.similar_to("far")["cards"] == []   # known, though nothing is tagged here
+    for ask in (cards_api.faces, function_search.similar_to):
+        with pytest.raises(LookupError):
+            ask("nope")
+
+
+def test_earmarking_any_printing_marks_its_card_without_adding_the_printing(world, make_card, seed_cards, bulk):
+    from magic_manager import card_earmarks
+    far, rev = "00000000-0000-0000-0000-00000000000a", "00000000-0000-0000-0000-00000000000b"
+    reversible = make_card(id=rev, name="Reprinted // Reprinted", layout="reversible_card", collector_number="9",
+                           card_faces=[{"oracle_id": "o1"}, {"oracle_id": "o1"}])
+    reversible["oracle_id"] = None
+    bulk("default-cards-2.jsonl", [make_card(id=far, oracle_id="o1", name="Reprinted", set="far"), reversible])
+    all_printings.refresh()
+    assert [(e.oracle_id, e.name) for e in map(card_earmarks.save, (far, rev))] == [("o1", "Reprinted")] * 2
+    with db.connect() as conn:
+        assert [r[0] for r in conn.execute("SELECT scryfall_id FROM cards")] == ["here"]
+    assert world == []
+    seed_cards([reversible])   # in the catalog, where its row has no card id
+    assert card_earmarks.save(rev, printing=rev).scryfall_id == rev
 
 
 def test_printings_route(world):

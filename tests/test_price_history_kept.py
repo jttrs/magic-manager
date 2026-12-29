@@ -70,7 +70,7 @@ def test_a_bad_file_is_set_aside_and_a_full_disk_leaves_it(tmp_db, tmp_path, mon
     monkeypatch.setattr(ph, "read_archive", boom)
     for text in ("one", "two"):
         path.write_text(text)
-        assert ph.load_day(ph.date(2024, 3, 5), uni={}).status == "failed"
+        assert ph._read_day(ph.date(2024, 3, 5), uni={})[0].status == "failed"
     assert path.exists() is kept
     assert sorted(p.read_text() for p in path.parent.glob("*.bad")) == ([] if kept else ["one", "two"])
 

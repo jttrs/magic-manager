@@ -89,3 +89,17 @@ def shown(conn, scryfall_ids: Iterable[str]) -> dict[str, dict]:
                 "oracle_id": r["oracle_id"], "set": r["set_code"], "finishes": r["finishes"],
                 "released_at": r["released_at"]}
     return out
+
+
+def identity(conn, scryfall_ids: Iterable[str]) -> dict[str, dict]:
+    """``{scryfall_id: {scryfall_id, oracle_id, name}}``: which card is behind each
+    printing, in the catalog or only listed. (A reversible printing's own ``cards`` row
+    has no card id; the list does.) Unknown ids are left out."""
+    ids = list(dict.fromkeys(scryfall_ids))
+    listed = shown(conn, ids)
+    out = {sid: {"scryfall_id": sid, "oracle_id": c["oracle_id"], "name": c["name"]} for sid, c in listed.items()}
+    for part in util.chunks(ids):
+        for sid, oid, name in conn.execute(
+                f"SELECT scryfall_id, oracle_id, name FROM cards WHERE scryfall_id IN ({','.join('?' * len(part))})", part):
+            out[sid] = {"scryfall_id": sid, "oracle_id": oid or out.get(sid, {}).get("oracle_id"), "name": name}
+    return out
