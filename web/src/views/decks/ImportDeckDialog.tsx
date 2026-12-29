@@ -15,8 +15,7 @@ import { TextInput } from '../../components/controls/TextField';
 import { dialogContentClass, dialogOverlayClass, dialogTitleClass } from '../../components/controls/surfaces';
 import { deckImport, type ResolveOut } from '../../core/api';
 import { DECK_SITES } from '../../core/ingest';
-
-const DECK_URL = /^https?:\/\/([\w-]+\.)*(archidekt\.com|moxfield\.com|mtggoldfish\.com|manabox\.app|scryfall\.com|mythichub\.com)\//i;
+import { deckSourceOf } from '../../core/scraperHealth';
 
 /** Import a decklist from a deck builder. Saves the RECIPE only (never built);
  *  "I have these cards" continues into the add-to-collection review. */
@@ -71,7 +70,7 @@ export function ImportDeckDialog({ trigger }: { trigger: ReactNode }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!DECK_URL.test(url.trim())) {
+    if (!/^https?:/i.test(url.trim()) || !deckSourceOf(url)) {
       setError(`Paste a deck link from ${DECK_SITES}.`);
       return;
     }

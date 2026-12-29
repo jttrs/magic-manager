@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Literal
 
-from . import config, db, vendors
+from . import config, db, decksource, vendors
 
 FILE_NAME = "scraper_health.json"
 VERSION = 1
@@ -107,9 +107,7 @@ def reported_key(code: str, store: str | None = None) -> str:
         key = key.format(store=store)
     return key
 
-DECK_SOURCES = ("archidekt", "mtggoldfish", "manabox", "scryfall", "moxfield", "mythichub")
-_DECK_SITE_NAMES = {"archidekt": "Archidekt", "mtggoldfish": "MTGGoldfish", "manabox": "ManaBox",
-                    "scryfall": "Scryfall", "moxfield": "Moxfield", "mythichub": "MythicHub"}
+DECK_SOURCES = tuple(s.key for s in decksource.DECK_SITES)
 
 
 @dataclass(frozen=True)
@@ -165,11 +163,11 @@ def registry() -> list[Scraper]:
         out.append(Scraper(f"store-price/{v.key}", "store-price", v.key, v.name,
                            f"{v.name} prices", where, kind, sample))
     decks = samples.get("deck", {})
-    for src in DECK_SOURCES:
+    for src, name, _host in decksource.DECK_SITES:
         sample = (decks.get(src) or {}).get("url")
         kind = "none" if not sample else ("browser" if src == "moxfield" else "http")
-        out.append(Scraper(f"deck-import/{src}", "deck-import", src, _DECK_SITE_NAMES[src],
-                           f"{_DECK_SITE_NAMES[src]} deck import", "Add cards · Decks import", kind, sample))
+        out.append(Scraper(f"deck-import/{src}", "deck-import", src, name,
+                           f"{name} deck import", "Add cards · Decks import", kind, sample))
     out.append(Scraper("companion-deck/moxfield", "companion-deck", "moxfield", "Moxfield",
                        "Moxfield deck read in your browser", "Add cards · Decks import (companion)",
                        "browser" if (decks.get("moxfield") or {}).get("url") else "none",

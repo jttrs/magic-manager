@@ -332,7 +332,8 @@ def import_deck(body: ImportIn) -> ImportOut:
     if r["duplicate"]:
         return ImportOut(slug=r["slug"], duplicate=True, summary="Already in your decks")
     miss = f" · {r['not_found']} cards not found" if r["not_found"] else ""
-    return ImportOut(slug=r["slug"], duplicate=False, summary=f"Decklist saved{miss}")
+    swap = f" · {_n(r['swapped'], 'card')} came in as another printing" if r["swapped"] else ""
+    return ImportOut(slug=r["slug"], duplicate=False, summary=f"Decklist saved{miss}{swap}")
 
 
 def build_plan(slug: str) -> BuildPlanOut:

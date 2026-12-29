@@ -41,6 +41,8 @@ from magic_manager import decksource
     ("https://mythichub.com/decks/41449440-f224-4c27-913c-597677de4fab",
      "mythichub", "41449440-f224-4c27-913c-597677de4fab"),
     ("https://archidekt.com/decks/123-a-b-c-d", "archidekt", "123"),
+    ("https://www.moxgate.com/d/kOJLhCU", "moxgate", "kOJLhCU"),  # case matters
+    ("https://moxgate.com/d/46a38at/?ref=x", "moxgate", "46a38at"),
 ])
 def test_source_and_id(url, src, deck_id):
     assert decksource.source_of(url) == src
@@ -50,6 +52,8 @@ def test_source_and_id(url, src, deck_id):
 def test_source_of_rejects_unknown():
     with pytest.raises(ValueError):
         decksource.source_of("https://example.com/decks/1")
+    with pytest.raises(ValueError):
+        decksource.source_of("https://notmoxfield.com/decks/1")  # a lookalike host is not the site
 
 
 # ---------------------------------------------------------------------------
@@ -679,3 +683,190 @@ def test_wake_tab_reloads_only_a_tab_that_does_not_answer(monkeypatch):
     assert calls == ["read", "reload", "read"]
     with pytest.raises(storefetch.TabGone, match="gone"):
         storefetch.wake_tab("https://x.test/a", gone="gone", reload=True, runner=lambda _s: "__GONE__")
+
+
+# ---------------------------------------------------------------------------
+# Moxgate — a shared deck's open JSON, the decklist as text inside
+# ---------------------------------------------------------------------------
+
+_MG = json.loads((Path(__file__).parent / "fixtures" / "decks" / "moxgate_deck.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture()
+def import_script(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent.parent / "scripts"))
+    import import_deck
+    return import_deck
+
+
+def test_parse_moxgate_real_deck():
+    p = decksource.payload_from_moxgate(_MG["deck"])
+    assert (p["source"], p["id"], p["name"], p["author"]) == ("moxgate", "kOJLhCU", "Kastral, the Windcrested", "Storm")
+    assert [(c["name"], c["qty"], c["board"], c["finish"], c["set"], c["collector_number"]) for c in p["cards"]] == [
+        ("Kastral, the Windcrested", 1, "commander", "nonfoil", "blb", "335"),
+        ("Sol Ring", 1, "main", "nonfoil", "slz", "114"),
+        ("Shabraz, the Skyshark", 1, "main", "nonfoil", "plst", "C20-14"),
+        ("Unclaimed Territory", 1, "main", "foil", "40k", "304★"),  # the ★ is part of the number
+        ("Azorius Signet", 1, "main", "nonfoil", None, None),       # (MOX) = no printing chosen
+        ("Cloudchaser Kestrel", 1, "main", "nonfoil", None, None),
+        ("Island", 11, "main", "nonfoil", "sld", "1400"),
+        ("Flying Drone", 1, "side", "nonfoil", "msc", "621"),
+        ("Beast", 1, "token", "nonfoil", "tmsc", "11"),             # tokens never land in the sideboard
+    ]
+
+
+def test_parse_moxgate_refuses_an_unknown_section():
+    from magic_manager import scraper_health
+    with pytest.raises(ValueError, match="unknown section .Attic") as e:
+        decksource.parse_moxgate({"deckText": "Deck\n1 Sol Ring\n\nAttic\n1 Opt"})
+    assert scraper_health.classify_error(str(e.value)) == ("fail", "scrape.shape_changed")
+
+
+def test_fetch_moxgate(import_script, monkeypatch):
+    asked = []
+    monkeypatch.setattr(import_script, "_http_get", lambda url, *, accept: asked.append(url) or json.dumps(_MG))
+    cards, name, author = import_script.fetch_moxgate("kOJLhCU")
+    assert (len(cards), name, author) == (9, "Kastral, the Windcrested", "Storm")
+    assert asked == ["https://www.moxgate.com/api/shared-decks/kOJLhCU"]
+    with pytest.raises(ValueError, match="share link"):
+        import_script.fetch_moxgate("../account")
+
+    monkeypatch.setattr(import_script, "_http_get", lambda *a, **k: json.dumps({"deck": {"deckText": ""}}))
+    with pytest.raises(import_script.EmptyDeck):
+        import_script.fetch_moxgate("kOJLhCU")
+    monkeypatch.setattr(import_script, "_http_get", lambda *a, **k: json.dumps({"deck": {"cards": []}}))
+    assert import_script.fetch_moxgate("kOJLhCU")[0] == []  # changed shape → "no cards parsed" → flagged
+
+    def gone(*_a, **_k):
+        raise import_script.urllib.error.HTTPError("u", 410, "Gone", None, None)
+    monkeypatch.setattr(import_script, "_http_get", gone)
+    with pytest.raises(RuntimeError, match="stopped sharing"):
+        import_script.fetch_moxgate("kOJLhCU")
+
+
+def test_every_deck_site_has_a_fetcher_and_a_parser(import_script):
+    for site in decksource.DECK_SITES:
+        assert callable(getattr(import_script, f"fetch_{site.key}"))
+        assert site.key in decksource.PARSERS
+
+
+def test_import_deck_fits_the_finish_to_the_printing(tmp_db, fake_scryfall, make_card):
+    """A text list doesn't say a foil-only printing is foil: the deck row still does."""
+    fake_scryfall(collection_found=[
+        make_card(id="sid-f", set="tst", collector_number="1", name="Foil Only", finishes=["foil"]),
+        make_card(id="sid-e", set="tst", collector_number="2", name="Etched Only", finishes=["etched"]),
+        make_card(id="sid-b", set="tst", collector_number="3", name="Both", finishes=["nonfoil", "foil"]),
+    ])
+    decksource.import_deck([_one_card("sid-f", "Foil Only"), _one_card("sid-e", "Etched Only"), _one_card("sid-b", "Both")],
+                           slug="fit", name="Fit")
+    from magic_manager import decks as decks_mod
+    assert {(r.scryfall_id, r.finish) for r in decks_mod.deck_show("fit")} == {
+        ("sid-f", "foil"), ("sid-e", "foil"), ("sid-b", "nonfoil")}
+
+
+def test_names_resolve_by_front_face_and_flavor_name(monkeypatch, make_card):
+    """Scryfall's collection lookup knows neither ``A // B`` nor a flavor name."""
+    from magic_manager import scryfall
+    battle = make_card(id="b", name="Invasion of X // Surge")
+    path = {**make_card(id="p", name="Homeward Path"), "flavor_name": "Pelican Town"}
+    sent = []
+
+    def collection(idents):
+        sent.extend(i["name"] for i in idents)
+        return [battle], [{"name": "Pelican Town"}, {"name": "Nope"}]
+    monkeypatch.setattr(scryfall, "collection", collection)
+    monkeypatch.setattr(scryfall, "search", lambda q, **_: iter([path]))
+    _, _, by_name, warnings = scryfall.resolve_identifiers(
+        [], [], [{"name": "Invasion of X // Surge"}, {"name": "Pelican Town"}, {"name": "Nope"}])
+    assert sent == ["Invasion of X", "Pelican Town", "Nope"]
+    assert (by_name["invasion of x // surge"]["id"], by_name["pelican town"]["id"]) == ("b", "p")
+    assert "nope" not in by_name and len(warnings) == 1  # a near hit is never taken
+
+
+def test_import_deck_retired_scryfall_id_falls_back(tmp_db, monkeypatch, make_card):
+    """A source can hold an id Scryfall dropped: set + number, then the name, still find the card."""
+    from magic_manager import decks as decks_mod, scryfall
+    known = [make_card(id="new-a", set="tst", collector_number="1", name="Card A"),
+             make_card(id="new-b", set="oth", collector_number="7", name="Card B")]
+
+    def collection(idents):
+        def hit(i, c):
+            return (i.get("id") == c["id"] or i.get("name") == c["name"]
+                    or (i.get("set"), i.get("collector_number")) == (c["set"], c["collector_number"]))
+        return ([c for c in known if any(hit(i, c) for i in idents)],
+                [i for i in idents if not any(hit(i, c) for c in known)])
+    monkeypatch.setattr(scryfall, "collection", collection)
+    monkeypatch.setattr(scryfall, "search", lambda *_a, **_k: iter([]))
+    res = decksource.import_deck([
+        _one_card("gone-1", "Card A", set_code="tst", cn="1"),
+        _one_card("gone-2", "Card B", set_code="tst", cn="99"),
+        _one_card("gone-3", "Card C", set_code="tst", cn="98"),
+    ], slug="ret", name="Ret")
+    assert {r.scryfall_id for r in decks_mod.deck_show("ret")} == {"new-a", "new-b"}
+    assert [n["name"] for n in res["not_found"]] == ["Card C"]  # still reported, never guessed
+    assert any("Card B" in w and "OTH 7" in w for w in res["warnings"])
+
+
+def _scryfall_with(monkeypatch, known):
+    """A stub Scryfall holding exactly ``known``, asked by id, set + number or name."""
+    from magic_manager import scryfall
+
+    def hit(i, c):
+        if "id" in i:
+            return i["id"] == c["id"]
+        if "set" in i:
+            return (i["set"], i["collector_number"]) == (c["set"], c["collector_number"])
+        return i["name"] == c["name"] and c.get("layout") != "token"  # a name lookup returns the card
+    monkeypatch.setattr(scryfall, "collection", lambda idents: (
+        [c for c in known if any(hit(i, c) for i in idents)],
+        [i for i in idents if not any(hit(i, c) for c in known)]))
+    monkeypatch.setattr(scryfall, "search", lambda *_a, **_k: iter([]))
+
+
+def _boards(slug):
+    from magic_manager import decks as decks_mod
+    return {(r.board, r.scryfall_id) for r in decks_mod.deck_show(slug)}
+
+
+@pytest.mark.parametrize("listed", [
+    {"sid": None, "set_code": None, "cn": None},   # Moxgate: no printing chosen
+    {"sid": "gone", "set_code": "blb", "cn": "99"},  # retired id, wrong number
+])
+def test_a_card_never_comes_in_as_its_same_named_token(tmp_db, monkeypatch, make_card, listed):
+    _scryfall_with(monkeypatch, [
+        make_card(id="tok", set="tblb", collector_number="4", name="Swordmaster", layout="token"),
+        make_card(id="real", set="blb", collector_number="14", name="Swordmaster")])
+    decksource.import_deck([
+        _one_card(listed["sid"], "Swordmaster", set_code=listed["set_code"], cn=listed["cn"]),
+        _one_card(None, "Swordmaster", set_code="tblb", cn="4", board="token"),
+    ], slug="tok", name="Tok")
+    assert _boards("tok") == {("main", "real"), ("token", "tok")}
+
+
+def test_retired_id_keeps_its_printing_beside_a_same_named_card(tmp_db, monkeypatch, make_card):
+    _scryfall_with(monkeypatch, [make_card(id="a", set="aaa", collector_number="5", name="Island"),
+                                 make_card(id="b", set="bbb", collector_number="9", name="Island")])
+    res = decksource.import_deck([_one_card("gone", "Island", set_code="aaa", cn="5"),
+                                  _one_card("b", "Island", set_code="bbb", cn="9")], slug="isl", name="Isl")
+    assert _boards("isl") == {("main", "a"), ("main", "b")}
+    assert res["swapped"] == 0 and not any("came in as" in w for w in res["warnings"])
+
+
+def test_retry_goes_by_name_when_the_number_is_wrong(tmp_db, monkeypatch, make_card):
+    """A wrong number without an id, and a retired id whose number is another card's now."""
+    _scryfall_with(monkeypatch, [make_card(id="right", set="ccc", collector_number="2", name="Right Card"),
+                                 make_card(id="wrong", set="ccc", collector_number="1", name="Wrong Card"),
+                                 make_card(id="other", set="ddd", collector_number="3", name="Other Card")])
+    res = decksource.import_deck([_one_card("gone", "Right Card", set_code="ccc", cn="1"),
+                                  _one_card(None, "Other Card", set_code="ddd", cn="404")], slug="num", name="Num")
+    assert _boards("num") == {("main", "right"), ("main", "other")}
+    assert res["swapped"] == 2 and res["not_found"] == []
+
+
+def test_web_import_says_when_a_printing_was_swapped(tmp_db, monkeypatch, make_card):
+    from magic_manager.api import decks as api_decks
+    _scryfall_with(monkeypatch, [make_card(id="new", set="oth", collector_number="7", name="Card B")])
+    out = api_decks.import_deck(api_decks.ImportIn.model_validate({"deck": {
+        "source": "archidekt", "id": "1", "name": "Swap", "author": None,
+        "cards": [_one_card("gone", "Card B", set_code="tst", cn="99")]}}))
+    assert out.summary == "Decklist saved · 1 card came in as another printing"

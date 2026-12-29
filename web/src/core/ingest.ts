@@ -124,9 +124,10 @@ export function sourceLine(l: Pick<ReviewLine, 'raw' | 'name' | 'note' | 'status
 
 const SITE_NAMES: Record<string, string> = {
   archidekt: 'Archidekt', moxfield: 'Moxfield', mtggoldfish: 'MTGGoldfish', manabox: 'ManaBox', scryfall: 'Scryfall', mythichub: 'MythicHub',
+  moxgate: 'Moxgate',
 };
 /** The deck builders a link can come from, in prose. */
-export const DECK_SITES = 'Archidekt, Moxfield, MTGGoldfish, ManaBox, MythicHub or Scryfall';
+export const DECK_SITES = 'Archidekt, Moxfield, Moxgate, MTGGoldfish, ManaBox, MythicHub or Scryfall';
 
 export type DeckQuery =
   | { kind: 'search'; q: string }

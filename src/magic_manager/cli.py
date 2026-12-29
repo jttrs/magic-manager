@@ -3717,7 +3717,7 @@ def deck_import_deck_cmd(
                                                 "(you have them in hand). The deck is still NOT marked built — "
                                                 "run `mm deck compose <slug>` to pledge them."),
 ):
-    """Ingest a normalized deck (JSON) fetched from Moxfield/Archidekt/MTGGoldfish/ManaBox/Scryfall/MythicHub.
+    """Ingest a normalized deck (JSON) fetched from Moxfield/Archidekt/MTGGoldfish/ManaBox/Scryfall/MythicHub/Moxgate.
 
     The JSON is produced by ``scripts/import_deck.py <url>`` (which owns all the
     network I/O per the repo's sanctioned-wrapper rule); this command does NO

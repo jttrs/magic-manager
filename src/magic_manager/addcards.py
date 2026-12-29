@@ -225,7 +225,8 @@ def _fetch_missing_names(names: set[str], display: dict[str, str]) -> None:
     """Rare path: learn oracle ids via ONE collection call, then pull prints."""
     if not names:
         return
-    found, _ = scryfall.collection([{"name": display[n]} for n in sorted(names)])
+    found, unknown = scryfall.collection([{"name": display[n].split(" // ")[0]} for n in sorted(names)])
+    found += [c for i in unknown if i.get("name") and (c := scryfall.by_flavor_name(i["name"]))]
     _upsert(found)
     for oid in dict.fromkeys(c.get("oracle_id") for c in found if c.get("oracle_id")):
         try:
@@ -249,9 +250,9 @@ def _resolve_wants(wants: list[dict]) -> tuple[list[dict], list[str]]:
         _upsert(found)
         by_id.update(_load_ids(c["id"] for c in found))
 
-    # set + collector number
+    # set + collector number (also for an id Scryfall has retired)
     pairs = {(w["set"].lower(), w["cn"].lower()) for w in wants
-             if not w.get("sid") and w.get("set") and w.get("cn")}
+             if w.get("sid") not in by_id and w.get("set") and w.get("cn")}
     by_cn = _find_by_set_cn(pairs)
     miss_pairs = [p for p in sorted(pairs) if p not in by_cn]
     if miss_pairs:
@@ -260,11 +261,13 @@ def _resolve_wants(wants: list[dict]) -> tuple[list[dict], list[str]]:
         by_cn = _find_by_set_cn(pairs)
 
     def exact_card(w: dict) -> dict | None:
-        if w.get("sid"):
-            return by_id.get(w["sid"])
-        if w.get("set") and w.get("cn"):
-            return by_cn.get((w["set"].lower(), w["cn"].lower()))
-        return None
+        if w.get("sid") in by_id:
+            return by_id[w["sid"]]
+        hit = by_cn.get((w["set"].lower(), w["cn"].lower())) if w.get("set") and w.get("cn") else None
+        # Behind a retired id the number may be another card's now: the name decides.
+        if hit is not None and w.get("sid") and not parsers.name_matches_card(w.get("name"), hit):
+            return None
+        return hit
 
     # names (everything not resolved exactly)
     need = {w["name"].lower(): w["name"] for w in wants if exact_card(w) is None and w.get("name")}
@@ -469,7 +472,7 @@ def fetch_deck_payload(url: str, *, progress: Callable[[str], None] | None = Non
     # Moxfield is read by driving a browser on this machine, so hosted NOBODY may
     # (owner_machine "decks.moxfield_server" is off for everyone, admins included: the
     # companion reads Moxfield; refused here before anything runs). Hosted, the plain-HTTP
-    # fetches (Archidekt, MTGGoldfish, ManaBox, Scryfall) run with --no-browser +
+    # fetches (Archidekt, MTGGoldfish, ManaBox, Scryfall, Moxgate) run with --no-browser +
     # MM_NO_SERVER_BROWSER=1 so no server browser can open for anyone.
     from . import decksource, owner_machine
     browser_ok = owner_machine.allowed("decks.moxfield_server")

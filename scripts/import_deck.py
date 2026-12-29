@@ -1,4 +1,4 @@
-"""Fetch a deck from Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub and emit normalized cards.
+"""Fetch a deck from Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub / Moxgate and emit normalized cards.
 
 This is the NETWORK front door for deck import. It owns all external fetching (per
 the repo's sanctioned-wrapper rule: the CLI does no network except rate-limited
@@ -20,6 +20,8 @@ Per-source strategy (see the module-level design doc in decksource.py):
   - MYTHICHUB   — read from the deck's tab already open in Chrome (AppleScript;
                   the site's bot check refuses plain fetches, and we don't work
                   around it). A sleeping tab is reloaded in place.
+  - MOXGATE     — plain GET moxgate.com/api/shared-decks/{code}  (open JSON: the
+                  request a shared deck's page makes, a decklist text inside)
 
 Fallbacks that need no browser (always available if the above breaks):
   --file -/PATH  — pass through JSON the Moxfield BOOKMARKLET copied to clipboard.
@@ -108,6 +110,22 @@ def fetch_scryfall(deck_id: str) -> tuple[list[dict], str | None, str | None]:
     deck = scryfall.deck_export(deck_id)
     cards = _cards_or_empty(decksource.parse_scryfall(deck), isinstance(deck.get("entries"), dict) and not any(deck["entries"].values()))
     return cards, decksource.deck_name_scryfall(deck), None
+
+
+# ---------- Moxgate: open JSON of a shared deck ----------
+
+def fetch_moxgate(code: str) -> tuple[list[dict], str | None, str | None]:
+    if not (code.isascii() and code.isalnum()):
+        raise ValueError("That isn't a Moxgate share link (moxgate.com/d/<code>).")
+    try:
+        data = json.loads(_http_get(f"https://www.moxgate.com/api/shared-decks/{code}", accept="application/json"))
+    except urllib.error.HTTPError as e:
+        if e.code == 410:
+            raise RuntimeError("Moxgate says this deck is private now: its owner stopped sharing it.") from e
+        raise
+    deck = data.get("deck") or {}
+    p = decksource.payload_from_moxgate(deck)
+    return _cards_or_empty(p["cards"], deck.get("deckText") == ""), p["name"], p["author"]
 
 
 # ---------- Moxfield: Playwright authed context ----------
@@ -264,8 +282,8 @@ def fetch_from_file(path: str) -> tuple[list[dict], str | None, str | None]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Fetch a deck from Moxfield/Archidekt/MTGGoldfish.")
-    ap.add_argument("url", nargs="?", help="Deck URL (moxfield/archidekt/mtggoldfish/manabox/scryfall/mythichub).")
+    ap = argparse.ArgumentParser(description="Fetch a deck from a supported deck site.")
+    ap.add_argument("url", nargs="?", help=f"Deck URL ({'/'.join(s.key for s in decksource.DECK_SITES)}).")
     ap.add_argument("--file", help="Read normalized-cards JSON from a file, or '-' for stdin (bookmarklet path).")
     ap.add_argument("--fresh", action="store_true", help="Moxfield: force re-login (ignore persisted session).")
     ap.add_argument("--no-browser", action="store_true",
@@ -284,18 +302,8 @@ def main() -> int:
         deck_id = decksource.deck_id_from_url(args.url)
         print(f"import_deck: source={source} id={deck_id}", file=sys.stderr)
         try:
-            if source == "archidekt":
-                cards, name, author = fetch_archidekt(deck_id)
-            elif source == "mtggoldfish":
-                cards, name, author = fetch_mtggoldfish(deck_id)
-            elif source == "manabox":
-                cards, name, author = fetch_manabox(deck_id)
-            elif source == "scryfall":
-                cards, name, author = fetch_scryfall(deck_id)
-            elif source == "mythichub":
-                cards, name, author = fetch_mythichub(deck_id)
-            else:
-                cards, name, author = fetch_moxfield(deck_id, fresh=args.fresh)
+            options = {"fresh": args.fresh} if source == "moxfield" else {}
+            cards, name, author = globals()[f"fetch_{source}"](deck_id, **options)
         except (urllib.error.HTTPError, urllib.error.URLError) as e:
             print(f"import_deck: fetch failed: {e}", file=sys.stderr)
             return 1

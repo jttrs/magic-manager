@@ -77,7 +77,7 @@ class Deck:
     # Archidekt). NULL for hand-built decks, precons, and MTGGoldfish imports.
     author: str | None = None
     # V25: import provenance. source is the external builder the deck came from
-    # (moxfield|archidekt|mtggoldfish|manabox|scryfall|mythichub); source_deck_id is that
+    # (moxfield|archidekt|mtggoldfish|manabox|scryfall|mythichub|moxgate); source_deck_id is that
     # source's native deck id. Together they key a re-pull for dedup. NULL for
     # hand-built/precon decks and pre-V25 imports.
     source: str | None = None

@@ -101,6 +101,13 @@ def is_token_layout(layout: str | None) -> bool:
     return layout in TOKEN_LAYOUTS
 
 
+def owned_finishes(finishes: list[str]) -> list[str]:
+    """Scryfall ``finishes`` → the finishes we record, where etched counts as foil;
+    ``["nonfoil"]`` when none is listed."""
+    ours = ("foil" if f == "etched" else f for f in finishes)
+    return list(dict.fromkeys(f for f in ours if f in ("nonfoil", "foil"))) or ["nonfoil"]
+
+
 def decode_json_list(v: Any) -> list[str]:
     """Coerce a card-row value to a list of strings.
 

@@ -1,5 +1,5 @@
 """Read a deck from an external builder (Moxfield / Archidekt / MTGGoldfish /
-ManaBox / Scryfall / MythicHub) into the local DB.
+ManaBox / Scryfall / MythicHub / Moxgate) into the local DB.
 
 This is the **offline core**: source detection, per-source payload → normalized
 cards, and the shared orchestrator that resolves those cards against Scryfall and
@@ -34,12 +34,29 @@ from __future__ import annotations
 import html
 import re
 import uuid
-from typing import Literal
+from typing import NamedTuple
 from urllib.parse import urlparse
 
-from . import db, decks as decks_mod, scryfall, util
+from . import db, decks as decks_mod, parsers, scryfall, util
 
-Source = Literal["moxfield", "archidekt", "mtggoldfish", "manabox", "scryfall", "mythichub"]
+
+class DeckSite(NamedTuple):
+    key: str    # decks.source, and the ``deck-import/<key>`` scraper
+    name: str
+    host: str   # matched with its subdomains
+
+
+# The ONE list of deck sites. Adding one: the "Adding a deck site" checklist in
+# .claude/skills/import-deck/SKILL.md.
+DECK_SITES = (
+    DeckSite("archidekt", "Archidekt", "archidekt.com"),
+    DeckSite("mtggoldfish", "MTGGoldfish", "mtggoldfish.com"),
+    DeckSite("manabox", "ManaBox", "manabox.app"),
+    DeckSite("scryfall", "Scryfall", "scryfall.com"),
+    DeckSite("moxfield", "Moxfield", "moxfield.com"),
+    DeckSite("mythichub", "MythicHub", "mythichub.com"),
+    DeckSite("moxgate", "Moxgate", "moxgate.com"),
+)
 
 # ---------------------------------------------------------------------------
 # Board vocab — the target is deck_cards' CHECK set (decks._ALLOWED_BOARDS):
@@ -107,30 +124,33 @@ MYTHICHUB_ROLE_BOARD_MAP = {
     "COMMANDER": "commander",
 }
 
+# Moxgate's decklist text heads each section with one of these lines (the names its
+# own deck editor writes). An unknown heading stops the import, as for MythicHub.
+MOXGATE_SECTION_BOARD_MAP = {
+    "commander": "commander",
+    "companion": "companion",
+    "deck": "main",
+    "sideboard": "side",
+    "maybeboard": "maybe",
+    "tokens": "token",
+}
+# Not a set: ``(MOX) qza3zc`` is Moxgate's own card id, written when the deck names a
+# card without choosing a printing.
+_MOXGATE_NO_PRINTING = "mox"
+
 
 # ---------------------------------------------------------------------------
 # Source detection
 # ---------------------------------------------------------------------------
 
-def source_of(url_or_id: str) -> Source:
+def source_of(url_or_id: str) -> str:
     """Classify a deck URL by host. Raises ValueError if not one we support."""
-    host = (urlparse(url_or_id).netloc or "").lower()
-    if "moxfield.com" in host:
-        return "moxfield"
-    if "archidekt.com" in host:
-        return "archidekt"
-    if "mtggoldfish.com" in host:
-        return "mtggoldfish"
-    if "manabox.app" in host:
-        return "manabox"
-    if "scryfall.com" in host:
-        return "scryfall"
-    if host == "mythichub.com" or host.endswith(".mythichub.com"):
-        return "mythichub"
-    raise ValueError(
-        f"unrecognized deck source in {url_or_id!r}; expected a moxfield.com / "
-        f"archidekt.com / mtggoldfish.com / manabox.app / scryfall.com / mythichub.com URL"
-    )
+    host = (urlparse(url_or_id).hostname or "").lower()
+    for site in DECK_SITES:
+        if host == site.host or host.endswith("." + site.host):
+            return site.key
+    raise ValueError(f"unrecognized deck source in {url_or_id!r}; expected a "
+                     f"{' / '.join(s.host for s in DECK_SITES)} URL")
 
 
 def deck_id_from_url(url: str) -> str:
@@ -142,6 +162,7 @@ def deck_id_from_url(url: str) -> str:
     ManaBox:     manabox.app/decks/<base64url-id>
     Scryfall:    scryfall.com/@<user>/decks/<uuid>
     MythicHub:   mythichub.com/decks/<uuid>
+    Moxgate:     moxgate.com/d/<share code>
 
     The id is the segment immediately AFTER the ``decks``/``deck`` marker (so a
     trailing ``/primer`` etc. doesn't get mistaken for the id, and Scryfall's
@@ -155,7 +176,7 @@ def deck_id_from_url(url: str) -> str:
         raise ValueError(f"no deck id found in {url!r}")
     seg = parts[-1]
     for i, p in enumerate(parts):
-        if p.lower() in ("decks", "deck") and i + 1 < len(parts):
+        if p.lower() in ("decks", "deck", "d") and i + 1 < len(parts):
             seg = parts[i + 1]
             break
     try:
@@ -298,13 +319,11 @@ def parse_mtggoldfish(text: str) -> list[dict]:
     than write a new parser, then lift each Entry into the normalized schema.
     Section headers (Sideboard:, Commander:) are honored via Entry.section.
     """
-    from . import parsers as _parsers
-
-    result = _parsers.parse_text(text)
+    result = parsers.parse_text(text)
     out: list[dict] = []
     for e in result.entries:
         out.append(_norm(
-            e.qty, _parsers.board_for(e.section),
+            e.qty, parsers.board_for(e.section),
             "foil" if e.foil else "nonfoil",
             set_code=e.set, collector_number=e.collector_number, name=e.name,
         ))
@@ -442,6 +461,49 @@ def payload_from_mythichub(deck: dict) -> dict:
             "author": (deck.get("owner") or {}).get("username"), "cards": parse_mythichub(deck)}
 
 
+def parse_moxgate(deck: dict) -> list[dict]:
+    """Moxgate shared deck (``/api/shared-decks/<code>`` → ``deck``) → normalized
+    cards.
+
+    ``deckText`` is ``<qty> Name (SET) CN`` lines under section headings, read line
+    by line with the shared ``parsers.parse_text``. Three things are Moxgate's own:
+    a ``★`` touching the collector number belongs to it (Scryfall numbers those
+    printings ``304★``; they are foil), ``(MOX) <id>`` means no printing was chosen,
+    and no other line says its finish. Raises ``ValueError`` on a heading or line we
+    don't know: guessing would move cards to the wrong board.
+    """
+    out: list[dict] = []
+    board = "main"
+    for raw in str(deck.get("deckText") or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if not line[0].isdigit():
+            known = MOXGATE_SECTION_BOARD_MAP.get(line.rstrip(":").lower())
+            if known is None:
+                raise ValueError(f"Moxgate put cards in an unknown section ({line})")
+            board = known
+            continue
+        entries = parsers.parse_text(line).entries
+        if not entries:
+            raise ValueError(f"Moxgate listed a card in an unknown section format ({line})")
+        e = entries[0]
+        set_code, cn = e.set, e.collector_number
+        if set_code == _MOXGATE_NO_PRINTING:
+            set_code = cn = None
+        elif cn and line.endswith(cn + "★"):
+            cn += "★"
+        out.append(_norm(e.qty, board, "foil" if e.foil else "nonfoil",
+                         set_code=set_code, collector_number=cn, name=e.name))
+    return out
+
+
+def payload_from_moxgate(deck: dict) -> dict:
+    """A Moxgate shared deck → the normalized deck payload."""
+    return {"source": "moxgate", "id": deck.get("code"), "name": deck.get("name"),
+            "author": deck.get("handle"), "cards": parse_moxgate(deck)}
+
+
 PARSERS = {
     "moxfield": parse_moxfield,
     "archidekt": parse_archidekt,
@@ -449,6 +511,7 @@ PARSERS = {
     "manabox": parse_manabox,
     "scryfall": parse_scryfall,
     "mythichub": parse_mythichub,
+    "moxgate": parse_moxgate,
 }
 
 
@@ -535,7 +598,48 @@ def _resolve_cards(cards: list[dict]) -> tuple[dict, dict, dict, list[str]]:
     by_sid, by_setcn, by_name, warnings = scryfall.resolve_identifiers(
         id_idents, setcn_idents, name_idents
     )
+    _retry_missed(cards, by_sid, by_setcn, by_name, warnings)
     return by_sid, by_setcn, by_name, warnings
+
+
+def _retry_missed(cards: list[dict], by_sid: dict, by_setcn: dict, by_name: dict, warnings: list[str]) -> None:
+    """Look up the cards whose best key found nothing by their other keys, so a
+    retired Scryfall id or a wrong number doesn't drop the card from the deck. The
+    indexes are filled in place; a card found this way gets a warning naming the
+    printing it came in as."""
+    missed = [c for c in cards if _best_key_missed(c, by_sid, by_setcn)]
+    if not missed:
+        return
+    setcn = {(c["set"].lower(), str(c["collector_number"])) for c in missed
+             if c.get("scryfall_id") and c.get("set") and c.get("collector_number")}
+    names = {c["name"].lower(): c["name"] for c in missed if c.get("name")}
+    _, more_setcn, more_name, _ = scryfall.resolve_identifiers(
+        [], [{"set": s, "collector_number": n} for s, n in sorted(setcn)],
+        [{"name": n} for _, n in sorted(names.items())])
+    for index, more in ((by_setcn, more_setcn), (by_name, more_name)):
+        for key, card in more.items():
+            if key not in index or util.is_token_layout(index[key].get("layout")):
+                index[key] = card
+    for c in missed:
+        card = _match(c, by_sid, by_setcn, by_name)
+        if card is not None and _other_printing(c, card):
+            warnings.append(f"{c.get('name')}: the listed printing isn't on Scryfall, so it came in as "
+                            f"{(card.get('set') or '').upper()} {card.get('collector_number')}")
+
+
+def _best_key_missed(c: dict, by_sid: dict, by_setcn: dict) -> bool:
+    """Whether the key that names this card's printing (its id, else set + number)
+    found nothing. A card listed by name alone names no printing."""
+    if c.get("scryfall_id"):
+        return c["scryfall_id"] not in by_sid
+    return bool(c.get("set") and c.get("collector_number")
+                and (c["set"].lower(), str(c["collector_number"])) not in by_setcn)
+
+
+def _other_printing(c: dict, card: dict) -> bool:
+    """Whether ``card`` isn't the set + number the deck listed."""
+    return ((c.get("set") or "").lower(), str(c.get("collector_number") or "").lower()) != (
+        (card.get("set") or "").lower(), str(card.get("collector_number") or "").lower())
 
 
 def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
@@ -567,7 +671,8 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
     ``created_by_ingest_id`` (V35) links a NEWLY created deck to the import event
     that added its cards in the same add, so reverting that import deletes it.
 
-    Returns ``{"slug", "created", "added", "updated", "not_found", "warnings"}``,
+    Returns ``{"slug", "created", "added", "updated", "not_found", "swapped", "warnings"}``
+    (``swapped`` = how many listed printings came in as another one),
     plus ``"replaced": bool``; or ``{"duplicate": True, "existing_slug", "source",
     "source_deck_id"}`` on a refused re-pull.
     """
@@ -607,7 +712,7 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
             decks_mod.deck_replace_cards(slug, conn=conn)
             replaced = True
 
-        added = updated = 0
+        added = updated = swapped = 0
         not_found: list[dict] = []
         for c in cards:
             card = _match(c, by_sid, by_setcn, by_name)
@@ -618,12 +723,13 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
                     "reason": "unresolved against Scryfall",
                 })
                 continue
+            swapped += _best_key_missed(c, by_sid, by_setcn) and _other_printing(c, card)
             sid = card["id"]
             board = c["board"]
             if (board == "main" and (c.get("category") or "").lower() in _ARCHIDEKT_TOKEN_CATEGORIES
                     and util.is_token_layout(card.get("layout"))):
                 board = "token"
-            r = decks_mod.deck_add_card(slug, sid, board, c["finish"], c["qty"], keep_exact=sid in pinned, conn=conn)
+            r = decks_mod.deck_add_card(slug, sid, board, _fit_finish(c["finish"], card), c["qty"], keep_exact=sid in pinned, conn=conn)
             if r["action"] == "inserted":
                 added += 1
             else:
@@ -632,8 +738,17 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
     return {
         "slug": slug, "created": created, "replaced": replaced,
         "added": added, "updated": updated,
-        "not_found": not_found, "warnings": warnings,
+        "not_found": not_found, "swapped": swapped, "warnings": warnings,
     }
+
+
+def _fit_finish(finish: str, card: dict) -> str:
+    """``finish``, or the one the printing exists in when it doesn't come in that
+    (text lists rarely say a foil-only printing is foil)."""
+    if not card.get("finishes"):
+        return finish
+    made = util.owned_finishes(card["finishes"])
+    return finish if finish in made else made[0]
 
 
 def _match(c: dict, by_sid: dict, by_setcn: dict, by_name: dict) -> dict | None:
@@ -641,11 +756,12 @@ def _match(c: dict, by_sid: dict, by_setcn: dict, by_name: dict) -> dict | None:
     if sid and sid in by_sid:
         return by_sid[sid]
     setc, cn = c.get("set"), c.get("collector_number")
+    nm = c.get("name")
     if setc and cn:
         hit = by_setcn.get((setc.lower(), str(cn)))
-        if hit is not None:
+        # Behind a retired id the number may be another card's now: the name decides.
+        if hit is not None and not (sid and not parsers.name_matches_card(nm, hit)):
             return hit
-    nm = c.get("name")
     if nm:
         return by_name.get(nm.lower())
     return None
