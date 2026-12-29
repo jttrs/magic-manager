@@ -107,6 +107,9 @@ Small PRs, one per item.
     `schinesealtart` zhs prints in `5ed`/`6ed`/`7ed`/`usg`/`inv`/`por`, `mir` 120†.
   - Finish-split core sets `7ed`–`10e`; rarity `special` sheets (`tsb`, `mps`, `mp2`, `tsr`) are
     selectable via the `missing_rarities` preference but off by default.
+  - Bonus sets not fully synced in the owner's catalog (2026-12-28): `h1r` has 5 of 40 prints, `g18`
+    none of 5. MH2 and M19 leave the rest out until `mm set sync h1r` / `g18`; Collection's "read"
+    check looks only at the family's own set, so it doesn't say so.
 - **Set-doc code fixes:** `ktk` Arena `Ny` prints aren't detected as digital; `jmp`'s `ajmp`
   (a `set_codes` proposal exists); `pusg`, `pptk`. The datestamped drop
   (`missing.drop_datestamped_with_sibling`) matches name + treatment, not art, so alt-art
@@ -122,8 +125,7 @@ Small PRs, one per item.
     `pf27`/`pw27` are left undocumented by design.
   - Owner to decide which of the others, if any, need a doc.
 - **Per-family rule switches, leftovers** (#236 review): the Serialized kind's Include is vetoed by
-  shipped hard rules matching serialized prints while *Customize by family* is off; family rules
-  apply to Collection and missing lists but not to generated checklists (`mm set master-list`);
+  shipped hard rules matching serialized prints while *Customize by family* is off;
   `set_targets.include_variants` stores only the group switch, not per-kind choices; scene-panel
   prints ignore Hide in Collection; a hand-typed cross-family `treatment=preferred` selector refuses
   more often. Tests missing: hosted cross-user Collection/missing output, `FamilyRulesSettings`

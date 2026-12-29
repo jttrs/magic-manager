@@ -136,6 +136,13 @@ def test_hidden_japan_showcase_leaves_missing_lists_too(fam):
     assert "japan" not in _missing()
 
 
+@pytest.mark.parametrize("treatment_class", ["preferred", "collectible-alt", "alt", "any-alt"])
+def test_serialized_is_never_missing_even_when_shown(fam, treatment_class):
+    cp.set_variant_kind("serialized", "show")
+    assert "serial" in _collection()
+    assert "serial" not in _missing(treatment_class=treatment_class)
+
+
 def test_hiding_white_border_hides_white_bordered_sets_too(fam, tmp_path):
     cp.set_variant_kind("white_border", "hide")
     assert "white_set" not in _collection() and "white_set" not in _missing()

@@ -133,7 +133,8 @@ def _worth_listing(
     rows: list[sel_mod.MaterializedRow], code: str,
 ) -> list[sel_mod.MaterializedRow]:
     """Only printings that belong to the family (``family_prints``, the rule Collection
-    and checklists share), minus the foils that never count as missing."""
+    and checklists share), minus the foils that never count as missing and serialized
+    prints (never listed, even when the user shows them)."""
     if not rows:
         return rows
     anchor = sets_mod.family_root(code) or code
@@ -141,7 +142,8 @@ def _worth_listing(
         anchor, _family_codes_for(code), for_missing=True,
         tokens=_prefs.get().tokens_in_missing == "include")
     return [r for r in rows
-            if family.belongs(r.card) and not family_prints.never_missing(r.card, anchor)]
+            if family.belongs(r.card) and not sel_mod._is_digital_only(r.card)
+            and not family_prints.never_missing(r.card, anchor)]
 
 
 def _collapse_foil_twins(
