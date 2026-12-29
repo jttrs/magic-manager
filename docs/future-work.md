@@ -173,6 +173,12 @@ Small PRs, one per item.
   and `recipes.catalog` ~0.5 s on the owner's data (0.13 / 0.26 s before) because
   `printing_policy.shown` reads every local printing of every deck card (~28k rows) to pick the
   cheapest. Ranking in SQL was no faster; only a cache keyed on the catalog's prices would help.
+- **API wrappers on Linux — cached answers fail:** the seven cached wrappers (`scryfall.sh`, `edhrec.sh`,
+  `manapool.sh`, `spellbook.sh`, `tcgcsv.sh`, `tcgapi.sh`, `ebay.sh`) read a file's age with
+  `stat -f %m … || stat -c %Y …`; GNU `stat -f` prints file-system text first, so a cache hit exits 1
+  (`File: unbound variable`). macOS, and so the home server, is fine; the Docker image isn't. Try `stat -c` first.
+- **A test that reaches Scryfall:** `tests/test_card_functions.py::test_coverage_script_exit_3_on_tags_or_scryfall_failure`
+  stubs `scryfall.search` but still calls the real wrapper; it fails with no network and an empty cache.
 - **Card-function catalog, later** (`docs/card-functions.md`).
   Every planned family is in; add another the same way (`card-functions-author`).
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
