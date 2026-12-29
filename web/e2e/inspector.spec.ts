@@ -1,5 +1,6 @@
-import type { Page } from '@playwright/test';
-import { COLLECTION_ALL_URL, COLLECTION_URL, expect, test } from './support';
+import type { Locator, Page } from '@playwright/test';
+import partners from './fixtures/ranking-top-partners.json' with { type: 'json' };
+import { COLLECTION_ALL_URL, COLLECTION_URL, expect, fixtures, mockApi, test } from './support';
 
 /** The names of the first `n` cards in the Collection grid, in their shown order. */
 async function firstNames(page: Page, n: number): Promise<string[]> {
@@ -113,4 +114,122 @@ test('stepping scrolls the sheet along, so the card you stepped to is on screen 
   await expect(page.getByRole('button', { name: `Inspect ${last}` }).last()).toBeInViewport();
   // …because the sheet itself scrolled to follow the steps.
   expect(await sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
+/** Everything a tab can be asked to hold: a year of prices, a long similar list, 25 built decks. */
+async function mockFull(page: Page) {
+  const base = fixtures.deckDetail.cards.find((c) => c.board === 'main')!.printing;
+  const points = (k: number) => Array.from({ length: 300 }, (_, i) => ({ day: new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString().slice(0, 10), usd: +(k + Math.sin(i / 20) * 0.1).toFixed(2) }));
+  const similar = Array.from({ length: 48 }, (_, i) => ({ printing: { ...base, scryfall_id: `s${i}`, oracle_id: `o-s${i}`, name: `Similar Card With A Rather Long Name ${i}` }, owned: 2, free: 1, same: false, shared: ['Gain life'] }));
+  const decks = Array.from({ length: 25 }, (_, i) => ({ slug: `d${i}`, name: `Built Deck Number ${i}`, finish: 'nonfoil', count: 1 }));
+  await mockApi(page, {
+    '/api/cards/': (u) => {
+      if (u.pathname.endsWith('/prices')) return { json: { scryfall_id: 'x', presale_dropped: true, series: [{ finish: 'nonfoil', points: points(1) }, { finish: 'foil', points: points(4) }] } };
+      if (u.pathname.endsWith('/similar')) return { json: { synced: true, functions: ['Gain life', 'Draw cards'], more: false, cards: similar.slice(0, Number(u.searchParams.get('limit'))) } };
+      if (u.pathname.endsWith('/holdings')) return { json: { scryfall_id: 'x', owned: { nonfoil: 30, foil: 2 }, pledged: { nonfoil: 25 }, free: { nonfoil: 5, foil: 2 }, decks, other_printings_owned: 3 } };
+      if (u.pathname.endsWith('/floors')) return { json: { live: false, floors: [{ scryfall_id: 'x', oracle_id: 'o', name: 'X', nonfoil: { usd: 0.5, set_code: 'm21', collector_number: '3', scryfall_id: 'loc' }, foil: { usd: 1.5, set_code: 'sld', collector_number: '1234', scryfall_id: 'loc2' } }] } };
+      return { status: 404, json: { detail: 'none' } };
+    },
+  });
+}
+
+/** How far the inspector's paper, body, tab row, open tab and its rows run past their boxes. */
+const overflow = (view: Locator) => view.evaluate((el) => {
+  const paper = el.parentElement!;
+  const panel = el.querySelector<HTMLElement>('[role=tabpanel][data-state=active]')!;
+  const box = panel.getBoundingClientRect();
+  const list = el.querySelector<HTMLElement>('[role=tablist]')!;
+  return {
+    paper: paper.scrollHeight - paper.clientHeight,
+    view: el.scrollHeight - el.clientHeight,
+    sideways: Math.max(paper.scrollWidth - paper.clientWidth, list.scrollWidth - list.clientWidth),
+    panels: [...el.querySelectorAll('[role=tabpanel]')].filter((p) => p.scrollHeight > p.clientHeight).length,
+    cutRows: [...panel.querySelectorAll('li, tr')].filter((r) => {
+      const b = r.getBoundingClientRect();
+      return b.height > 0 && (b.bottom > box.bottom + 0.5 || b.right > box.right + 0.5);
+    }).length,
+  };
+});
+const FITS = { paper: 0, view: 0, sideways: 0, panels: 0, cutRows: 0 };
+
+for (const [width, height] of [[1600, 900], [1440, 780], [1280, 640], [800, 700], [390, 700]]) {
+  test(`at ${width}×${height} the inspector never scrolls, on any tab`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockFull(page);
+    await page.goto(COLLECTION_URL);
+    await page.getByRole('article').first().getByRole('button', { name: /^Inspect / }).click();
+    const dialog = page.getByRole('dialog');
+    const view = dialog.locator('.card-viewer');
+    const ready = {
+      'Price history': dialog.getByRole('slider', { name: 'Day' }),
+      'Similar cards': dialog.getByRole('tabpanel').getByRole('listitem').first(),
+      'Your copies': dialog.getByRole('tabpanel').getByRole('listitem').first(),
+      Functions: dialog.getByRole('tabpanel').getByText('Gain life · Draw cards'),
+    };
+    await expect(dialog.getByText('30 nonfoil · 2 ✦ foil · 7 unused')).toBeVisible();
+    for (const [name, content] of Object.entries(ready)) {
+      await dialog.getByRole('tab', { name }).click();
+      await expect(content).toBeVisible();
+      expect(await overflow(view), name).toEqual(FITS);
+    }
+  });
+}
+
+for (const [width, height] of [[1280, 640], [390, 700]]) {
+  test(`at ${width}×${height} a partner pairing never scrolls either`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockFull(page);
+    await page.route('**/api/explore/ranking?*', (r) => r.fulfill({ json: partners }));
+    await page.goto('/explore?mode=rankings');
+    await page.getByRole('button', { name: /Inspect Frodo/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    for (const name of ['Frodo', 'Sam']) {
+      await dialog.getByRole('tab', { name }).click();
+      await expect(dialog.getByText('You also own 3 copies in other printings.')).toBeVisible();
+      await expect(dialog.getByRole('tabpanel').getByRole('listitem').first()).toBeVisible();
+      expect(await overflow(dialog.locator('.card-viewer')), name).toEqual(FITS);
+    }
+  });
+}
+
+test('the chosen tab stays while stepping, and →/← still step after clicking a tab', async ({ page }) => {
+  await page.goto(COLLECTION_URL);
+  const { first, second } = await inspectFirst(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Your copies' }).click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog', { name: second })).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'Your copies' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('dialog', { name: first })).toBeVisible();
+  // Closed and reopened: still on it.
+  await page.keyboard.press('Escape');
+  await page.getByRole('article').first().getByRole('button', { name: `Inspect ${first}` }).click();
+  await expect(dialog.getByRole('tab', { name: 'Your copies' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the arrows on a focused tab switch tabs, not cards', async ({ page }) => {
+  await page.goto(COLLECTION_URL);
+  const { first } = await inspectFirst(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Price history' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('tab', { name: 'Similar cards' })).toBeFocused();
+  await expect(dialog.getByRole('tab', { name: 'Similar cards' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('dialog', { name: first })).toBeVisible();
+});
+
+test('opening focuses the sheet, so a stray Enter never earmarks the card', async ({ page }) => {
+  let saves = 0;
+  await page.route('**/api/earmarks/cards**', (r) => {
+    if (r.request().method() === 'PUT') saves++;
+    return r.fulfill({ json: [] });
+  });
+  await page.goto(COLLECTION_URL);
+  const { first } = await inspectFirst(page);
+  const dialog = page.getByRole('dialog', { name: first });
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Earmark', exact: true })).toBeVisible();
+  expect(saves).toBe(0);
 });

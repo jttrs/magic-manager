@@ -34,7 +34,9 @@ test('card inspector lists its functions and Scryfall tags', async ({ page }) =>
   await page.goto(COMPARE_URL);
   const signet = card('Arcane Signet');
   await page.locator('section[aria-labelledby="col-both"]').getByRole('button', { name: `Inspect ${signet.name}` }).first().click();
-  const tags = page.getByRole('dialog', { name: signet.name }).getByRole('list', { name: 'Scryfall tags' });
+  const dialog = page.getByRole('dialog', { name: signet.name });
+  await dialog.getByRole('tab', { name: 'Functions' }).click();
+  const tags = dialog.getByRole('list', { name: 'Scryfall tags' });
   await expect(tags).toBeVisible();
   for (const t of signet.oracle_tags) await expect(tags).toContainText(t.label);
   await expect(page.getByText(signet.functions.map(label).join(' · '), { exact: true })).toBeVisible();

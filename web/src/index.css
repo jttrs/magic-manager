@@ -84,6 +84,7 @@
   --container-dialog-sm: var(--dialog-sm);
   --container-dialog-md: var(--dialog-md);
   --container-dialog-lg: var(--dialog-lg);
+  --container-dialog-xl: var(--dialog-xl);
 
   /* A Magic card's face and corner (aspect-card, rounded-card). */
   --aspect-card: var(--card-aspect);
@@ -260,6 +261,57 @@
 
   .list-row[aria-current='true'] {
     background: var(--theme-highlight);
+  }
+
+  /* The card inspector: one static view (art and actions left, facts and tabs right), never
+     scrolled. The paper around it has `overflow-y: auto` ONLY as a safety valve for windows
+     shorter than the minimum height (zoomed-in screens, landscape phones); wherever
+     --viewer-h fits there is no scrollbar. Phones stack it, and the two column wrappers
+     dissolve so their parts take named areas. */
+  .card-viewer {
+    --viewer-h: max(36rem, min(48rem, 100dvh - 1.5rem));
+    --viewer-art-h: 11rem;
+    --viewer-art-w: calc(var(--viewer-art-h) * var(--card-aspect));
+
+    display: grid;
+    height: var(--viewer-h);
+    grid-template:
+      'head head' auto
+      'art actions' auto
+      'facts facts' auto
+      'tabs tabs' minmax(0, 1fr)
+      / auto minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .card-viewer-side {
+    display: contents;
+  }
+
+  .card-viewer-art {
+    grid-area: art;
+    width: var(--viewer-art-w);
+    margin-inline: auto;
+    flex-shrink: 0;
+  }
+
+  @media (width >= 40rem) {
+    .card-viewer {
+      --viewer-h: max(30rem, min(var(--dialog-viewer-h), 100dvh - 1.5rem));
+      --viewer-art-h: min(30.65rem, var(--viewer-h) - 13.5rem);
+
+      grid-template: minmax(0, 1fr) / max(15rem, var(--viewer-art-w)) minmax(0, 1fr);
+      gap: 1.5rem;
+      padding: 1.25rem;
+    }
+
+    .card-viewer-side {
+      display: flex;
+      min-width: 0;
+      min-height: 0;
+      flex-direction: column;
+    }
   }
 }
 

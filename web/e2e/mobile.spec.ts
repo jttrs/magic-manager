@@ -21,12 +21,16 @@ test('phones: controls collapse into a disclosure once inputs are set', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test('phones: the card inspector keeps View on to one row', async ({ page }) => {
+test('phones: the card inspector names each View on link inside its cell', async ({ page }) => {
   await page.goto(COLLECTION_URL);
   await page.getByRole('button', { name: /^Inspect / }).first().click();
-  const viewOn = page.getByRole('dialog').getByRole('navigation', { name: 'View on' });
-  const first = await viewOn.getByRole('link').first().boundingBox();
-  const explorer = await viewOn.getByRole('link', { name: 'Explorer' }).boundingBox();
-  expect(Math.abs(first!.y - explorer!.y)).toBeLessThan(2);
+  const links = page.getByRole('dialog').getByRole('navigation', { name: 'View on' }).getByRole('link');
+  await expect(links).toHaveText([/^Explorer/, /^Scryfall/, /^EDHREC/, /^TCGplayer/]);
+  expect(await links.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).length)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  // The art is small on a phone: a tap enlarges it, another puts it back.
+  await page.getByRole('button', { name: /^Enlarge / }).click();
+  await page.getByRole('button', { name: 'Close enlarged card' }).click();
+  await expect(page.getByRole('button', { name: 'Close enlarged card' })).toHaveCount(0);
 });

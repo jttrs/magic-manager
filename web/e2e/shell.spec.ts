@@ -92,7 +92,7 @@ test('sheet header is compact: no printed title, no stats text in the header str
   await expect(page.getByText('Long-running work runs in the background; progress streams live.')).toHaveCount(0);
 });
 
-test('card inspector: Value + Cheapest rows, recheck without naming a vendor, one View on row', async ({ page }) => {
+test('card inspector: Value + Cheapest rows, recheck without naming a vendor, a View on grid', async ({ page }) => {
   await page.route('**/api/cards/floors', (r) => {
     const body = r.request().postDataJSON() as { scryfall_ids: string[]; live: boolean };
     return r.fulfill({ json: { live: body.live, floors: [{ scryfall_id: body.scryfall_ids[0], oracle_id: 'o', name: 'X', nonfoil: { usd: 0.5, set_code: 'm21', collector_number: '3', scryfall_id: 'loc' }, foil: null }] } });
@@ -107,15 +107,12 @@ test('card inspector: Value + Cheapest rows, recheck without naming a vendor, on
   await expect(dialog.getByRole('button', { name: 'Recheck for cheapest' })).toBeVisible();
 
   const viewOn = dialog.getByRole('navigation', { name: 'View on' });
-  const scryfall = await viewOn.getByRole('link', { name: /^Scryfall/ }).boundingBox();
-  const edhrec = await viewOn.getByRole('link', { name: /^EDHREC/ }).boundingBox();
-  const tcg = await viewOn.getByRole('link', { name: /^TCGplayer/ }).boundingBox();
-  const explorer = await viewOn.getByRole('link', { name: 'Explorer' }).boundingBox();
-  const row = await viewOn.boundingBox();
-  expect(Math.abs(scryfall!.y - explorer!.y)).toBeLessThan(2);               // one row
-  expect(scryfall!.x).toBeLessThan(edhrec!.x);                                // Scryfall · EDHREC · TCGplayer
-  expect(edhrec!.x).toBeLessThan(tcg!.x);
-  expect(explorer!.x - (tcg!.x + tcg!.width)).toBeGreaterThan(16);           // Explorer pushed to the right …
-  expect(Math.abs(explorer!.x + explorer!.width - (row!.x + row!.width))).toBeLessThan(10); // … to the row's end
+  await expect(viewOn.getByRole('link')).toHaveText([/^Explorer/, /^Scryfall/, /^EDHREC/, /^TCGplayer/]);
+  const [explorer, scryfall, edhrec, tcg] = await Promise.all((await viewOn.getByRole('link').all()).map(async (l) => (await l.boundingBox())!));
+  expect(Math.abs(explorer.y - scryfall.y)).toBeLessThan(2);                   // two columns, two rows
+  expect(Math.abs(edhrec.y - tcg.y)).toBeLessThan(2);
+  expect(edhrec.y).toBeGreaterThan(explorer.y);
+  expect(Math.abs(explorer.x - edhrec.x)).toBeLessThan(2);
+  expect(Math.abs(explorer.width - tcg.width)).toBeLessThan(2);
   await expect(viewOn.getByRole('link', { name: 'Explorer' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });

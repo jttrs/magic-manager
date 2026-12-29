@@ -16,7 +16,7 @@ test('the card inspector charts this printing, one line per finish, for the peri
   await mockApi(page, { '/api/cards/': (url) => (url.pathname.endsWith('/prices') ? { json: prices } : { status: 404, json: { detail: 'none' } }) });
   await page.goto(COLLECTION_URL);
   await page.getByRole('article').first().getByRole('button', { name: /^Inspect / }).click();
-  const section = page.getByRole('dialog').getByRole('region', { name: 'Price history' });
+  const section = page.getByRole('dialog').getByRole('tabpanel', { name: 'Price history' });
   const chart = section.getByRole('img', { name: /Nonfoil: \$1\.00 to \$4\.00.*Foil: \$5\.00 to \$6\.00/ });
   await expect(chart).toBeVisible();
   await expect(section.getByText('Prices from before this printing’s release are left out.')).toBeVisible();
@@ -26,8 +26,17 @@ test('the card inspector charts this printing, one line per finish, for the peri
   await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
   await expect(section.getByText(/Mar 5, 2026 · Nonfoil \$4\.00 · ✦ Foil \$6\.00/)).toBeVisible();
 
-  await section.getByText('All 3 dates').click();
-  await expect(section.getByRole('row', { name: /Feb 5, 2026 \$2\.00 \$5\.00/ })).toBeVisible();
+  // The keyboard reads any day, without stepping to another card; there is no table of dates here.
+  await expect(section.getByText(/All \d+ dates/)).toHaveCount(0);
+  const name = (await page.getByRole('dialog').getByRole('heading', { level: 2 }).textContent())!;
+  const day = section.getByRole('slider', { name: 'Day' });
+  await day.focus();
+  await day.press('ArrowLeft');
+  await expect(day).toHaveAttribute('aria-valuetext', 'Feb 5, 2026 · Nonfoil $2.00 · ✦ Foil $5.00');
+  await day.press('Home');
+  await expect(day).toHaveAttribute('aria-valuenow', '0');
+  await expect(section.getByText(/Jan 5, 2026 · Nonfoil \$1\.00/)).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toHaveText(name);
 
   await section.getByRole('radio', { name: '3 months' }).click();
   await expect(section.getByRole('radio', { name: '3 months' })).toBeChecked();
@@ -53,6 +62,8 @@ test('Collection charts what the copies you own in the shown families were worth
   await expect(dialog.getByText('+$20.00 (+20%)')).toBeVisible();
   await expect(dialog.getByText(/Follows the 10 of your 12 printings/)).toBeVisible();
   expect(asked[0]).toBe('?families=blb&window=1y');
+  await dialog.getByText('All 3 dates').click();
+  await expect(dialog.getByRole('row', { name: /Feb 5, 2026 \$90\.00/ })).toBeVisible();
 
   await dialog.getByRole('radio', { name: 'All' }).click();
   await expect(dialog.getByText('−$20.00 (−20%)')).toBeVisible();

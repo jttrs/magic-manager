@@ -59,8 +59,10 @@ test('partner commanders show both cards: one in front, the partner peeking from
   await row.getByRole('button', { name: /Inspect Frodo/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('img')).toHaveCount(2);
-  await expect(dialog.getByRole('region', { name: 'Frodo, Adventurous Hobbit' })).toBeVisible();
-  await expect(dialog.getByRole('region', { name: 'Sam, Loyal Attendant' })).toBeVisible();
+  // Each card of the pairing has its own tab.
+  await expect(dialog.getByRole('tab')).toHaveText(['Frodo', 'Sam']);
+  await dialog.getByRole('tab', { name: 'Sam' }).click();
+  await expect(dialog.getByRole('tabpanel', { name: 'Sam' })).toContainText('Printing');
   await expect(dialog).toContainText('both cards');
 });
 

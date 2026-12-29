@@ -121,7 +121,9 @@
     "sm": { "$value": "30rem" },
     "md": { "$value": "40rem" },
     "lg": { "$value": "52rem" },
-    "max-h": { "$value": "48rem" }
+    "xl": { "$value": "62rem", "$description": "The card inspector." },
+    "max-h": { "$value": "48rem" },
+    "viewer-h": { "$value": "44rem", "$description": "The card inspector's one static height." }
   },
   "card": {
     "aspect": { "$type": "string", "$value": "488/680", "$description": "A Magic card face (Scryfall image ratio)." },

@@ -47,14 +47,16 @@ test('Explore → Earmarked lists your earmarks, filters them, and the inspector
   await page.getByRole('menuitemradio', { name: 'Any' }).click();
 
   await table.getByRole('button', { name: 'Esper Sentinel', exact: true }).click();
-  const dlg = page.getByRole('dialog');
-  await expect(dlg.getByRole('button', { name: 'Earmarked' })).toHaveAttribute('aria-pressed', 'true');
-  await dlg.getByRole('radio', { name: 'Deck idea' }).click();
+  const dlg = page.getByRole('dialog').first();
+  const details = page.getByRole('dialog', { name: 'Earmark details' });
+  await dlg.getByRole('button', { name: 'Earmarked' }).click();
+  await details.getByRole('radio', { name: 'Deck idea' }).click();
   await expect.poll(() => puts.at(-1)?.reason).toBe('deck');
   expect(puts.at(-1)).toMatchObject({ card: 'sentinel', note: 'MH2 foil' });   // the other fields ride along unchanged
-  await dlg.getByRole('button', { name: 'Earmarked' }).click();
+  await details.getByRole('button', { name: 'Remove earmark' }).click();
   await expect.poll(() => deletes).toEqual(['o-sentinel']);
-  await expect(dlg.getByRole('button', { name: 'Earmark', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(details).toHaveCount(0);
+  await expect(dlg.getByRole('button', { name: 'Earmark', exact: true })).toBeVisible();
 });
 
 test('the inspector earmarks a card it shows, preferring that printing and its foil', async ({ page }) => {
@@ -76,10 +78,13 @@ test('the inspector earmarks a card it shows, preferring that printing and its f
   });
   await page.goto(`/decks/${encodeURIComponent(detail.deck.slug)}/edit`);
   await page.getByRole('button', { name: p.name, exact: true }).first().click();
-  const dlg = page.getByRole('dialog');
-  await dlg.getByRole('button', { name: 'Earmark', exact: true }).click();
+  const inspector = page.getByRole('dialog').first();
+  const dlg = page.getByRole('dialog', { name: 'Earmark details' });
+  await inspector.getByRole('button', { name: 'Earmark', exact: true }).click();
   await expect.poll(() => puts[0]).toEqual({ card: p.scryfall_id });
-  await expect(dlg.getByRole('button', { name: 'Earmarked' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector.getByRole('button', { name: 'Earmarked' })).toBeVisible();
+  await expect(dlg).toHaveCount(0);                                           // one press saves; nothing opens
+  await inspector.getByRole('button', { name: 'Earmarked' }).click();
   await dlg.getByLabel(/Prefer this printing/).click();
   await expect.poll(() => puts.at(-1)).toMatchObject({ printing: p.scryfall_id, finish: null });
   await expect(dlg.getByLabel(/Prefer this printing/)).toBeChecked();
@@ -87,7 +92,9 @@ test('the inspector earmarks a card it shows, preferring that printing and its f
   await expect.poll(() => puts.at(-1)).toMatchObject({ printing: p.scryfall_id, finish: 'foil' });
   await expect(dlg.getByLabel('Foil')).toBeChecked();
   await dlg.getByLabel('Note').fill('the alt art');
-  await page.keyboard.press('Escape');                                        // closing still saves the note
+  await page.keyboard.press('Escape');                                        // closes the details only, and saves the note
+  await expect(dlg).toHaveCount(0);
+  await expect(inspector).toBeVisible();
   await expect.poll(() => puts.at(-1)?.note).toBe('the alt art');
 });
 
