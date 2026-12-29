@@ -374,6 +374,15 @@ export function MarkListMark({ on, ...p }: MarkProps & { on: boolean }) {
   );
 }
 
+/** A bookmark: earmark a card (filled once it is). */
+export function EarmarkMark({ on, ...p }: MarkProps & { on: boolean }) {
+  return (
+    <svg {...base} {...p}>
+      <path d="M6.4 3.4h11.2v17.2L12 16.4l-5.6 4.2Z" fill={on ? 'currentColor' : 'none'} />
+    </svg>
+  );
+}
+
 export function UndoMark(p: MarkProps) {
   return (
     <svg {...small} strokeWidth={1.6} {...p}>

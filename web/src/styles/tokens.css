@@ -77,7 +77,9 @@
   --dialog-sm: 30rem;
   --dialog-md: 40rem;
   --dialog-lg: 52rem;
+  --dialog-xl: 62rem; /** The card inspector. */
   --dialog-max-h: 48rem;
+  --dialog-viewer-h: 44rem; /** The card inspector's one static height. */
   --card-aspect: 488/680; /** A Magic card face (Scryfall image ratio). */
   --card-radius: 4.5%/3.2%; /** A printed card corner. */
   --motion-duration-fast: 120ms;

@@ -4,7 +4,7 @@
 // fails if one does - so a new card list can't forget to wire it.
 import { useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CardInspector, type InspectorNav } from '../components/CardInspector';
+import { CardInspector, type InspectorNav } from '../components/inspector/CardInspector';
 import type { GuideCard } from '../core/guideCard';
 import { neighbors, uniqueByKey } from '../core/inspectNav';
 import { InspectContext, type Inspect } from './inspect';

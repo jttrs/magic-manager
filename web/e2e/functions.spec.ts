@@ -34,10 +34,39 @@ test('card inspector lists its functions and Scryfall tags', async ({ page }) =>
   await page.goto(COMPARE_URL);
   const signet = card('Arcane Signet');
   await page.locator('section[aria-labelledby="col-both"]').getByRole('button', { name: `Inspect ${signet.name}` }).first().click();
-  const tags = page.getByRole('dialog', { name: signet.name }).getByRole('list', { name: 'Scryfall tags' });
+  const dialog = page.getByRole('dialog', { name: signet.name });
+  await dialog.getByRole('tab', { name: 'Functions' }).click();
+  const tags = dialog.getByRole('list', { name: 'Scryfall tags' });
   await expect(tags).toBeVisible();
   for (const t of signet.oracle_tags) await expect(tags).toContainText(t.label);
   await expect(page.getByText(signet.functions.map(label).join(' · '), { exact: true })).toBeVisible();
+});
+
+test('on a phone every function and Scryfall tag of a card is a page away, none cut off', async ({ page }) => {
+  const signet = card('Arcane Signet');
+  const rules = Array.from({ length: 5 }, (_, i) => `Rules function ${i}`);
+  await page.route((u) => /^\/api\/cards\/[^/]+\/similar$/.test(u.pathname), (r) => r.fulfill({ json: { synced: true, functions: rules, more: false, cards: [] } }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(COMPARE_URL);
+  await page.locator('section[aria-labelledby="col-both"]').getByRole('button', { name: `Inspect ${signet.name}` }).first().click();
+  await page.setViewportSize({ width: 375, height: 667 });
+  const dialog = page.getByRole('dialog', { name: signet.name });
+  await dialog.getByRole('tab', { name: 'Functions' }).click();
+  const panel = dialog.getByRole('tabpanel');
+  await expect(panel.getByText(rules[0])).toBeVisible();
+  const box = (await panel.boundingBox())!;
+  const seen: string[] = [];
+  const next = panel.getByRole('button', { name: 'Next page' });
+  for (;;) {
+    for (const row of await panel.getByRole('listitem').all()) {
+      const b = (await row.boundingBox())!;
+      expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+      seen.push((await row.getAttribute('title'))!);
+    }
+    if (!(await next.count()) || await next.getAttribute('aria-disabled') === 'true') break;
+    await next.click();
+  }
+  expect(seen).toEqual([...rules, ...signet.oracle_tags.map((t) => t.label)]);
 });
 
 test('without synced tags, Function grouping explains how to sync', async ({ page }) => {

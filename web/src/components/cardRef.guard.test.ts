@@ -15,10 +15,13 @@ const OPENS = /\b(?:CardRef|CardTile|CardRow|VirtualGuide|useInspect|onInspect)\
 /** Files that show card data and names but rightly don't open the inspector. Every entry
  *  needs its reason, and must still need the exemption (a test below fails otherwise). */
 const EXEMPT: Record<string, string> = {
-  'components/CardInspector.tsx': 'the inspector itself',
+  'components/inspector/CardInspector.tsx': 'the inspector itself',
+  'components/inspector/InspectorActions.tsx': 'the inspector itself: links name the card',
+  'components/inspector/InspectorHeader.tsx': 'the inspector itself: its title',
+  'components/inspector/StepButton.tsx': 'steps the inspector; the name is only in its label',
   'components/CardFace.tsx': 'drawn inside a tile or row, whose press inspects',
   'components/TallyControls.tsx': 'add buttons inside a tile; the name is only in their labels',
-  'components/EarmarkSection.tsx': 'names decks, inside the inspector',
+  'components/inspector/EarmarkButton.tsx': 'names decks, inside the inspector',
   'components/addcards/PrintingPicker.tsx': 'pressing a printing picks it',
   'components/addcards/SearchPane.tsx': 'pressing a printing adds it',
   'components/addcards/CollectionPane.tsx': 'names import files',
