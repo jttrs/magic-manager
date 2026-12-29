@@ -36,15 +36,12 @@ export function PrintingsTab({ scryfallId }: { scryfallId: string }) {
     );
   }
   const cards = printings.map(fromPrinting);
-  const { unread } = q.data;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1">
       <div className="flex min-h-7 items-center gap-3 text-sm text-ink-muted">
         <p className="min-w-0 truncate">
-          {printings.length === 1 && !unread ? 'The only printing.' : `${fmtInt(printings.length)} ${printings.length === 1 ? 'printing' : 'printings'}, newest first`}
-          {unread > 0 && ` · ${fmtInt(unread)} more couldn’t be read`}
+          {printings.length === 1 ? 'The only printing.' : `${fmtInt(printings.length)} printings, newest first`}
         </p>
-        {unread > 0 && <Button tone="paper" emphasis="link" onClick={() => void q.refetch()}>Try again</Button>}
         <span className="ml-auto"><Pager start={start} count={count} shown={printings.length} onStart={(s) => setPaged({ scope, start: s })} /></span>
       </div>
       <div ref={measure} className="min-h-31 flex-1 overflow-hidden">

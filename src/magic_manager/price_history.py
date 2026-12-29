@@ -160,10 +160,13 @@ def universe(*, families: Iterable[str] | None = None,
             targets.append((sid, finish))
 
     with db.transaction(conn) as c:
-        for table in ("all_printings", "cards"):
+        # One source per printing: Scryfall moves an id now and then, and a local card
+        # still on the old one would mix another product's price in.
+        for table, more in (("all_printings", ""), ("cards", "AND scryfall_id NOT IN (SELECT scryfall_id FROM "
+                            "all_printings WHERE tcgplayer_id IS NOT NULL OR tcgplayer_etched_id IS NOT NULL)")):
             for sid, code, tid, eid, fin in c.execute(
                     f"SELECT scryfall_id, lower(set_code), tcgplayer_id, tcgplayer_etched_id, finishes FROM {table} "
-                    f"WHERE tcgplayer_id IS NOT NULL OR tcgplayer_etched_id IS NOT NULL"):
+                    f"WHERE (tcgplayer_id IS NOT NULL OR tcgplayer_etched_id IS NOT NULL) {more}"):
                 if codes is not None and code not in codes:
                     continue
                 finishes = set(json.loads(fin or "[]"))
@@ -232,34 +235,42 @@ _UPSERT = ("INSERT INTO card_price_history (series_id, day, cents) VALUES (?, ?,
            "ON CONFLICT(series_id, day) DO UPDATE SET cents = excluded.cents WHERE cents <> excluded.cents")
 
 
-def _record_day(conn, day: str, status: str, rows: int, roots_hash: str | None, detail: str | None) -> None:
+def _record_day(conn, day: str, status: str, rows: int, detail: str | None) -> None:
     conn.execute(
         "INSERT INTO price_history_days (source, day, status, rows, universe_hash, detail, loaded_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, day) DO UPDATE SET status = excluded.status, "
         "rows = excluded.rows, universe_hash = excluded.universe_hash, detail = excluded.detail, "
         "loaded_at = excluded.loaded_at",
-        (SOURCE_ARCHIVE, day, status, rows, roots_hash, detail, db._utcnow_iso()))
+        (SOURCE_ARCHIVE, day, status, rows, ALL_PRINTINGS, detail, db._utcnow_iso()))
 
 
-def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
-             download: bool = True, record: bool = True, pending: list | None = None) -> DayResult:
-    """Load one archive day into ``card_price_history`` (one transaction) and
-    record it in ``price_history_days`` (unless ``record`` is False — a top-up
-    for some families must not claim the day). Never raises on a missing or bad
-    archive: that is a ``missing`` / ``failed`` result. With ``pending`` the day's
-    prices are added to that list instead, for :func:`_write_days`."""
+Prices = dict[tuple[str, str], float]   # (scryfall_id, finish) -> dollars
+
+
+def load_day(day: date, *, uni: dict, download: bool = True) -> DayResult:
+    """Load one archive day into ``card_price_history`` and record it (one transaction)."""
+    r, prices = _read_day(day, uni=uni, download=download)
+    if r.status == "loaded":
+        _write_days([(r.day, prices)])
+    return r
+
+
+def _read_day(day: date, *, uni: dict, download: bool = True, record: bool = True) -> tuple[DayResult, Prices]:
+    """One archive day's prices for ``uni``, for :func:`_write_days`. Never raises on a
+    missing or bad archive: that is a ``missing`` / ``failed`` result, recorded here
+    unless ``record`` is False (a top-up for some families must not claim the day)."""
     ds = day.isoformat()
     path = _archive_path(ds)
 
-    def settle(status: str, rows: int = 0, detail: str | None = None) -> DayResult:
+    def settle(status: str, rows: int = 0, detail: str | None = None) -> tuple[DayResult, Prices]:
         if record:
-            with db.transaction(conn) as c:
-                _record_day(c, ds, status, rows, roots_hash, detail)
-        return DayResult(ds, status, rows, detail)
+            with db.transaction() as c:
+                _record_day(c, ds, status, rows, detail)
+        return DayResult(ds, status, rows, detail), {}
 
     if not path.exists():
         if not download:
-            return DayResult(ds, "missing", 0, "not downloaded")
+            return DayResult(ds, "missing", 0, "not downloaded"), {}
         try:
             archive_dir().mkdir(parents=True, exist_ok=True)
             path = tcgcsv.archive_day(ds, archive_dir())
@@ -270,7 +281,7 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
         except tcgcsv.TcgcsvError as e:
             return settle("failed", 0, str(e))
     try:
-        prices: dict[tuple[str, str], float] = {}
+        prices: Prices = {}
         for row in read_archive(path):
             targets = uni.get((row.get("productId"), row.get("subTypeName")))
             if not targets:
@@ -288,34 +299,30 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
         if path.exists() and not isinstance(e, (OSError, ImportError, MemoryError)):
             path.replace(path.with_name(f"{path.name}.{datetime.now():%Y%m%d%H%M%S%f}.bad"))
         return settle("failed", 0, f"{type(e).__name__}: {e}")
-    batch = [(ds, prices)]
-    if pending is not None:
-        pending += batch
-    else:
-        _write_days(batch, roots_hash=roots_hash, record=record, conn=conn)
-    return DayResult(ds, "loaded", len(prices))
+    return DayResult(ds, "loaded", len(prices)), prices
 
 
-def _write_days(batch: list[tuple[str, dict[tuple[str, str], float]]], *, roots_hash: str | None,
-                record: bool, conn=None) -> None:
+def _write_days(batch: list[tuple[str, Prices]], *, record: bool = True) -> None:
     """Write some days' prices and their ``loaded`` records in one transaction."""
     if not batch:
         return
-    with db.transaction(conn) as c:
+    with db.transaction() as c:
         write_prices(c, ((sid, fin, SOURCE_ARCHIVE, ds, p) for ds, prices in batch for (sid, fin), p in prices.items()))
         if record:
             for ds, prices in batch:
-                _record_day(c, ds, "loaded", len(prices), roots_hash, None)
+                _record_day(c, ds, "loaded", len(prices), None)
 
 
 def _day_records(conn) -> dict[str, tuple[str, str | None, str | None]]:
     """``{day: (status, universe hash, checked at)}``. A day recorded as loaded
     whose prices are gone (the retired thinning rule left such records) reads as
     ``emptied``, so it is loaded again instead of being trusted."""
-    held = {day_iso(d) for (d,) in conn.execute(
-        "SELECT DISTINCT day FROM card_price_history WHERE series_id IN "
-        "(SELECT series_id FROM price_series WHERE source = ?)", (SOURCE_ARCHIVE,))}
-    return {d: ("emptied" if st == "loaded" and rows and d not in held else st, h, at)
+    def held(day: str) -> bool:   # stops at the first price: the whole table has far too many to scan
+        return conn.execute(
+            "SELECT 1 FROM price_series s JOIN card_price_history h ON h.series_id = s.series_id AND h.day = ? "
+            "WHERE s.source = ? LIMIT 1", (day_num(day), SOURCE_ARCHIVE)).fetchone() is not None
+
+    return {d: ("emptied" if st == "loaded" and rows and not held(d) else st, h, at)
             for d, st, h, at, rows in conn.execute(
                 "SELECT day, status, universe_hash, loaded_at, rows FROM price_history_days WHERE source = ?",
                 (SOURCE_ARCHIVE,))}
@@ -348,7 +355,6 @@ def backfill(*, start: str | None = None, end: str | None = None,
     first = date.fromisoformat(start or FIRST_ARCHIVE_DAY)
     last = date.fromisoformat(end) if end else today
     topup = families is not None
-    rhash = ALL_PRINTINGS
     res = BackfillResult()
     try:
         all_printings.refresh(progress=progress)
@@ -364,30 +370,28 @@ def backfill(*, start: str | None = None, end: str | None = None,
     with db.transaction() as c:
         records = _day_records(c)
     days = sorted(days) if days is not None else wanted_days(first, last, daily=daily_from())
-    pending: list[tuple[str, dict[tuple[str, str], float]]] = []
-
-    def flush() -> None:
-        _write_days(pending, roots_hash=rhash, record=not topup)
-        pending.clear()
-
+    batch: list[tuple[str, Prices]] = []
     try:
-        _load_days(days, res, records, uni=uni, rhash=rhash, force=force, topup=topup, pending=pending,
-                   flush=flush, say=say)
+        for read in _read_days(days, res, records, uni=uni, force=force, topup=topup, say=say):
+            batch.append(read)
+            if len(batch) >= _DAYS_PER_WRITE:
+                _write_days(batch, record=not topup)
+                batch.clear()
     finally:   # stopped part-way (Ctrl-C included): keep what was read
-        flush()
+        _write_days(batch, record=not topup)
     return res
 
 
-def _load_days(days: list[date], res: BackfillResult, records: dict, *, uni: dict, rhash: str, force: bool,
-               topup: bool, pending: list, flush: Callable[[], None], say: Callable[[str], None]) -> None:
-    """:func:`backfill`'s loop: read each wanted day, writing :data:`_DAYS_PER_WRITE` at a time."""
+def _read_days(days: list[date], res: BackfillResult, records: dict, *, uni: dict, force: bool, topup: bool,
+               say: Callable[[str], None]) -> Iterator[tuple[str, Prices]]:
+    """:func:`backfill`'s loop: ``(day, prices)`` for each day it could read, the rest counted in ``res``."""
     streak = 0  # consecutive failed days: a wall of 403/503s must not walk the whole range
     for i, d in enumerate(days, start=1):
         ds = d.isoformat()
         rec = records.get(ds)
         if not force and not topup and rec:
             status, h, _checked_at = rec
-            if not _still_wanted(d, rec) and (status == "missing" or (status == "loaded" and h == rhash)):
+            if not _still_wanted(d, rec) and (status == "missing" or (status == "loaded" and h == ALL_PRINTINGS)):
                 res.days_skipped += 1
                 continue
         if streak >= _MAX_FAILED_STREAK:
@@ -396,17 +400,17 @@ def _load_days(days: list[date], res: BackfillResult, records: dict, *, uni: dic
             say(f"[{i}/{len(days)}] {ds}: stopping after {streak} failures in a row")
             break
         try:
-            r = load_day(d, uni=uni, roots_hash=rhash, record=not topup, pending=pending)
+            r, prices = _read_day(d, uni=uni, record=not topup)
         except tcgcsv.RateLimited as e:
             res.rate_limited = True
             res.note = (f"stopped at {ds}: tcgcsv.com is rate limiting downloads — run it again in a few "
                         f"minutes; loaded days are kept ({e})")
             say(f"[{i}/{len(days)}] {ds}: rate limited — stopping")
             break
+        if r.status == "loaded":
+            yield ds, prices
         say(f"[{i}/{len(days)}] {ds}: {r.status}" + (f" ({r.rows} rows)" if r.status == "loaded" else
                                                       f" — {r.detail}" if r.detail else ""))
-        if len(pending) >= _DAYS_PER_WRITE:
-            flush()
         streak = streak + 1 if r.status == "failed" else 0
         if r.status == "loaded":
             res.days_loaded += 1
@@ -435,7 +439,8 @@ def capture(*, progress: Callable[[str], None] | None = None) -> BackfillResult:
 
 def status(*, conn=None) -> dict:
     """What is loaded: day counts by status, first/last loaded day, rows per
-    source, distinct printings, archive files, wanted days not loaded (``gaps``), and
+    source, distinct printings, days loaded before every printing was kept
+    (``days_partial``: ``mm prices backfill`` completes them), archive files, wanted days not loaded (``gaps``), and
     the ones the site turned out to have no file for (``no_file``)."""
     today = _today()
     with db.transaction(conn) as c:
@@ -460,6 +465,7 @@ def status(*, conn=None) -> dict:
             (gaps if _still_wanted(d, rec) else no_file).append(d.isoformat())
     return {
         "days_loaded": by_status.get("loaded", 0),
+        "days_partial": sum(st == "loaded" and h != ALL_PRINTINGS for st, h, _at in records.values()),
         "days_missing": by_status.get("missing", 0),
         "days_failed": by_status.get("failed", 0),
         "first_day": first_last[0], "last_day": first_last[1],

@@ -139,20 +139,19 @@ def ensure_printings(ids: Iterable[str]) -> list[dict]:
     return found
 
 
-def card_printings(scryfall_id: str) -> tuple[list[dict], int]:
+def card_printings(scryfall_id: str) -> list[dict]:
     """Every paper printing of the card behind a printing, newest first
-    (PrintingOut-shaped), and how many more exist that couldn't be read. Printings
-    the local catalog lacks are fetched once and kept. ``LookupError`` for an unknown
+    (PrintingOut-shaped). Offline and read-only: one the local catalog lacks is shown
+    from Scryfall's list (:func:`all_printings.shown`). ``LookupError`` for an unknown
     printing."""
     from . import all_printings
     with db.connect() as conn:
         ids = list(all_printings.of_card(conn, scryfall_id))
-    ensure_printings(ids)
-    known = _load_ids(ids)
-    cards = [c for c in known.values()
+        cards = {**all_printings.shown(conn, ids), **_load_ids(ids)}
+    paper = [c for c in cards.values()
              if c["scryfall_id"] == scryfall_id or not sel_mod._is_digital_only_except_serialized(c)]
-    shaped = _printings(cards)
-    return [shaped[c["scryfall_id"]] for c in _newest_first(cards)], len(ids) - len(known)
+    shaped = _printings(paper)
+    return [shaped[c["scryfall_id"]] for c in _newest_first(paper)]
 
 
 def _upsert(cards: list[dict]) -> None:

@@ -6142,12 +6142,6 @@ export type PrintingsOut = {
      * Every paper printing of the card, this one included, newest first.
      */
     printings: Array<PrintingOut>;
-    /**
-     * Unread
-     *
-     * Printings that exist but couldn't be read from Scryfall just now.
-     */
-    unread: number;
 };
 
 /**

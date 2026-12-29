@@ -25,7 +25,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
-from . import db
+from . import all_printings, db, util
 
 SINGLES_KEY = "singles"
 UNKNOWN_KEY = "unknown"
@@ -133,15 +133,14 @@ def card_holdings(scryfall_id: str) -> Holdings:
             h.decks.append(DeckPledge(slug, name, fin, n))
             h.pledged[fin] = h.pledged.get(fin, 0) + n
         h.free = {f: max(0, q - h.pledged.get(f, 0)) for f, q in h.owned.items()}
-        row = conn.execute(
-            """
-            SELECT COALESCE(SUM(i.quantity), 0) FROM inventory i
-            JOIN cards c ON c.scryfall_id = i.scryfall_id
-            WHERE c.oracle_id = (SELECT oracle_id FROM cards WHERE scryfall_id = ?)
-              AND i.scryfall_id <> ?
-            """, (scryfall_id, scryfall_id),
-        ).fetchone()
-        h.other_printings_owned = row[0] if row else 0
+        try:
+            others = [i for i in all_printings.of_card(conn, scryfall_id) if i != scryfall_id]
+        except LookupError:
+            others = []
+        for part in util.chunks(others):
+            h.other_printings_owned += conn.execute(
+                f"SELECT COALESCE(SUM(quantity), 0) FROM inventory WHERE scryfall_id IN ({','.join('?' * len(part))})",
+                part).fetchone()[0]
     return h
 
 

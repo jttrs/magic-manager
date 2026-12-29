@@ -30,6 +30,16 @@ def world(tmp_db, tmp_path, monkeypatch, make_card, seed_cards):
     return asked
 
 
+@pytest.fixture
+def bulk(tmp_path, monkeypatch):
+    """Publish a new Scryfall file."""
+    def publish(name, rows):
+        path = tmp_path / name
+        path.write_text("\n".join(json.dumps(r) for r in rows))
+        monkeypatch.setattr(scryfall, "bulk_file", lambda *a, **k: path)
+    return publish
+
+
 def test_refresh_lists_paper_printings_without_adding_cards(world):
     assert layout.classify("all_printings") == "catalog" and db.migration_target(42) == "catalog"
     assert all_printings.refresh() == 4
@@ -42,23 +52,70 @@ def test_refresh_lists_paper_printings_without_adding_cards(world):
             all_printings.of_card(conn, "nope")
 
 
-def test_card_printings_reads_the_missing_ones_once_newest_first(world):
+def test_card_printings_lists_them_newest_first_without_a_fetch_or_a_write(world):
     all_printings.refresh()
-    found, unread = addcards.card_printings("here")
-    assert [p["scryfall_id"] for p in found] == ["far", "here", "gold"] and unread == 0
-    assert [sorted(a) for a in world] == [["far", "gold"]]
-    assert [p["scryfall_id"] for p in addcards.card_printings("far")[0]] == ["far", "here", "gold"]
-    assert len(world) == 1
+    found = addcards.card_printings("here")
+    assert [p["scryfall_id"] for p in found] == ["far", "here", "gold"]
+    far = found[0]
+    assert (far["name"], far["set_code"], far["price_usd"], far["image_uri"]) == (
+        "Reprinted", "far", 1.0, "https://example.test/x.jpg")
+    assert [p["scryfall_id"] for p in addcards.card_printings("far")] == ["far", "here", "gold"]
+    assert world == []
+    with db.connect() as conn:
+        assert [r[0] for r in conn.execute("SELECT scryfall_id FROM cards")] == ["here"]
 
 
-def test_card_printings_says_how_many_it_could_not_read(world, monkeypatch):
+def test_looking_at_printings_leaves_collection_and_missing_counts_alone(world, make_card, seed_cards, bulk, monkeypatch):
+    from magic_manager import collection_view, missing
+    monkeypatch.setattr(scryfall, "all_sets", lambda: [{"code": "fin", "name": "Final Fantasy", "set_type": "expansion"}])
+    en, ja, new = (make_card(id=i, oracle_id="o9", name="Cloud", set="fin", rarity="rare", collector_number=n, lang=lang)
+                   for i, n, lang in (("en", "1", "en"), ("ja", "2", "ja"), ("new", "3", "en")))
+    seed_cards([en])
+
+    def counts():
+        return ([c.scryfall_id for c in collection_view.family_cards("fin").cards],
+                sorted(m.scryfall_id for m in missing.missing_printings("fin")))
+    assert counts() == (["en"], ["en"])
+    bulk("default-cards-2.jsonl", [en, ja, new])
     all_printings.refresh()
+    assert {p["scryfall_id"] for p in addcards.card_printings("en")} == {"en", "ja", "new"}
+    assert counts() == (["en"], ["en"])
 
-    def down(_ids):
-        raise scryfall.ScryfallError("offline")
-    monkeypatch.setattr(scryfall, "collection", down)
-    found, unread = addcards.card_printings("here")
-    assert [p["scryfall_id"] for p in found] == ["here"] and unread == 2
+
+def test_a_reversible_printing_belongs_to_its_card(world, make_card, bulk, seed_cards):
+    rev = make_card(id="rev", name="Reprinted // Reprinted", set="sld", layout="reversible_card", released_at="2025-01-01",
+                    card_faces=[{"oracle_id": "o1"}, {"oracle_id": "o1"}])
+    rev["oracle_id"] = None
+    seed_cards([rev])
+    bulk("default-cards-2.jsonl", [make_card(id="here", oracle_id="o1", name="Reprinted"), rev])
+    all_printings.refresh()
+    for asked in ("here", "rev"):
+        assert {"here", "rev"} <= {p["scryfall_id"] for p in addcards.card_printings(asked)}
+
+
+def test_a_newer_file_adds_and_updates_and_keeps_what_left_it(world, make_card, bulk):
+    all_printings.refresh()
+    card = {"oracle_id": "o1", "name": "Reprinted"}
+    bulk("default-cards-2.jsonl", [make_card(id="far", set="far", tcgplayer_id=7, **card), make_card(id="new", set="nw", **card)])
+    assert all_printings.refresh() == 2
+    bulk("default-cards-3.jsonl", [make_card(id="far", set="far", prices={"usd": "9.00"}, **card)])   # its TCGplayer id left out
+    assert all_printings.refresh() == 1
+    with db.connect() as conn:
+        assert set(all_printings.of_card(conn, "far")) == {"here", "far", "gold", "new"}
+        assert conn.execute("SELECT tcgplayer_id FROM all_printings WHERE scryfall_id = 'far'").fetchone()[0] == 7
+        assert all_printings.shown(conn, ["far"])["far"]["prices_usd"] == 9.0
+
+
+def test_the_viewer_works_on_a_printing_the_catalog_lacks(world):
+    from magic_manager import card_floor, inventory, provenance
+    from magic_manager.api import cards as cards_api
+    all_printings.refresh()
+    inventory.inventory_add("here", "nonfoil", 2)
+    assert cards_api.faces("far").faces[0].name == "Reprinted"
+    assert provenance.card_holdings("far").other_printings_owned == 2
+    assert card_floor.printing_floors(["far"])["far"].nonfoil.scryfall_id == "here"
+    with pytest.raises(LookupError):
+        cards_api.faces("nope")
 
 
 def test_printings_route(world):
@@ -68,5 +125,5 @@ def test_printings_route(world):
     all_printings.refresh()
     with TestClient(create_app()) as c:
         body = c.get("/api/cards/here/printings").json()
-        assert [p["set_code"] for p in body["printings"]] == ["far", "tst", "wc99"] and body["unread"] == 0
+        assert [p["set_code"] for p in body["printings"]] == ["far", "tst", "wc99"]
         assert c.get("/api/cards/nope/printings").status_code == 404

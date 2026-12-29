@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import addcards, card_floor, db, inventory, printing_policy, provenance
+from .. import addcards, all_printings, card_floor, db, inventory, printing_policy, provenance
 from .ingest import PrintingOut
 
 Finish = Literal["nonfoil", "foil"]
@@ -56,7 +56,7 @@ def faces(scryfall_id: str) -> FacesOut:
     with db.connect() as conn:
         row = conn.execute(
             "SELECT name, image_uri, back_image_uri, layout FROM cards WHERE scryfall_id = ?",
-            (scryfall_id,)).fetchone()
+            (scryfall_id,)).fetchone() or all_printings.shown(conn, [scryfall_id]).get(scryfall_id)
     if row is None:
         raise LookupError(f"unknown printing {scryfall_id!r}")
     name, image, back, layout = row["name"], row["image_uri"], row["back_image_uri"], row["layout"]
@@ -73,12 +73,10 @@ def faces(scryfall_id: str) -> FacesOut:
 class PrintingsOut(BaseModel):
     scryfall_id: str
     printings: list[PrintingOut] = Field(description="Every paper printing of the card, this one included, newest first.")
-    unread: int = Field(description="Printings that exist but couldn't be read from Scryfall just now.")
 
 
 def printings(scryfall_id: str) -> PrintingsOut:
-    found, unread = addcards.card_printings(scryfall_id)
-    return PrintingsOut(scryfall_id=scryfall_id, printings=[PrintingOut(**p) for p in found], unread=unread)
+    return PrintingsOut(scryfall_id=scryfall_id, printings=[PrintingOut(**p) for p in addcards.card_printings(scryfall_id)])
 
 
 class FloorOut(BaseModel):

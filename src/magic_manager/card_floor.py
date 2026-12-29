@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable, Literal
 
-from . import db, printing_policy, scryfall
+from . import all_printings, db, printing_policy, scryfall
 
 FinishMode = Literal["either", "preserve"]
 
@@ -295,8 +295,8 @@ def printing_floors(scryfall_ids: Iterable[str], *, live: bool = False) -> dict[
     Local-first: ``live=False`` reads every locally synced printing (no
     network, :func:`local_floors`); ``live=True`` is the opt-in cross-every-set
     Scryfall lookup (:func:`anywhere_floors`, ⌈N/20⌉ requests; raises
-    ``scryfall.ScryfallError``). Ids not in the local ``cards`` table are
-    omitted."""
+    ``scryfall.ScryfallError``). A printing the catalog lacks is known from
+    ``all_printings``; one nobody knows is omitted."""
     ids = list(dict.fromkeys(i for i in scryfall_ids if i))
     if not ids:
         return {}
@@ -304,6 +304,8 @@ def printing_floors(scryfall_ids: Iterable[str], *, live: bool = False) -> dict[
         rows = c.execute(
             f"SELECT scryfall_id, oracle_id, name FROM cards WHERE scryfall_id IN ({','.join('?' * len(ids))})",
             ids).fetchall()
+        local = {r["scryfall_id"] for r in rows}
+        rows += all_printings.shown(c, [i for i in ids if i not in local]).values()
         oids = [r["oracle_id"] for r in rows if r["oracle_id"]]
         found: dict[str, dict] = {}
         floors = (anywhere_floors(oids, finish_mode="preserve", cards=found) if live

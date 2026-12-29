@@ -60,6 +60,10 @@ Small PRs, one per item.
   works it out each time (up to ~2.5 s for ~15,000 printings; the browser keeps it 10 minutes). If
   several people use the hosted app at once, keep each user's answer for a few minutes, keyed on
   `db.user_scope()` with `@db.user_cache`.
+- **Price history — printings listed late:** a day loaded for every card isn't loaded again, so a
+  printing that Scryfall lists, or gives a TCGplayer id, only after that day has no price for it until
+  `mm prices backfill --force` (it rereads every kept file, ~30 min). Could reload only the days since
+  a new id's release (V42 review).
 - **Price history — daily capture on the server:** `mm prices capture` is manual for now (owner
   decision, 2026-12-04). Once the mini runs, add a `com.magic-manager.hosted.price-capture`
   agent (daily `mm prices capture` against `catalog.db`, notify on failure) following

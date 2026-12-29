@@ -677,6 +677,9 @@ def prices_status(as_json: bool = typer.Option(False, "--json", help="Machine-re
         return
     typer.echo(f"days: {st['days_loaded']} loaded, {st['days_missing']} missing, {st['days_failed']} failed "
                f"({st['first_day'] or '-'} .. {st['last_day'] or '-'})")
+    if st["days_partial"]:
+        typer.echo(f"partial: {st['days_partial']} of those days hold only the sets you owned then — "
+                   f"run `mm prices backfill` to add every other card")
     typer.echo(f"rows: {st['rows']['tcgplayer']} tcgplayer, {st['rows']['scryfall']} scryfall; "
                f"{st['printings']} printings")
     typer.echo(f"archive: {st['archive_files']} files, {st['archive_bytes']} bytes")

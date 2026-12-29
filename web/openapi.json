@@ -16053,18 +16053,12 @@
             "type": "array",
             "title": "Printings",
             "description": "Every paper printing of the card, this one included, newest first."
-          },
-          "unread": {
-            "type": "integer",
-            "title": "Unread",
-            "description": "Printings that exist but couldn't be read from Scryfall just now."
           }
         },
         "type": "object",
         "required": [
           "scryfall_id",
-          "printings",
-          "unread"
+          "printings"
         ],
         "title": "PrintingsOut"
       },

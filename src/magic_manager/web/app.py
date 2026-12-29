@@ -811,8 +811,7 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
 
-    # Fetches the printings the catalog lacks, once per card.
-    @app.get("/api/cards/{scryfall_id}/printings", response_model=cards_api.PrintingsOut, tags=["cards"], dependencies=[_live])
+    @app.get("/api/cards/{scryfall_id}/printings", response_model=cards_api.PrintingsOut, tags=["cards"])
     def card_printings(scryfall_id: str):
         try:
             return cards_api.printings(scryfall_id)

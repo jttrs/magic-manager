@@ -1329,8 +1329,8 @@ ALTER TABLE deck_cards ADD COLUMN keep_exact INTEGER NOT NULL DEFAULT 0 CHECK (k
 """
 
 # V42 (catalog): every paper printing Scryfall lists, in your catalog or not: its card,
-# its TCGplayer products (price history's join), its release, and whether it can stand
-# in for the card. Kept apart from ``cards`` so that covering
+# its TCGplayer products (price history's join), its release, whether it can stand in
+# for the card, and what the card viewer shows of it. Kept apart from ``cards`` so that covering
 # every card doesn't add sets to Collection. A rebuildable cache:
 # ``all_printings.refresh`` fills it from the ``default_cards`` bulk file.
 SCHEMA_V42 = """
@@ -1342,8 +1342,9 @@ CREATE TABLE IF NOT EXISTS all_printings (
     released_at         TEXT,
     tcgplayer_id        INTEGER,
     tcgplayer_etched_id INTEGER,
-    stands_in           INTEGER NOT NULL CHECK (stands_in IN (0, 1))
-) WITHOUT ROWID;
+    stands_in           INTEGER NOT NULL CHECK (stands_in IN (0, 1)),
+    card                TEXT NOT NULL          -- JSON: what the card viewer shows of it (name, picture, price…)
+);
 CREATE INDEX IF NOT EXISTS all_printings_oracle_idx ON all_printings (oracle_id);
 """
 

@@ -35,7 +35,7 @@ def env(tmp_db, make_card, seed_cards):
         conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('a1', 'nonfoil', 3)")
         conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('a2', 'nonfoil', 1)")
         for d in ("2025-04-01", "2025-06-30"):
-            ph._record_day(conn, d, "loaded", 0, None, None)
+            ph._record_day(conn, d, "loaded", 0, None)
     T = "tcgplayer"
     _hist([
         ("a1", "nonfoil", T, "2025-04-01", 10.0), ("a1", "nonfoil", T, "2025-05-31", 11.0),
@@ -286,12 +286,12 @@ def test_any_printing_follows_the_cheapest_play_copy_each_day(env, make_card, se
         conn.executemany(all_printings._UPSERT, [all_printings._row(make_card(id=i, set="far", **{**card, **more})) for i, more in (
             ("p2", {}), ("late", {"released_at": "2025-05-10"}), ("es", {"lang": "es"}))])
     T = "tcgplayer"
-    _hist([("p1", "nonfoil", T, "2025-05-01", 5.0), ("p1", "nonfoil", T, "2025-05-02", 5.0), ("p1", "nonfoil", T, "2025-05-20", 1.0),
+    _hist([("p1", "nonfoil", T, "2025-05-01", 5.0), ("p1", "nonfoil", T, "2025-05-02", 5.0), ("p1", "nonfoil", T, "2025-05-20", 4.0),
            ("p2", "nonfoil", T, "2025-05-01", 3.0),                       # no reading on the 2nd: still 3.00 then, gone by the 20th
-           ("late", "nonfoil", T, "2025-05-02", 0.5), ("late", "nonfoil", T, "2025-05-20", 2.0),   # presale, then real
+           ("late", "nonfoil", T, "2025-05-02", 0.5), ("late", "nonfoil", T, "2025-05-20", 4.5),   # presale, then real
            ("gold", "nonfoil", T, "2025-05-01", 0.1), ("es", "nonfoil", T, "2025-05-01", 0.2)])    # never stand in
     r = pt.card_series("p1", any_printing=True)
-    assert r.series == {"nonfoil": [("2025-05-01", 3.0), ("2025-05-02", 3.0), ("2025-05-20", 1.0)]}
+    assert r.series == {"nonfoil": [("2025-05-01", 3.0), ("2025-05-02", 3.0), ("2025-05-20", 4.0)]}
     assert (r.printings, r.presale_dropped) == (3, True)
     assert pt.card_series("es", any_printing=True).series == r.series       # asked from any of them
     assert pt.card_series("p2").series == {"nonfoil": [("2025-05-01", 3.0)]}   # known without a local card

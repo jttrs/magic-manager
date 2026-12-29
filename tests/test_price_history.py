@@ -100,6 +100,14 @@ def test_universe_mapping(env):
     assert "far" not in {sid for targets in uni.values() for sid, _f in targets}
 
 
+def test_a_corrected_tcgplayer_id_replaces_the_local_one(env, make_card):
+    ph.all_printings.refresh()
+    with db.connect() as conn:   # Scryfall moved it to another product; the local card hasn't been synced since
+        conn.execute(ph.all_printings._UPSERT, ph.all_printings._row(make_card(id="o1", tcgplayer_id=999)))
+    uni = ph.universe()
+    assert uni[(999, "Normal")] == [("o1", "nonfoil")] and (500, "Normal") not in uni
+
+
 def test_read_archive_ignores_other_categories(env):
     p = _make_archive(env / "arch", "2025-06-02", ROWS)
     got = list(ph.read_archive(p))
@@ -109,7 +117,7 @@ def test_read_archive_ignores_other_categories(env):
 def test_load_day_writes_rows_and_record(env, archives):
     archives["have"]["2025-06-02"] = ROWS
     uni = ph.universe(families=["tst"])
-    r = ph.load_day(date(2025, 6, 2), uni=uni, roots_hash="h")
+    r = ph.load_day(date(2025, 6, 2), uni=uni)
     assert (r.status, r.rows) == ("loaded", 6)
     got = {(s, f): p for s, f, _src, _d, p in _hist("2025-06-02")}
     assert got[("n1", "nonfoil")] == 1.5 and got[("n2", "nonfoil")] == 1.5
@@ -118,21 +126,21 @@ def test_load_day_writes_rows_and_record(env, archives):
     assert ("o1", "nonfoil") not in got
     with db.connect() as conn:
         rec = tuple(conn.execute("SELECT status, rows, universe_hash FROM price_history_days").fetchone())
-    assert rec == ("loaded", len(got), "h")
-    ph.load_day(date(2025, 6, 2), uni=uni, roots_hash="h")  # idempotent upsert
+    assert rec == ("loaded", len(got), ph.ALL_PRINTINGS)
+    ph.load_day(date(2025, 6, 2), uni=uni)  # idempotent upsert
     assert len(_hist("2025-06-02")) == len(got)
 
 
 def test_load_day_missing_failed_and_local_only(env, archives):
     uni = ph.universe(families=["tst"])
-    assert ph.load_day(date(2025, 6, 3), uni=uni, roots_hash="h").status == "missing"
+    assert ph.load_day(date(2025, 6, 3), uni=uni).status == "missing"
     archives["boom"].add("2025-06-04")
-    r = ph.load_day(date(2025, 6, 4), uni=uni, roots_hash="h")
+    r = ph.load_day(date(2025, 6, 4), uni=uni)
     assert r.status == "failed" and "curl" in r.detail
     (env / "arch" / "prices-2025-06-05.ppmd.7z").write_bytes(b"not a 7z")
-    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "failed"
+    assert ph.load_day(date(2025, 6, 5), uni=uni).status == "failed"
     n = len(archives["calls"])
-    assert ph.load_day(date(2025, 6, 6), uni=uni, roots_hash="h", download=False).status == "missing"
+    assert ph.load_day(date(2025, 6, 6), uni=uni, download=False).status == "missing"
     assert len(archives["calls"]) == n
     with db.connect() as conn:
         assert dict(conn.execute("SELECT day, status FROM price_history_days")) == {
@@ -152,6 +160,7 @@ def test_backfill_skips_resumes_and_force(env, archives):
     # a day from when only owned families were kept -> loaded again for every printing, once
     with db.connect() as conn:
         conn.execute("UPDATE price_history_days SET universe_hash = 'owned' WHERE day = '2025-06-02'")
+    assert ph.status()["days_partial"] == 1
     r = ph.backfill(**kw)
     assert (r.days_loaded, r.days_skipped) == (1, 1) and len(archives["calls"]) == calls   # from the kept file
     assert ("far", "nonfoil", "tcgplayer", "2025-06-02", 4.0) in _hist("2025-06-02")
@@ -323,9 +332,9 @@ def test_corrupt_cached_archive_is_redownloaded(env, archives):
     bad = env / "arch" / "prices-2025-06-05.ppmd.7z"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_bytes(b"garbage")
-    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "failed"
+    assert ph.load_day(date(2025, 6, 5), uni=uni).status == "failed"
     assert not bad.exists() and archives["calls"] == []
-    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "loaded"
+    assert ph.load_day(date(2025, 6, 5), uni=uni).status == "loaded"
     assert archives["calls"] == ["2025-06-05"]
 
 

@@ -131,7 +131,7 @@ async function mockFull(page: Page) {
   await mockApi(page, {
     '/api/cards/': (u) => {
       if (u.pathname.endsWith('/prices')) return { json: { scryfall_id: 'x', presale_dropped: true, printings: 1, series: [{ finish: 'nonfoil', points: points(1) }, { finish: 'foil', points: points(4) }] } };
-      if (u.pathname.endsWith('/printings')) return { json: { scryfall_id: 'x', printings: PRINTINGS, unread: 0 } };
+      if (u.pathname.endsWith('/printings')) return { json: { scryfall_id: 'x', printings: PRINTINGS } };
       if (u.pathname.endsWith('/similar')) return { json: { synced: true, functions: FUNCTIONS, more: false, cards: similar.slice(0, Number(u.searchParams.get('limit'))) } };
       if (u.pathname.endsWith('/holdings')) return { json: { scryfall_id: 'x', owned: { nonfoil: 30, foil: 2 }, pledged: { nonfoil: 25 }, free: { nonfoil: 5, foil: 2 }, decks, other_printings_owned: 3 } };
       if (u.pathname.endsWith('/floors')) return { json: { live: false, floors: [{ scryfall_id: 'x', oracle_id: 'o', name: 'X', nonfoil: { usd: 0.5, set_code: 'm21', collector_number: '3', scryfall_id: 'loc' }, foil: { usd: 1.5, set_code: 'sld', collector_number: '1234', scryfall_id: 'loc2' } }] } };

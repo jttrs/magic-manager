@@ -9,19 +9,23 @@ Collection. A rebuildable cache over Scryfall's daily ``default_cards`` file.
 from __future__ import annotations
 
 import json
-from typing import Callable
+from typing import Callable, Iterable
 
-from . import db, printing_policy, scryfall
+from . import db, printing_policy, scryfall, util
 
 _SOURCE_KEY = "all_printings.source"
+# What the card viewer shows of a printing, as :func:`db._card_row` projects it.
+_SHOWN = ("name", "flavor_name", "collector_number", "rarity", "cmc", "type_line", "image_uri", "back_image_uri",
+          "layout", "prices_usd", "prices_usd_foil", "frame_effects", "full_art", "promo_types", "border_color",
+          "security_stamp", "is_token")
 
 _UPSERT = (
     "INSERT INTO all_printings (scryfall_id, oracle_id, set_code, finishes, released_at, tcgplayer_id, "
-    "tcgplayer_etched_id, stands_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scryfall_id) DO UPDATE SET "
+    "tcgplayer_etched_id, stands_in, card) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scryfall_id) DO UPDATE SET "
     "oracle_id = excluded.oracle_id, set_code = excluded.set_code, finishes = excluded.finishes, "
     "released_at = excluded.released_at, tcgplayer_id = COALESCE(excluded.tcgplayer_id, tcgplayer_id), "
     "tcgplayer_etched_id = COALESCE(excluded.tcgplayer_etched_id, tcgplayer_etched_id), "
-    "stands_in = excluded.stands_in")
+    "stands_in = excluded.stands_in, card = excluded.card")
 
 
 def _row(card: dict) -> tuple | None:
@@ -29,9 +33,13 @@ def _row(card: dict) -> tuple | None:
         return None
     # Prices are for English copies; the file has another language only where no English printing exists.
     stands_in = card.get("lang", "en") == "en" and printing_policy.is_play_copy(card)
-    return (card["id"], card.get("oracle_id"), (card.get("set") or "").lower(),
+    row = db._card_row(card)
+    # A reversible card ("X // X") has its card id only on its faces.
+    oracle_id = card.get("oracle_id") or ((card.get("card_faces") or [{}])[0] or {}).get("oracle_id")
+    return (card["id"], oracle_id, (card.get("set") or "").lower(),
             json.dumps(card.get("finishes") or []), card.get("released_at"),
-            card.get("tcgplayer_id"), card.get("tcgplayer_etched_id"), int(stands_in))
+            card.get("tcgplayer_id"), card.get("tcgplayer_etched_id"), int(stands_in),
+            json.dumps({k: row[k] for k in _SHOWN if row[k] is not None}, separators=(",", ":")))
 
 
 def refresh(*, progress: Callable[[str], None] | None = None) -> int:
@@ -64,3 +72,20 @@ def of_card(conn, scryfall_id: str) -> dict[str, dict]:
         rows = conn.execute(known.format("oracle_id = ?1"), (oracle_id,)).fetchall()
     return {r["scryfall_id"]: {"oracle_id": r["oracle_id"], "released_at": r["released_at"],
                                "stands_in": bool(r["stands_in"])} for r in rows}
+
+
+def shown(conn, scryfall_ids: Iterable[str]) -> dict[str, dict]:
+    """``{scryfall_id: card dict}`` for listed printings, shaped like a local
+    ``cards`` row: how a printing the catalog lacks is shown without adding it
+    there, where Collection and missing counts would pick it up. Prices are as of
+    Scryfall's file."""
+    out: dict[str, dict] = {}
+    for part in util.chunks(list(dict.fromkeys(scryfall_ids))):
+        for r in conn.execute(
+                "SELECT scryfall_id, oracle_id, set_code, finishes, released_at, card FROM all_printings "
+                f"WHERE scryfall_id IN ({','.join('?' * len(part))})", part):
+            out[r["scryfall_id"]] = {
+                **dict.fromkeys(_SHOWN), **json.loads(r["card"]), "scryfall_id": r["scryfall_id"],
+                "oracle_id": r["oracle_id"], "set": r["set_code"], "finishes": r["finishes"],
+                "released_at": r["released_at"]}
+    return out
