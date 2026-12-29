@@ -124,7 +124,8 @@ class FamilyPrints:
         codes = list(codes)
         self.meld_backs = meld_back_names(codes)
         self.white_sets = white_bordered_sets(codes)
-        self.set_types = {s["code"].lower(): s.get("set_type") for s in scryfall.all_sets()}
+        self.set_types = {} if any_set else {
+            s["code"].lower(): s.get("set_type") for s in scryfall.all_sets()}
         if for_missing:
             keep = set(MISSING_KEEPS_KINDS)
             if self.prefs.datestamped == "show":  # the user's own missing-list setting

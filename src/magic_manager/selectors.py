@@ -368,7 +368,7 @@ def family_rule_catalog(anchor: str) -> list[dict]:
             f"SELECT DISTINCT i.scryfall_id FROM inventory i JOIN cards c ON c.scryfall_id = i.scryfall_id "
             f"WHERE i.quantity > 0 AND c.set_code IN ({ph})", codes)}
     from . import family_prints
-    family = family_prints.FamilyPrints(anchor, codes)
+    family = family_prints.FamilyPrints(anchor, codes, any_set=True)   # needs no set list: Scryfall may be down
     out: list[dict] = []
     for rule, _proposed in _shipped_rules(anchor):
         rid = _config.rule_id(rule)

@@ -377,6 +377,13 @@ def test_catalog_counts_defaults_and_state(cards):
     assert (cat[HID]["effective"], cat[HID]["source"]) == ("hide", "shipped")
 
 
+def test_catalog_still_loads_when_scryfall_is_down(cards, monkeypatch):
+    def down():
+        raise selectors.scryfall.ScryfallError("down")
+    monkeypatch.setattr(selectors.scryfall, "all_sets", down)
+    assert selectors.family_rule_catalog("tla")
+
+
 def test_catalog_prints_null_when_family_not_local(tla, tmp_db):
     assert all(r["prints"] is None and r["owned"] is None for r in selectors.family_rule_catalog("tla"))
 
