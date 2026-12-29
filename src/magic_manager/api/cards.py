@@ -70,6 +70,17 @@ def faces(scryfall_id: str) -> FacesOut:
     return FacesOut(scryfall_id=scryfall_id, layout=layout, faces=out)
 
 
+class PrintingsOut(BaseModel):
+    scryfall_id: str
+    printings: list[PrintingOut] = Field(description="Every paper printing of the card, this one included, newest first.")
+    unread: int = Field(description="Printings that exist but couldn't be read from Scryfall just now.")
+
+
+def printings(scryfall_id: str) -> PrintingsOut:
+    found, unread = addcards.card_printings(scryfall_id)
+    return PrintingsOut(scryfall_id=scryfall_id, printings=[PrintingOut(**p) for p in found], unread=unread)
+
+
 class FloorOut(BaseModel):
     usd: float
     set_code: str | None = None

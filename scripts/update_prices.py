@@ -2,8 +2,7 @@
 """Bring the REAL database's card price history up to date, from any checkout.
 
 Copies the daily price files GitHub has stored and this computer lacks
-(``price_store.pull``), then loads every missing day (``price_history.capture``; the past
-of a newly owned set family needs ``mm prices backfill``).
+(``price_store.pull``), then loads every missing day (``price_history.capture``).
 A worktree has its own throwaway database, so this always targets the main
 checkout's ``db/magic_manager.db`` (or ``MAGIC_MANAGER_DB`` when set), and never
 migrates it: refused (exit 2) unless this code and that database are at the same

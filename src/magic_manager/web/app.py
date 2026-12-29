@@ -798,9 +798,9 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
         return cards_api.holdings(scryfall_id)
 
     @app.get("/api/cards/{scryfall_id}/prices", response_model=price_trends_api.CardPricesOut, tags=["cards"])
-    def card_prices(scryfall_id: str):
+    def card_prices(scryfall_id: str, printing: price_trends_api.PrintingIn = "this"):
         try:
-            return price_trends_api.card(scryfall_id)
+            return price_trends_api.card(scryfall_id, printing)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
 
@@ -808,6 +808,14 @@ def create_app(*, serve_frontend: bool = True) -> FastAPI:
     def card_faces(scryfall_id: str):
         try:
             return cards_api.faces(scryfall_id)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+
+    # Fetches the printings the catalog lacks, once per card.
+    @app.get("/api/cards/{scryfall_id}/printings", response_model=cards_api.PrintingsOut, tags=["cards"], dependencies=[_live])
+    def card_printings(scryfall_id: str):
+        try:
+            return cards_api.printings(scryfall_id)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
 

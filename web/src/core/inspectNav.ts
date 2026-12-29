@@ -13,3 +13,13 @@ export function uniqueByKey<T extends { key: string }>(list: readonly T[]): read
   const out = list.filter((c) => !seen.has(c.key) && !!seen.add(c.key));
   return out.length === list.length ? list : out;
 }
+
+/** The same cards in the same order. */
+export const sameCards = (a: readonly { key: string }[], b: readonly { key: string }[]): boolean =>
+  a.length > 0 && a.length === b.length && a.every((c, i) => c.key === b[i]!.key);
+
+type Named = { name: string; setCode: string | null; cn: string | null };
+
+/** What the way back is called: the card's name, and which printing when the open card is another of it. */
+export const backName = (to: Named, open: Named | undefined): string =>
+  to.name === open?.name && to.setCode ? `${to.name} (${to.setCode} #${to.cn})` : to.name;

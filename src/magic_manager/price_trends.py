@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Iterable
 
-from . import db, price_history, selectors, treatments, util
+from . import all_printings, db, price_history, selectors, treatments, util
 
 WINDOW_RE = re.compile(r"^(\d+)([dwmy])$")
 TOLERANCE_DAYS = 10
@@ -236,19 +236,21 @@ class _PriceIndex:
                         index._series[by_series[series_id]] = ([d for d, _v in rows], [v for _d, v in rows])
         return index
 
-    def drop_presale(self, conn=None) -> set[str]:
+    def drop_presale(self, conn=None, released: dict[str, str] | None = None) -> set[str]:
         """Forget prices dated before their printing's release: presale listings run
         many times the price a card settles at. Returns the printings it dropped any
-        from; an unknown release date drops nothing."""
-        released: dict[str, int] = {}
-        with db.transaction(conn) as c:
-            for chunk in util.chunks(sorted({sid for sid, _fin, _src in self._series}), 500):
-                released.update((sid, price_history.day_num(day[:10])) for sid, day in c.execute(
-                    f"SELECT scryfall_id, released_at FROM cards WHERE released_at IS NOT NULL "
-                    f"AND scryfall_id IN ({','.join('?' * len(chunk))})", chunk))
+        from; an unknown release date drops nothing. ``released``: the dates, when known."""
+        if released is None:
+            released = {}
+            with db.transaction(conn) as c:
+                for chunk in util.chunks(sorted({sid for sid, _fin, _src in self._series}), 500):
+                    released.update((sid, day) for sid, day in c.execute(
+                        f"SELECT scryfall_id, released_at FROM cards WHERE released_at IS NOT NULL "
+                        f"AND scryfall_id IN ({','.join('?' * len(chunk))})", chunk))
+        first = {sid: price_history.day_num(day[:10]) for sid, day in released.items() if day}
         trimmed: set[str] = set()
         for key, (days, vals) in self._series.items():
-            i = bisect.bisect_left(days, released.get(key[0], 0))
+            i = bisect.bisect_left(days, first.get(key[0], 0))
             if i:
                 self._series[key] = (days[i:], vals[i:])
                 trimmed.add(key[0])
@@ -309,26 +311,55 @@ def _history_bounds(conn=None) -> tuple[date | None, date | None]:
     return (date.fromisoformat(lo) if lo else None, date.fromisoformat(hi) if hi else None)
 
 
-def card_series(scryfall_id: str) -> tuple[dict[str, list[tuple[str, float]]], bool]:
+def _cheapest_by_day(series: list[list[tuple[str, float]]]) -> list[tuple[str, float]]:
+    """The lowest price across the series on every day any of them has one. A series
+    with none that day counts at its newest price within ``TOLERANCE_DAYS``, so one
+    missed reading of the cheapest printing isn't drawn as a jump."""
+    by_day: dict[int, list[tuple[int, float]]] = {}
+    for i, points in enumerate(series):
+        for day, usd in points:
+            by_day.setdefault(price_history.day_num(day), []).append((i, usd))
+    newest: dict[int, tuple[int, float]] = {}
+    out = []
+    for day in sorted(by_day):
+        newest.update((i, (day, usd)) for i, usd in by_day[day])
+        out.append((price_history.day_iso(day),
+                    min(usd for d, usd in newest.values() if d >= day - TOLERANCE_DAYS)))
+    return out
+
+
+@dataclass(frozen=True)
+class CardSeries:
+    series: dict[str, list[tuple[str, float]]]  # finish -> [(YYYY-MM-DD, usd)], oldest first
+    presale_dropped: bool
+    printings: int                              # how many printings the prices come from
+
+
+def card_series(scryfall_id: str, *, any_printing: bool = False) -> CardSeries:
     """One printing's stored prices per finish (``nonfoil`` / ``foil``), oldest first:
     ``[(YYYY-MM-DD, usd)]``. The basket rules apply — TCGplayer first, Scryfall only on
     days no TCGplayer price is near, a foil-less printing's etched prices as its foil.
-    A finish with no prices is left out. Presale prices are dropped (the second value
-    says so) unless they are all there is. ``LookupError`` for an unknown printing."""
+    A finish with no prices is left out. Presale prices are dropped (``presale_dropped``)
+    unless they are all there is. ``any_printing``: the cheapest printing of the card
+    each day instead (English play copies), each printing by the same rules. ``LookupError`` for an unknown
+    printing."""
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM cards WHERE scryfall_id = ?", (scryfall_id,)).fetchone() is None:
-            raise LookupError(f"unknown printing {scryfall_id!r}")
-        idx = _PriceIndex.load([(scryfall_id, "nonfoil"), (scryfall_id, "foil")],
+        every = all_printings.of_card(conn, scryfall_id)
+        follow = [sid for sid, p in every.items() if p["stands_in"]] if any_printing else []
+        released = {sid: every[sid]["released_at"] for sid in follow or [scryfall_id]}
+        idx = _PriceIndex.load([(sid, fin) for sid in released for fin in ("nonfoil", "foil")],
                                date.min, date.max, "tcgplayer", conn)
 
-        def read() -> dict[str, list[tuple[str, float]]]:
-            series = {"nonfoil": idx.series(scryfall_id, "nonfoil"),
-                      "foil": idx.series(scryfall_id, "foil") or idx.series(scryfall_id, "etched")}
-            return {finish: points for finish, points in series.items() if points}
+        def read() -> tuple[dict[str, list[tuple[str, float]]], int]:
+            per = {sid: (idx.series(sid, "nonfoil"), idx.series(sid, "foil") or idx.series(sid, "etched"))
+                   for sid in released}
+            series = {finish: _cheapest_by_day([p[i] for p in per.values() if p[i]])
+                      for i, finish in enumerate(("nonfoil", "foil"))}
+            return {f: points for f, points in series.items() if points}, sum(any(p) for p in per.values())
         everything = read()
-        dropped = bool(idx.drop_presale(conn))
+        dropped = bool(idx.drop_presale(conn, released))
         settled = read()
-    return (settled, dropped) if settled else (everything, False)
+    return CardSeries(settled[0], dropped, settled[1]) if settled[0] else CardSeries(everything[0], False, everything[1])
 
 
 # ---------- the trend ----------

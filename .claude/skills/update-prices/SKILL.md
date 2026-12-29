@@ -18,7 +18,7 @@ Allow about 5 seconds a day of prices; use a long timeout, or the background for
 - **1** — it stopped early or a day failed. What loaded is kept. For a rate limit, wait 5 minutes and run it again once.
 - **2** — refused, nothing changed: usually the code and the database are at different versions. Relay the message; don't work around it. A database upgrade goes through [[db-upgrade]].
 
-It loads every missing day. The past prices of a set family you only just started owning need `uv run mm prices backfill` (ask first).
+It loads every missing day, for every card. Days loaded before 2026-12-28 hold only the set families owned then until `uv run mm prices backfill` has been run once (ask first; about 40 minutes, no downloads).
 
 ## Don't
 

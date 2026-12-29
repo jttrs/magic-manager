@@ -352,11 +352,7 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
     batches = [codes[i:i + _MAX_CODES_PER_QUERY]
                for i in range(0, len(codes), _MAX_CODES_PER_QUERY)]
     n = 0
-    try:  # price history: only owned families are recorded; never breaks a sync
-        from . import price_history
-        history_roots = owned_family_roots()
-    except Exception:  # noqa: BLE001
-        price_history, history_roots = None, set()
+    from . import price_history  # local: it imports this module
     for bi, batch in enumerate(batches, start=1):
         query = "(" + " or ".join(f"e:{c}" for c in batch) + ") lang:en"
         try:
@@ -370,12 +366,10 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
                     db.upsert_card(conn, card, priced_at=priced_at)
                     fetched.append(card)
                     n += 1
-                if price_history is not None and history_roots:
-                    try:
-                        price_history.record_sync_prices(
-                            conn, fetched, day=priced_at[:10], roots=history_roots)
-                    except Exception:  # noqa: BLE001 — history is a bonus, never a sync failure
-                        pass
+                try:
+                    price_history.record_sync_prices(conn, fetched, day=priced_at[:10])
+                except Exception:  # noqa: BLE001 — history is a bonus, never a sync failure
+                    pass
                 if (partial := _partial_codes(conn)) & set(batch):
                     _save_partial_codes(conn, partial - set(batch))  # pulled whole now
         except Exception as e:

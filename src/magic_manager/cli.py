@@ -602,7 +602,7 @@ def _prices_result(res, as_json: bool) -> None:
 def prices_backfill(
     from_: str = typer.Option(None, "--from", help="First day, YYYY-MM-DD (default: first archive day)."),
     to: str = typer.Option(None, "--to", help="Last day, YYYY-MM-DD (default: today, UTC)."),
-    families: str = typer.Option(None, "--families", help="Comma-separated family roots (default: the ones you own)."),
+    families: str = typer.Option(None, "--families", help="Load only these set families again, comma-separated (default: every card)."),
     force: bool = typer.Option(False, "--force", help="Reload days already loaded / recorded missing."),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output."),
 ):

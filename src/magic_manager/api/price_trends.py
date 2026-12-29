@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .. import price_trends
 
 WindowIn = Literal["90d", "1y", "all"]
+PrintingIn = Literal["this", "any"]
 
 
 class DayPriceOut(BaseModel):
@@ -27,14 +28,15 @@ class CardPriceSeriesOut(BaseModel):
 class CardPricesOut(BaseModel):
     scryfall_id: str
     series: list[CardPriceSeriesOut] = Field(description="Empty when no price has been stored for this printing.")
-    presale_dropped: bool = Field(description="Prices from before the printing's release exist and were left out.")
+    presale_dropped: bool = Field(description="Prices from before a printing's release exist and were left out.")
+    printings: int = Field(description="How many printings the prices come from (1 for this printing).")
 
 
-def card(scryfall_id: str) -> CardPricesOut:
-    series, presale_dropped = price_trends.card_series(scryfall_id)
-    return CardPricesOut(scryfall_id=scryfall_id, presale_dropped=presale_dropped, series=[
+def card(scryfall_id: str, printing: PrintingIn = "this") -> CardPricesOut:
+    r = price_trends.card_series(scryfall_id, any_printing=printing == "any")
+    return CardPricesOut(scryfall_id=scryfall_id, presale_dropped=r.presale_dropped, printings=r.printings, series=[
         CardPriceSeriesOut(finish=finish, points=[DayPriceOut(day=d, usd=v) for d, v in points])
-        for finish, points in series.items()])
+        for finish, points in r.series.items()])
 
 
 class CollectionTrendOut(BaseModel):

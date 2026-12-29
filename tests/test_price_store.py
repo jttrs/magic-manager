@@ -201,7 +201,7 @@ def test_capture_from_github_loads_a_day_already_written_off_as_missing(gh, monk
     monkeypatch.setattr(ph, "daily_from", lambda: date(2026, 1, 1))
     monkeypatch.setattr(ph, "_today", lambda: date(2026, 1, 1))
     monkeypatch.setattr(ph, "_RECENT_RETRY_DAYS", 0)
-    monkeypatch.setattr(ph.sets, "owned_family_roots", lambda **k: {"tst"})
+    monkeypatch.setattr(ph.all_printings, "refresh", lambda **k: 0)
     monkeypatch.setattr(ph, "universe", lambda **k: {(1, "Normal"): [("n1", "nonfoil")]})
     monkeypatch.setattr(ph, "read_archive", lambda p: [{"productId": 1, "subTypeName": "Normal", "marketPrice": 2.0}])
     out = CliRunner().invoke(app, ["prices", "capture", "--from-github"])

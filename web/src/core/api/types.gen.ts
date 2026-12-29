@@ -869,9 +869,15 @@ export type CardPricesOut = {
     /**
      * Presale Dropped
      *
-     * Prices from before the printing's release exist and were left out.
+     * Prices from before a printing's release exist and were left out.
      */
     presale_dropped: boolean;
+    /**
+     * Printings
+     *
+     * How many printings the prices come from (1 for this printing).
+     */
+    printings: number;
 };
 
 /**
@@ -6120,6 +6126,28 @@ export type PrintingOut = {
      * Owned copies no built deck has pledged (all finishes).
      */
     free?: number;
+};
+
+/**
+ * PrintingsOut
+ */
+export type PrintingsOut = {
+    /**
+     * Scryfall Id
+     */
+    scryfall_id: string;
+    /**
+     * Printings
+     *
+     * Every paper printing of the card, this one included, newest first.
+     */
+    printings: Array<PrintingOut>;
+    /**
+     * Unread
+     *
+     * Printings that exist but couldn't be read from Scryfall just now.
+     */
+    unread: number;
 };
 
 /**
@@ -11746,7 +11774,12 @@ export type CardPricesData = {
          */
         scryfall_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Printing
+         */
+        printing?: 'this' | 'any';
+    };
     url: '/api/cards/{scryfall_id}/prices';
 };
 
@@ -11797,6 +11830,36 @@ export type CardFacesResponses = {
 };
 
 export type CardFacesResponse = CardFacesResponses[keyof CardFacesResponses];
+
+export type CardPrintingsData = {
+    body?: never;
+    path: {
+        /**
+         * Scryfall Id
+         */
+        scryfall_id: string;
+    };
+    query?: never;
+    url: '/api/cards/{scryfall_id}/printings';
+};
+
+export type CardPrintingsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CardPrintingsError = CardPrintingsErrors[keyof CardPrintingsErrors];
+
+export type CardPrintingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PrintingsOut;
+};
+
+export type CardPrintingsResponse = CardPrintingsResponses[keyof CardPrintingsResponses];
 
 export type CardSimilarData = {
     body?: never;

@@ -51,7 +51,7 @@ CATALOG_TABLES: frozenset[str] = frozenset({
     "edhrec_pages", "edhrec_commander_cards", "edhrec_card_commanders", "edhrec_rankings",
     "front_cards",
     "catalog_settings",
-    "card_price_history", "price_history_days", "price_series",
+    "card_price_history", "price_history_days", "price_series", "all_printings",
     "card_function_tags",
 })
 

@@ -93,7 +93,8 @@ export async function mockApi(
       return slug === deckDetail.deck.slug ? route.fulfill({ json: deckDetail }) : route.fulfill({ status: 404, json: { detail: `deck with slug '${slug}' not found` } });
     }
     if (/^\/api\/cards\/[^/]+\/similar$/.test(url.pathname)) return route.fulfill({ json: { synced: true, functions: [], more: false, cards: [] } });
-    if (/^\/api\/cards\/[^/]+\/prices$/.test(url.pathname)) return route.fulfill({ json: { scryfall_id: 'x', series: [], presale_dropped: false } });
+    if (/^\/api\/cards\/[^/]+\/prices$/.test(url.pathname)) return route.fulfill({ json: { scryfall_id: 'x', series: [], presale_dropped: false, printings: 0 } });
+    if (/^\/api\/cards\/[^/]+\/printings$/.test(url.pathname)) return route.fulfill({ json: { scryfall_id: 'x', printings: [], unread: 0 } });
     if (url.pathname === '/api/card-functions') return route.fulfill({ json: { synced: false, families: [] } });
     if (url.pathname === '/api/earmarks/cards') return route.fulfill({ json: [] });
     if (url.pathname === '/api/cards/floors') return route.fulfill({ json: { live: false, floors: [] } });

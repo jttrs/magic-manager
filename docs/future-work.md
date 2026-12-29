@@ -66,9 +66,6 @@ Small PRs, one per item.
   `catalog-backup`'s plist + `bin/*.sh` + `install.sh SERVICES` pattern. Until then, gaps
   close themselves while they're inside tcgcsv's archive (back to 2024-02-08), and the daily
   job in `jttrs/magic-manager-prices` keeps each file on GitHub (`mm prices capture --from-github`).
-- **Price history — families you start owning later:** `backfill` re-reads every kept archive
-  when the owned-family set changes (local files only, ~1,050 days, ~35 min). If that gets annoying, top up
-  only the new roots (`mm prices backfill --families <new>`) automatically instead.
 
 - **Archidekt decks via the companion — categories left out of the deck:** the server import files
   a category marked "not in the deck" as Maybe; the companion's reader
