@@ -564,7 +564,7 @@ fits the deck (its format, its commander's colours), your unused cards first; in
 Suggestions it narrows the EDHREC picks. Jobs → *Sync card tags* refreshes
 the tags. It is separate from *Card tags*, which are Scryfall Tagger's.
 
-The card inspector's *Similar cards* section lists cards that do the same things
+The card inspector's *Similar cards* tab lists cards that do the same things
 (`function_search.similar_to`, `GET /api/cards/{id}/similar`): the same score as
 `mm functions similar`, computed over the stored tags. Ties go by card type, then
 colours, mana value and popularity.

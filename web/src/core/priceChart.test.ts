@@ -36,6 +36,12 @@ describe('priceChart', () => {
   });
 });
 
+it('gives every day of a long history its own place, so the arrow keys never stick', () => {
+  const days = Array.from({ length: 1100 }, (_, i): [string, number] => [new Date(Date.UTC(2024, 1, 8) + i * 864e5).toISOString().slice(0, 10), 1 + (i % 7)]);
+  const long = priceChart([s('a', ...days)])!;
+  expect(long.days.map((d) => nearestDay(long, d.x))).toEqual(days.map((_, i) => i));
+});
+
 it('a window counts back from the newest price on any line', () => {
   const series = [s('a', ['2026-01-01', 1], ['2026-06-01', 2]), s('b', ['2026-05-01', 1]), s('c')];
   expect(inWindow(series, '90d').map((x) => x.points.length)).toEqual([1, 1, 0]);

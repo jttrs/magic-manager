@@ -29,9 +29,12 @@ export function plotScale(points: { at: string; price: number }[], extra: number
   const pad = hi === lo ? Math.max(hi * 0.05, 1) : (hi - lo) * 0.08;
   lo = Math.max(0, lo - pad);
   hi += pad;
+  const at = (iso: string) => (t1 === t0 ? 50 : ((ms(iso) - t0) / (t1 - t0)) * 100);
   return {
     t0, t1, lo, hi,
-    x: (iso: string) => (t1 === t0 ? 50 : r1(((ms(iso) - t0) / (t1 - t0)) * 100)),
+    x: (iso: string) => r1(at(iso)),
+    /** `x` unrounded: past 1,000 days, rounded ones would share a place. */
+    at,
     y: (price: number) => r1(((hi - price) / (hi - lo)) * 100),
   };
 }
@@ -68,7 +71,7 @@ export function priceChart(series: PriceSeries[]): PriceChart | null {
   const drawn = series.map((s, style) => ({ ...s, style })).filter((s) => s.points.length > 0);
   if (!drawn.some((s) => s.points.length > 1)) return null;
   const all = drawn.flatMap((s) => s.points.map((p) => ({ at: p.day, price: p.usd })));
-  const { lo, hi, x, y } = plotScale(all);
+  const { lo, hi, x, y, at } = plotScale(all);
   const lines = drawn.map((s): PriceLine => {
     const usd = s.points.map((p) => p.usd);
     const xy = s.points.map((p) => `${x(p.day)} ${y(p.usd)}`);
@@ -82,7 +85,7 @@ export function priceChart(series: PriceSeries[]): PriceChart | null {
   const byDay = lines.map((l) => new Map(l.points.map((p) => [p.day, p.usd])));
   const days = [...new Set(all.map((p) => p.at))].sort().map((day) => {
     const prices = byDay.map((m) => m.get(day) ?? null);
-    return { day, x: x(day), prices, ys: prices.map((p) => (p == null ? null : y(p))) };
+    return { day, x: at(day), prices, ys: prices.map((p) => (p == null ? null : y(p))) };
   });
   const [from, to] = [days[0].day, days[days.length - 1].day];
   return {

@@ -176,7 +176,7 @@ test('precon: search the catalog, add a copy via a job', async ({ page }) => {
   expect(submitted).toEqual({ file_name: 'CounterBlitz_FIC', copies: 1, state: 'deconstructed' });
 });
 
-test('adding cards refreshes the inspector’s Your copies (PR87-2)', async ({ page }) => {
+test('adding cards refreshes the inspector’s copies (PR87-2)', async ({ page }) => {
   let holdings = 0;
   await page.route('**/api/cards/*/holdings', (r) => {
     holdings++;
@@ -187,7 +187,7 @@ test('adding cards refreshes the inspector’s Your copies (PR87-2)', async ({ p
   await page.goto(COLLECTION_URL);
   const inspect = page.getByRole('button', { name: /^Inspect / }).first();
   await inspect.click();
-  await expect(page.getByRole('dialog').getByRole('region', { name: 'Your copies' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('1 nonfoil · 1 unused')).toBeVisible();
   await page.keyboard.press('Escape');
   expect(holdings).toBe(1);
 
@@ -199,6 +199,7 @@ test('adding cards refreshes the inspector’s Your copies (PR87-2)', async ({ p
   await page.keyboard.press('Escape');
   await inspect.click();
   await expect.poll(() => holdings).toBe(2);              // refetched, not the 30 s cache
+  await expect(page.getByRole('dialog').getByText('2 nonfoil · 2 unused')).toBeVisible();
 });
 
 test('review list: every row shares the same column tracks, toggle or one-finish note', async ({ page }) => {

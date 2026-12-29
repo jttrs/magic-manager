@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { OutLink } from '../../../components/CardInspector';
+import { OutLink } from '../../../components/OutLink';
 import { Pressable } from '../../../components/controls/Pressable';
 import { EdhrecMark, ExploreMark, ScryfallMark, TcgplayerMark } from '../../../components/icons/marks';
 import type { SurfCardOut } from '../../../core/api';
