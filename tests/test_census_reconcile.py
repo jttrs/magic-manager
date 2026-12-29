@@ -262,6 +262,9 @@ def test_token_sheet_counts_product_tokens(world, monkeypatch):
 
 def test_master_list_roundtrip_uses_meta_anchor(world, monkeypatch):
     recipes(monkeypatch, {})
+    monkeypatch.setattr(sets.scryfall, "all_sets", lambda: [
+        {"code": "tst", "name": "Test", "set_type": "expansion"},
+        {"code": "oth", "name": "Other", "set_type": "expansion", "parent_set_code": "tst"}])
     out = world / "tst-add-checklist.xlsx"
     sets.write_master_list_xlsx(["oth", "tst"], out, anchor_code="tst",
                                 prepopulate_from_inventory=False)
