@@ -37,7 +37,7 @@ import uuid
 from typing import NamedTuple
 from urllib.parse import urlparse
 
-from . import db, decks as decks_mod, scryfall, util
+from . import db, decks as decks_mod, parsers, scryfall, util
 
 
 class DeckSite(NamedTuple):
@@ -46,9 +46,8 @@ class DeckSite(NamedTuple):
     host: str   # matched with its subdomains
 
 
-# The ONE list of deck sites. A new site = a row here, a ``parse_<key>`` below, a
-# ``fetch_<key>`` in scripts/import_deck.py, a sample in config/scraper_canaries.toml
-# and its host in the web's core/scraperHealth.ts (a test compares the two lists).
+# The ONE list of deck sites. Adding one: the "Adding a deck site" checklist in
+# .claude/skills/import-deck/SKILL.md.
 DECK_SITES = (
     DeckSite("archidekt", "Archidekt", "archidekt.com"),
     DeckSite("mtggoldfish", "MTGGoldfish", "mtggoldfish.com"),
@@ -320,13 +319,11 @@ def parse_mtggoldfish(text: str) -> list[dict]:
     than write a new parser, then lift each Entry into the normalized schema.
     Section headers (Sideboard:, Commander:) are honored via Entry.section.
     """
-    from . import parsers as _parsers
-
-    result = _parsers.parse_text(text)
+    result = parsers.parse_text(text)
     out: list[dict] = []
     for e in result.entries:
         out.append(_norm(
-            e.qty, _parsers.board_for(e.section),
+            e.qty, parsers.board_for(e.section),
             "foil" if e.foil else "nonfoil",
             set_code=e.set, collector_number=e.collector_number, name=e.name,
         ))
@@ -475,8 +472,6 @@ def parse_moxgate(deck: dict) -> list[dict]:
     and no other line says its finish. Raises ``ValueError`` on a heading or line we
     don't know: guessing would move cards to the wrong board.
     """
-    from . import parsers as _parsers
-
     out: list[dict] = []
     board = "main"
     for raw in str(deck.get("deckText") or "").splitlines():
@@ -489,7 +484,7 @@ def parse_moxgate(deck: dict) -> list[dict]:
                 raise ValueError(f"Moxgate put cards in an unknown section ({line})")
             board = known
             continue
-        entries = _parsers.parse_text(line).entries
+        entries = parsers.parse_text(line).entries
         if not entries:
             raise ValueError(f"Moxgate listed a card in an unknown section format ({line})")
         e = entries[0]
@@ -612,8 +607,7 @@ def _retry_missed(cards: list[dict], by_sid: dict, by_setcn: dict, by_name: dict
     retired Scryfall id or a wrong number doesn't drop the card from the deck. The
     indexes are filled in place; a card found this way gets a warning naming the
     printing it came in as."""
-    missed = [c for c in cards if _match(c, by_sid, by_setcn, by_name) is None
-              and (c.get("scryfall_id") or c.get("set"))]
+    missed = [c for c in cards if _best_key_missed(c, by_sid, by_setcn)]
     if not missed:
         return
     setcn = {(c["set"].lower(), str(c["collector_number"])) for c in missed
@@ -624,12 +618,28 @@ def _retry_missed(cards: list[dict], by_sid: dict, by_setcn: dict, by_name: dict
         [{"name": n} for _, n in sorted(names.items())])
     for index, more in ((by_setcn, more_setcn), (by_name, more_name)):
         for key, card in more.items():
-            index.setdefault(key, card)
+            if key not in index or util.is_token_layout(index[key].get("layout")):
+                index[key] = card
     for c in missed:
         card = _match(c, by_sid, by_setcn, by_name)
-        if card is not None:
+        if card is not None and _other_printing(c, card):
             warnings.append(f"{c.get('name')}: the listed printing isn't on Scryfall, so it came in as "
                             f"{(card.get('set') or '').upper()} {card.get('collector_number')}")
+
+
+def _best_key_missed(c: dict, by_sid: dict, by_setcn: dict) -> bool:
+    """Whether the key that names this card's printing (its id, else set + number)
+    found nothing. A card listed by name alone names no printing."""
+    if c.get("scryfall_id"):
+        return c["scryfall_id"] not in by_sid
+    return bool(c.get("set") and c.get("collector_number")
+                and (c["set"].lower(), str(c["collector_number"])) not in by_setcn)
+
+
+def _other_printing(c: dict, card: dict) -> bool:
+    """Whether ``card`` isn't the set + number the deck listed."""
+    return ((c.get("set") or "").lower(), str(c.get("collector_number") or "").lower()) != (
+        (card.get("set") or "").lower(), str(card.get("collector_number") or "").lower())
 
 
 def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
@@ -661,7 +671,8 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
     ``created_by_ingest_id`` (V35) links a NEWLY created deck to the import event
     that added its cards in the same add, so reverting that import deletes it.
 
-    Returns ``{"slug", "created", "added", "updated", "not_found", "warnings"}``,
+    Returns ``{"slug", "created", "added", "updated", "not_found", "swapped", "warnings"}``
+    (``swapped`` = how many listed printings came in as another one),
     plus ``"replaced": bool``; or ``{"duplicate": True, "existing_slug", "source",
     "source_deck_id"}`` on a refused re-pull.
     """
@@ -701,7 +712,7 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
             decks_mod.deck_replace_cards(slug, conn=conn)
             replaced = True
 
-        added = updated = 0
+        added = updated = swapped = 0
         not_found: list[dict] = []
         for c in cards:
             card = _match(c, by_sid, by_setcn, by_name)
@@ -712,6 +723,7 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
                     "reason": "unresolved against Scryfall",
                 })
                 continue
+            swapped += _best_key_missed(c, by_sid, by_setcn) and _other_printing(c, card)
             sid = card["id"]
             board = c["board"]
             if (board == "main" and (c.get("category") or "").lower() in _ARCHIDEKT_TOKEN_CATEGORIES
@@ -726,7 +738,7 @@ def import_deck(cards: list[dict], *, slug: str, name: str | None = None,
     return {
         "slug": slug, "created": created, "replaced": replaced,
         "added": added, "updated": updated,
-        "not_found": not_found, "warnings": warnings,
+        "not_found": not_found, "swapped": swapped, "warnings": warnings,
     }
 
 
@@ -735,7 +747,7 @@ def _fit_finish(finish: str, card: dict) -> str:
     (text lists rarely say a foil-only printing is foil)."""
     if not card.get("finishes"):
         return finish
-    made = ["foil" if f in _FOIL_MODIFIERS else f for f in card["finishes"]]
+    made = util.owned_finishes(card["finishes"])
     return finish if finish in made else made[0]
 
 
@@ -744,11 +756,12 @@ def _match(c: dict, by_sid: dict, by_setcn: dict, by_name: dict) -> dict | None:
     if sid and sid in by_sid:
         return by_sid[sid]
     setc, cn = c.get("set"), c.get("collector_number")
+    nm = c.get("name")
     if setc and cn:
         hit = by_setcn.get((setc.lower(), str(cn)))
-        if hit is not None:
+        # Behind a retired id the number may be another card's now: the name decides.
+        if hit is not None and not (sid and not parsers.name_matches_card(nm, hit)):
             return hit
-    nm = c.get("name")
     if nm:
         return by_name.get(nm.lower())
     return None

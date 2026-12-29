@@ -310,7 +310,7 @@ def resolve_identifiers(
         got, not_found = collection(idents)
         found.extend(got)
         for nf in not_found:
-            card = _by_flavor_name(nf["name"]) if idents is fronts and nf.get("name") else None
+            card = by_flavor_name(nf["name"]) if idents is fronts and nf.get("name") else None
             if card is not None:
                 flavored[nf["name"].lower()] = card
                 continue
@@ -322,7 +322,8 @@ def resolve_identifiers(
         for c in found
     }
     by_name: dict[str, dict] = {}
-    for c in found:
+    # Tokens last: a token shares its name with the card it copies, and a bare name means the card.
+    for c in sorted(found, key=lambda c: util.is_token_layout(c.get("layout"))):
         nm = (c.get("name") or "").lower()
         if nm:
             by_name.setdefault(nm, c)
@@ -332,7 +333,7 @@ def resolve_identifiers(
     return by_sid, by_setcn, by_name, warnings
 
 
-def _by_flavor_name(name: str) -> dict | None:
+def by_flavor_name(name: str) -> dict | None:
     """The printing whose flavor name is exactly ``name``, or None."""
     try:
         hits = list(search('!"' + name.replace('"', "") + '" unique:prints'))

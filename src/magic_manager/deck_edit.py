@@ -270,9 +270,9 @@ def import_payload(payload: dict, *, force: bool = False, ingest_id: int | None 
         created_by_ingest_id=link,
     )
     if res.get("duplicate"):
-        return {"slug": res["existing_slug"], "duplicate": True, "created": False, "not_found": 0}
+        return {"slug": res["existing_slug"], "duplicate": True, "created": False, "not_found": 0, "swapped": 0}
     return {"slug": res["slug"], "duplicate": False, "created": bool(res.get("created")),
-            "not_found": len(res.get("not_found") or [])}
+            "not_found": len(res.get("not_found") or []), "swapped": res.get("swapped", 0)}
 
 
 # ---------- edit: preview + save ----------

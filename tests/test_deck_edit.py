@@ -122,7 +122,7 @@ def test_imports_are_recipes_and_built_follows_pledges(cards, make_card, monkeyp
     raw = make_card(id=A, oracle_id="aaaaaaaa-0000-0000-0000-00000000000a", name="Alpha", collector_number="1")
     monkeypatch.setattr(decksource, "_resolve_cards", lambda cs: ({A: raw}, {}, {}, []))
     r = deck_edit.import_payload(payload)
-    assert r == {"slug": "imported-brew", "duplicate": False, "created": True, "not_found": 0}
+    assert r == {"slug": "imported-brew", "duplicate": False, "created": True, "not_found": 0, "swapped": 0}
     assert _state("imported-brew") == "deconstructed"                       # a recipe, not built
     again = deck_edit.import_payload(payload)
     assert again["duplicate"] and again["slug"] == "imported-brew"         # no second copy

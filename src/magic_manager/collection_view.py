@@ -25,7 +25,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 
-from . import db, exports, family_prints, family_status, scryfall, selectors as sel_mod, treatments
+from . import db, exports, family_prints, family_status, scryfall, selectors as sel_mod, treatments, util
 
 log = logging.getLogger(__name__)
 
@@ -102,8 +102,7 @@ def inventory_finishes(raw_json: str | None) -> list[str]:
     """Scryfall ``finishes`` JSON → inventory finishes. Inventory records two
     finishes, so etched counts as foil (Scryfall lists it separately, e.g.
     etched-only commander printings); defaults to ``["nonfoil"]``."""
-    raw = ["foil" if f == "etched" else f for f in json.loads(raw_json or "[]")]
-    return list(dict.fromkeys(f for f in raw if f in sel_mod.VALID_FINISHES)) or ["nonfoil"]
+    return util.owned_finishes(json.loads(raw_json or "[]"))
 
 
 def family_cards(code: str) -> FamilyCollection:

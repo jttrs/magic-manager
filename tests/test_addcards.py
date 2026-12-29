@@ -371,3 +371,27 @@ def test_deck_fetch_drains_large_stdout_and_stderr(monkeypatch, tmp_path):
     payload = addcards.fetch_deck_payload("https://archidekt.com/decks/1", progress=seen.append)
     assert payload["cards"] == [] and len(payload["pad"]) == 1_000_000
     assert len(seen) == 1024
+
+
+def test_deck_review_finds_retired_ids_and_flavor_names(tmp_db, make_card, monkeypatch):
+    """The same fallbacks as ``decksource.import_deck``: set + number, name, flavor name."""
+    known = [make_card(id="a", oracle_id="oa", set="aaa", collector_number="5", name="Island"),
+             make_card(id="r", oracle_id="or", set="ccc", collector_number="2", name="Right Card"),
+             make_card(id="w", oracle_id="ow", set="ccc", collector_number="1", name="Wrong Card")]
+    path = {**make_card(id="p", oracle_id="op", set="sld", collector_number="2811", name="Homeward Path"),
+            "flavor_name": "Pelican Town"}
+
+    def collection(idents):
+        def hit(i, c):
+            return (i.get("id") == c["id"] or i.get("name") == c["name"]
+                    or (i.get("set"), i.get("collector_number")) == (c["set"], c["collector_number"]))
+        return [c for c in known if any(hit(i, c) for i in idents)], [i for i in idents if not any(hit(i, c) for c in known)]
+    monkeypatch.setattr(addcards.scryfall, "collection", collection)
+    monkeypatch.setattr(addcards.scryfall, "search", lambda q, **_: iter([path] if "Pelican" in q else []))
+
+    def want(name, sid=None, set_code=None, cn=None):
+        return {"raw": name, "qty": 1, "name": name, "sid": sid, "set": set_code, "cn": cn, "finish": "nonfoil", "section": None}
+    lines, _ = addcards._resolve_wants([want("Island", "gone-1", "aaa", "5"), want("Right Card", "gone-2", "ccc", "1"),
+                                        want("Pelican Town")])
+    assert [ln["chosen"] for ln in lines] == ["a", "r", "p"]
+    assert lines[0]["note"] is None  # found by its number, not "No printing (AAA) 5"

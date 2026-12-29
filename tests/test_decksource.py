@@ -805,3 +805,68 @@ def test_import_deck_retired_scryfall_id_falls_back(tmp_db, monkeypatch, make_ca
     assert {r.scryfall_id for r in decks_mod.deck_show("ret")} == {"new-a", "new-b"}
     assert [n["name"] for n in res["not_found"]] == ["Card C"]  # still reported, never guessed
     assert any("Card B" in w and "OTH 7" in w for w in res["warnings"])
+
+
+def _scryfall_with(monkeypatch, known):
+    """A stub Scryfall holding exactly ``known``, asked by id, set + number or name."""
+    from magic_manager import scryfall
+
+    def hit(i, c):
+        if "id" in i:
+            return i["id"] == c["id"]
+        if "set" in i:
+            return (i["set"], i["collector_number"]) == (c["set"], c["collector_number"])
+        return i["name"] == c["name"] and c.get("layout") != "token"  # a name lookup returns the card
+    monkeypatch.setattr(scryfall, "collection", lambda idents: (
+        [c for c in known if any(hit(i, c) for i in idents)],
+        [i for i in idents if not any(hit(i, c) for c in known)]))
+    monkeypatch.setattr(scryfall, "search", lambda *_a, **_k: iter([]))
+
+
+def _boards(slug):
+    from magic_manager import decks as decks_mod
+    return {(r.board, r.scryfall_id) for r in decks_mod.deck_show(slug)}
+
+
+@pytest.mark.parametrize("listed", [
+    {"sid": None, "set_code": None, "cn": None},   # Moxgate: no printing chosen
+    {"sid": "gone", "set_code": "blb", "cn": "99"},  # retired id, wrong number
+])
+def test_a_card_never_comes_in_as_its_same_named_token(tmp_db, monkeypatch, make_card, listed):
+    _scryfall_with(monkeypatch, [
+        make_card(id="tok", set="tblb", collector_number="4", name="Swordmaster", layout="token"),
+        make_card(id="real", set="blb", collector_number="14", name="Swordmaster")])
+    decksource.import_deck([
+        _one_card(listed["sid"], "Swordmaster", set_code=listed["set_code"], cn=listed["cn"]),
+        _one_card(None, "Swordmaster", set_code="tblb", cn="4", board="token"),
+    ], slug="tok", name="Tok")
+    assert _boards("tok") == {("main", "real"), ("token", "tok")}
+
+
+def test_retired_id_keeps_its_printing_beside_a_same_named_card(tmp_db, monkeypatch, make_card):
+    _scryfall_with(monkeypatch, [make_card(id="a", set="aaa", collector_number="5", name="Island"),
+                                 make_card(id="b", set="bbb", collector_number="9", name="Island")])
+    res = decksource.import_deck([_one_card("gone", "Island", set_code="aaa", cn="5"),
+                                  _one_card("b", "Island", set_code="bbb", cn="9")], slug="isl", name="Isl")
+    assert _boards("isl") == {("main", "a"), ("main", "b")}
+    assert res["swapped"] == 0 and not any("came in as" in w for w in res["warnings"])
+
+
+def test_retry_goes_by_name_when_the_number_is_wrong(tmp_db, monkeypatch, make_card):
+    """A wrong number without an id, and a retired id whose number is another card's now."""
+    _scryfall_with(monkeypatch, [make_card(id="right", set="ccc", collector_number="2", name="Right Card"),
+                                 make_card(id="wrong", set="ccc", collector_number="1", name="Wrong Card"),
+                                 make_card(id="other", set="ddd", collector_number="3", name="Other Card")])
+    res = decksource.import_deck([_one_card("gone", "Right Card", set_code="ccc", cn="1"),
+                                  _one_card(None, "Other Card", set_code="ddd", cn="404")], slug="num", name="Num")
+    assert _boards("num") == {("main", "right"), ("main", "other")}
+    assert res["swapped"] == 2 and res["not_found"] == []
+
+
+def test_web_import_says_when_a_printing_was_swapped(tmp_db, monkeypatch, make_card):
+    from magic_manager.api import decks as api_decks
+    _scryfall_with(monkeypatch, [make_card(id="new", set="oth", collector_number="7", name="Card B")])
+    out = api_decks.import_deck(api_decks.ImportIn.model_validate({"deck": {
+        "source": "archidekt", "id": "1", "name": "Swap", "author": None,
+        "cards": [_one_card("gone", "Card B", set_code="tst", cn="99")]}}))
+    assert out.summary == "Decklist saved · 1 card came in as another printing"
