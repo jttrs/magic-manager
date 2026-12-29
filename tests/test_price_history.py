@@ -29,8 +29,12 @@ def env(tmp_db, tmp_path, monkeypatch, make_card, seed_cards):
         make_card(id="k1", set="ttk", collector_number="1", tcgplayer_id=400, finishes=["nonfoil"]),
         make_card(id="o1", set="oth", collector_number="1", tcgplayer_id=500, finishes=["nonfoil"]),
     ])
-    with db.connect() as conn:
-        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('n1', 'nonfoil', 1)")
+    # Scryfall's own list: one printing the local catalog has never seen, and a digital one.
+    bulk = tmp_path / "default-cards-1.jsonl"
+    bulk.write_text("\n".join(json.dumps(c) for c in (
+        make_card(id="far", set="far", collector_number="1", tcgplayer_id=600, finishes=["nonfoil"]),
+        make_card(id="arena", set="far", collector_number="2", tcgplayer_id=600, finishes=["nonfoil"], digital=True))))
+    monkeypatch.setattr(scryfall, "bulk_file", lambda *a, **k: bulk)
     return tmp_path
 
 
@@ -70,8 +74,15 @@ def archives(env, monkeypatch):
 
 
 ROWS = [_row(100, "Normal", 1.5), _row(100, "Foil", None, 3.0), _row(301, "Foil", 7.0),
-        _row(300, "Normal", 0.5), _row(400, "Normal", 0.25), _row(500, "Normal", 9.0),
+        _row(300, "Normal", 0.5), _row(400, "Normal", 0.25), _row(500, "Normal", 9.0), _row(600, "Normal", 4.0),
         _row(100, "Foil", 0)]
+
+
+def _load(day, uni):
+    r, prices = ph._read_day(day, uni=uni)
+    if r.status == "loaded":
+        ph._write_days([(r.day, prices)])
+    return r
 
 
 def _hist(day=None):
@@ -89,8 +100,19 @@ def test_universe_mapping(env):
     assert uni[(301, "Foil")] == [("e1", "etched")] and uni[(301, "Normal")] == [("e1", "etched")]
     assert uni[(400, "Normal")] == [("k1", "nonfoil")]  # child set of the family
     assert (500, "Normal") not in uni  # other family
-    assert set(ph.universe()) == set(uni)  # default = owned roots (tst)
-    assert ph.universe_hash(["TST"]) == ph.universe_hash(["tst"]) != ph.universe_hash(["tst", "oth"])
+    ph.all_printings.refresh()
+    everything = ph.universe()   # nothing is owned: every printing counts, local or not, each once
+    assert everything[(500, "Normal")] == [("o1", "nonfoil")] and everything[(600, "Normal")] == [("far", "nonfoil")]
+    assert everything[(100, "Normal")] == uni[(100, "Normal")]
+    assert "far" not in {sid for targets in uni.values() for sid, _f in targets}
+
+
+def test_a_corrected_tcgplayer_id_replaces_the_local_one(env, make_card):
+    ph.all_printings.refresh()
+    with db.connect() as conn:   # Scryfall moved it to another product; the local card hasn't been synced since
+        conn.execute(ph.all_printings._UPSERT, ph.all_printings._row(make_card(id="o1", tcgplayer_id=999)))
+    uni = ph.universe()
+    assert uni[(999, "Normal")] == [("o1", "nonfoil")] and (500, "Normal") not in uni
 
 
 def test_read_archive_ignores_other_categories(env):
@@ -102,7 +124,7 @@ def test_read_archive_ignores_other_categories(env):
 def test_load_day_writes_rows_and_record(env, archives):
     archives["have"]["2025-06-02"] = ROWS
     uni = ph.universe(families=["tst"])
-    r = ph.load_day(date(2025, 6, 2), uni=uni, roots_hash="h")
+    r = _load(date(2025, 6, 2), uni=uni)
     assert (r.status, r.rows) == ("loaded", 6)
     got = {(s, f): p for s, f, _src, _d, p in _hist("2025-06-02")}
     assert got[("n1", "nonfoil")] == 1.5 and got[("n2", "nonfoil")] == 1.5
@@ -111,22 +133,19 @@ def test_load_day_writes_rows_and_record(env, archives):
     assert ("o1", "nonfoil") not in got
     with db.connect() as conn:
         rec = tuple(conn.execute("SELECT status, rows, universe_hash FROM price_history_days").fetchone())
-    assert rec == ("loaded", len(got), "h")
-    ph.load_day(date(2025, 6, 2), uni=uni, roots_hash="h")  # idempotent upsert
+    assert rec == ("loaded", len(got), ph.ALL_PRINTINGS)
+    _load(date(2025, 6, 2), uni=uni)  # idempotent upsert
     assert len(_hist("2025-06-02")) == len(got)
 
 
-def test_load_day_missing_failed_and_local_only(env, archives):
+def test_load_day_missing_and_failed(env, archives):
     uni = ph.universe(families=["tst"])
-    assert ph.load_day(date(2025, 6, 3), uni=uni, roots_hash="h").status == "missing"
+    assert _load(date(2025, 6, 3), uni=uni).status == "missing"
     archives["boom"].add("2025-06-04")
-    r = ph.load_day(date(2025, 6, 4), uni=uni, roots_hash="h")
+    r = _load(date(2025, 6, 4), uni=uni)
     assert r.status == "failed" and "curl" in r.detail
     (env / "arch" / "prices-2025-06-05.ppmd.7z").write_bytes(b"not a 7z")
-    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "failed"
-    n = len(archives["calls"])
-    assert ph.load_day(date(2025, 6, 6), uni=uni, roots_hash="h", download=False).status == "missing"
-    assert len(archives["calls"]) == n
+    assert _load(date(2025, 6, 5), uni=uni).status == "failed"
     with db.connect() as conn:
         assert dict(conn.execute("SELECT day, status FROM price_history_days")) == {
             "2025-06-03": "missing", "2025-06-04": "failed", "2025-06-05": "failed"}
@@ -142,11 +161,42 @@ def test_backfill_skips_resumes_and_force(env, archives):
     assert (r.days_loaded, r.days_skipped) == (0, 2) and len(archives["calls"]) == calls
     r = ph.backfill(**kw, force=True)
     assert r.days_loaded == 2
-    # a new family bought -> different universe hash -> reload
+    # a day from when only owned families were kept -> loaded again for every printing, once
     with db.connect() as conn:
-        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('o1', 'nonfoil', 1)")
-    assert ph.backfill(**kw).days_loaded == 2
-    assert ("o1", "nonfoil", "tcgplayer", "2025-06-02", 9.0) in _hist("2025-06-02")
+        conn.execute("UPDATE price_history_days SET universe_hash = 'owned' WHERE day = '2025-06-02'")
+    assert ph.status()["days_partial"] == 1
+    r = ph.backfill(**kw)
+    assert (r.days_loaded, r.days_skipped) == (1, 1) and len(archives["calls"]) == calls   # from the kept file
+    assert ("far", "nonfoil", "tcgplayer", "2025-06-02", 4.0) in _hist("2025-06-02")
+    assert ph.backfill(**kw).days_skipped == 2
+
+
+def test_a_long_load_writes_days_together_and_keeps_them_when_stopped(env, archives, monkeypatch):
+    monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 1))
+    monkeypatch.setattr(ph, "_DAYS_PER_WRITE", 2)
+    archives["have"].update({f"2025-06-0{d}": ROWS for d in range(1, 7)})
+    real, writes = ph._write_days, []
+    monkeypatch.setattr(ph, "_write_days", lambda batch, **k: writes.append([d for d, _p in batch]) or real(batch, **k))
+
+    def stop(line):
+        if "2025-06-05" in line:
+            raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        ph.backfill(start="2025-06-01", end="2025-06-06", progress=stop)
+    assert writes == [["2025-06-01", "2025-06-02"], ["2025-06-03", "2025-06-04"], ["2025-06-05"]]
+    r = ph.backfill(start="2025-06-01", end="2025-06-06")
+    assert (r.days_loaded, r.days_skipped) == (1, 5)
+
+
+def test_nothing_loads_without_scryfalls_list(env, archives, monkeypatch):
+    """A day loaded without the newest printings would leave them out of it for good."""
+    archives["have"]["2025-06-02"] = ROWS
+
+    def down(*a, **k):
+        raise scryfall.ScryfallError("offline")
+    monkeypatch.setattr(scryfall, "bulk_file", down)
+    r = ph.backfill(start="2025-06-02", end="2025-06-02")
+    assert "Scryfall's list of cards" in r.note and r.days_loaded == 0 and archives["calls"] == []
 
 
 def test_backfill_missing_failed_and_topup(env, archives):
@@ -199,7 +249,7 @@ def test_capture_goes_back_for_a_day_that_failed_earlier(env, archives, monkeypa
     assert {r[3] for r in _hist()} == {f"2025-06-0{d}" for d in range(2, 6)}
 
 
-def test_capture_leaves_old_days_alone_when_a_new_family_is_owned(env, archives, monkeypatch):
+def test_capture_leaves_days_loaded_under_the_old_rule_alone(env, archives, monkeypatch):
     """One old gap must not make a routine top-up reload every day after it."""
     monkeypatch.setattr(ph, "_today", lambda: date(2025, 6, 6))
     monkeypatch.setattr(ph, "daily_from", lambda: date(2025, 6, 2))
@@ -209,7 +259,7 @@ def test_capture_leaves_old_days_alone_when_a_new_family_is_owned(env, archives,
     archives["boom"].clear()
     archives["have"]["2025-06-02"] = ROWS
     with db.connect() as conn:
-        conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('o1', 'nonfoil', 1)")
+        conn.execute("UPDATE price_history_days SET universe_hash = 'owned' WHERE status = 'loaded'")
     seen: list[str] = []
     ph.capture(progress=seen.append)
     assert [line.split()[1].rstrip(":") for line in seen] == ["2025-06-02", "2025-06-06"]
@@ -224,15 +274,16 @@ def test_backfill_never_deletes_older_prices(env, archives, monkeypatch):
     assert {r[3] for r in _hist()} == {*old, "2025-06-02"}
 
 
-def test_record_sync_prices_only_owned_roots(env, make_card):
+def test_record_sync_prices_every_card(env, make_card):
     cards = [make_card(id="n1", prices={"usd": "1.10", "usd_foil": "2.20", "usd_etched": None}),
              make_card(id="k1", set="ttk", prices={"usd": "0", "usd_foil": None}),
              make_card(id="o1", set="oth", prices={"usd": "5.00"}),
              make_card(id="e1", collector_number="3", prices={"usd_etched": "4.00"})]
     with db.connect() as conn:
-        assert ph.record_sync_prices(conn, cards, day="2026-02-01", roots={"tst"}) == 3
+        assert ph.record_sync_prices(conn, cards, day="2026-02-01") == 4
     assert _hist() == {("n1", "nonfoil", "scryfall", "2026-02-01", 1.1),
                        ("n1", "foil", "scryfall", "2026-02-01", 2.2),
+                       ("o1", "nonfoil", "scryfall", "2026-02-01", 5.0),
                        ("e1", "etched", "scryfall", "2026-02-01", 4.0)}
 
 
@@ -244,8 +295,6 @@ def test_sync_hook_records_and_never_breaks_sync(env, fake_scryfall, make_card, 
         raise RuntimeError("history down")
     monkeypatch.setattr(ph, "record_sync_prices", boom)
     assert sets.sync(["tst"]) == 1
-    monkeypatch.setattr(sets, "owned_family_roots", boom)
-    assert sets.sync(["tst"]) == 1
 
 
 def test_status(env, archives):
@@ -254,7 +303,7 @@ def test_status(env, archives):
     st = ph.status()
     assert (st["days_loaded"], st["days_missing"]) == (1, 1)
     assert st["first_day"] == st["last_day"] == "2025-06-02"
-    assert st["rows"]["tcgplayer"] == 6 and st["rows"]["scryfall"] == 0 and st["printings"] == 4
+    assert st["rows"]["tcgplayer"] == 8 and st["rows"]["scryfall"] == 0 and st["printings"] == 6
     assert st["archive_files"] == 1 and st["archive_bytes"] > 0
     assert "2025-06-02" not in st["gaps"] + st["no_file"]
     assert st["no_file"] == ["2025-06-09"] and "2025-06-16" in st["gaps"]   # the site has none / never asked
@@ -287,32 +336,31 @@ def test_corrupt_cached_archive_is_redownloaded(env, archives):
     bad = env / "arch" / "prices-2025-06-05.ppmd.7z"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_bytes(b"garbage")
-    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "failed"
+    assert _load(date(2025, 6, 5), uni=uni).status == "failed"
     assert not bad.exists() and archives["calls"] == []
-    assert ph.load_day(date(2025, 6, 5), uni=uni, roots_hash="h").status == "loaded"
+    assert _load(date(2025, 6, 5), uni=uni).status == "loaded"
     assert archives["calls"] == ["2025-06-05"]
 
 
-def test_empty_universe_records_nothing_and_notes(env, archives):
+def test_empty_universe_records_nothing_and_notes(env, archives, monkeypatch):
+    monkeypatch.setattr(ph.all_printings, "refresh", lambda **k: 0)
     with db.connect() as conn:
         conn.execute("UPDATE cards SET tcgplayer_id = NULL, tcgplayer_etched_id = NULL")
     r = ph.backfill(start="2025-06-02", end="2025-06-09")
-    assert r.note and "backfill-tcgplayer-ids" in r.note and r.days_loaded == 0
+    assert r.note and "no printing has a TCGplayer id" in r.note and r.days_loaded == 0
     assert archives["calls"] == []
     with db.connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM price_history_days").fetchone()[0] == 0
-    with db.connect() as conn:
-        conn.execute("DELETE FROM inventory")
-    assert "no set families" in ph.backfill(start="2025-06-02", end="2025-06-09").note
 
 
-def test_cli_backfill_exits_1_with_note(env, archives):
+def test_cli_backfill_exits_1_with_note(env, archives, monkeypatch):
+    monkeypatch.setattr(ph.all_printings, "refresh", lambda **k: 0)
     from typer.testing import CliRunner
     from magic_manager.cli import app
     with db.connect() as conn:
         conn.execute("UPDATE cards SET tcgplayer_id = NULL, tcgplayer_etched_id = NULL")
     res = CliRunner().invoke(app, ["prices", "backfill", "--from", "2025-06-02", "--to", "2025-06-09"])
-    assert res.exit_code == 1 and "backfill-tcgplayer-ids" in res.output
+    assert res.exit_code == 1 and "no printing has a TCGplayer id" in res.output
 
 
 def test_recent_missing_day_retried_only_if_checked_early(env, archives, monkeypatch):

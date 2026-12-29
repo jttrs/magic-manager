@@ -9,11 +9,12 @@ join to a printing is ``cards.tcgplayer_id`` / ``tcgplayer_etched_id`` (V38,
 ``sets.sync`` already fetches, recorded going forward by
 :func:`record_sync_prices`.
 
-**Universe.** Only printings of the families you own a copy from
-(``sets.owned_family_roots``) are kept — the archive is ~3 MB a day but the
-series for every card ever would be tens of millions of rows. The set of roots
-a day was loaded for is hashed into ``price_history_days.universe_hash``, so
-buying into a new family makes the next ``backfill`` reload those days.
+**Universe.** Every printing, owned or not (owner decision, 2026-12-28), so any
+card can be looked up: ``all_printings`` (V42, :mod:`all_printings`) lists
+all of Scryfall's, whether or not the card is in the local ``cards`` table. A day
+loaded for everything carries ``universe_hash`` = :data:`ALL_PRINTINGS`; a day
+from when only owned families were kept carries another value, so ``backfill``
+loads it again from the kept files.
 
 **Density** (``config/price_history.toml``): every day from ``daily_from`` on —
 the first archive there is. (A later date would ask only for Mondays before it.)
@@ -33,7 +34,6 @@ could close), and the prices can be reloaded from them.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
@@ -43,7 +43,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
-from . import config as config_mod, db, scryfall, sets, tcgcsv, util
+from . import all_printings, config as config_mod, db, scryfall, sets, tcgcsv, util
 
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 FIRST_ARCHIVE_DAY = "2024-02-08"
@@ -54,6 +54,10 @@ SOURCE_SYNC = "scryfall"
 # 'missing' record is retried instead of trusted.
 _RECENT_RETRY_DAYS = 2
 _MAX_FAILED_STREAK = 3
+ALL_PRINTINGS = "all"
+# Days written together by a long load. A day touches nearly every series, so
+# writing them one at a time would rewrite most of the table once per day.
+_DAYS_PER_WRITE = 20
 
 
 def daily_from() -> date:
@@ -117,7 +121,8 @@ def write_prices(conn, rows: Iterable[tuple[str, str, str, str, float]]) -> int:
     """Upsert ``(scryfall_id, finish, source, day_iso, price)`` rows. Returns rows written."""
     rows = list(rows)
     ids = series_ids(conn, ((sid, fin, src) for sid, fin, src, _d, _p in rows), create=True)
-    conn.executemany(_UPSERT, [(ids[(sid, fin, src)], day_num(d), to_cents(p)) for sid, fin, src, d, p in rows])
+    # in key order, so each page is written once
+    conn.executemany(_UPSERT, sorted((ids[(sid, fin, src)], day_num(d), to_cents(p)) for sid, fin, src, d, p in rows))
     return len(rows)
 
 
@@ -138,32 +143,32 @@ def wanted_days(start: date, end: date, *, daily: date) -> list[date]:
 
 # ---------- universe ----------
 
-def universe_hash(roots: Iterable[str]) -> str:
-    return hashlib.sha1(",".join(sorted({r.lower() for r in roots})).encode()).hexdigest()
-
-
 def universe(*, families: Iterable[str] | None = None,
              conn=None) -> dict[tuple[int, str], list[tuple[str, str]]]:
     """``{(tcgplayer productId, subTypeName): [(scryfall_id, finish), …]}`` for
-    every printing in the given family roots (default: the owned ones), using
-    ALL of each family's set codes (not narrowed by "what counts" prefs).
-    Several printings can share a productId; all are kept."""
-    roots = sets.owned_family_roots(conn=conn) if families is None else {f.lower() for f in families}
-    codes: set[str] = set()
-    for root in roots:
-        codes.update(c.lower() for c in sets.resolve(root).all_codes)
+    every known printing (``all_printings`` plus the local ``cards``), or only
+    those of the given family roots, using ALL of each family's set codes (not
+    narrowed by "what counts" prefs). Several printings can share a productId; all
+    are kept."""
+    codes = None if families is None else {
+        c.lower() for root in families for c in sets.resolve(root.lower()).all_codes}
     uni: dict[tuple[int, str], list[tuple[str, str]]] = {}
 
     def add(pid, sub: str, sid: str, finish: str) -> None:
-        uni.setdefault((int(pid), sub), []).append((sid, finish))
+        targets = uni.setdefault((int(pid), sub), [])
+        if (sid, finish) not in targets:
+            targets.append((sid, finish))
 
     with db.transaction(conn) as c:
-        for chunk in util.chunks(sorted(codes), 500):
-            marks = ",".join("?" * len(chunk))
-            for sid, tid, eid, fin in c.execute(
-                    f"SELECT scryfall_id, tcgplayer_id, tcgplayer_etched_id, finishes FROM cards "
-                    f"WHERE lower(set_code) IN ({marks}) AND (tcgplayer_id IS NOT NULL "
-                    f"OR tcgplayer_etched_id IS NOT NULL)", chunk):
+        # One source per printing: Scryfall moves an id now and then, and a local card
+        # still on the old one would mix another product's price in.
+        for table, more in (("all_printings", ""), ("cards", "AND scryfall_id NOT IN (SELECT scryfall_id FROM "
+                            "all_printings WHERE tcgplayer_id IS NOT NULL OR tcgplayer_etched_id IS NOT NULL)")):
+            for sid, code, tid, eid, fin in c.execute(
+                    f"SELECT scryfall_id, lower(set_code), tcgplayer_id, tcgplayer_etched_id, finishes FROM {table} "
+                    f"WHERE (tcgplayer_id IS NOT NULL OR tcgplayer_etched_id IS NOT NULL) {more}"):
+                if codes is not None and code not in codes:
+                    continue
                 finishes = set(json.loads(fin or "[]"))
                 if tid is not None:
                     if "nonfoil" in finishes:
@@ -225,37 +230,37 @@ class BackfillResult:
         return asdict(self)
 
 
+# An unchanged price isn't rewritten: loading a day again costs no disk writes.
 _UPSERT = ("INSERT INTO card_price_history (series_id, day, cents) VALUES (?, ?, ?) "
-           "ON CONFLICT(series_id, day) DO UPDATE SET cents = excluded.cents")
+           "ON CONFLICT(series_id, day) DO UPDATE SET cents = excluded.cents WHERE cents <> excluded.cents")
 
 
-def _record_day(conn, day: str, status: str, rows: int, roots_hash: str | None, detail: str | None) -> None:
+def _record_day(conn, day: str, status: str, rows: int, detail: str | None) -> None:
     conn.execute(
         "INSERT INTO price_history_days (source, day, status, rows, universe_hash, detail, loaded_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, day) DO UPDATE SET status = excluded.status, "
         "rows = excluded.rows, universe_hash = excluded.universe_hash, detail = excluded.detail, "
         "loaded_at = excluded.loaded_at",
-        (SOURCE_ARCHIVE, day, status, rows, roots_hash, detail, db._utcnow_iso()))
+        (SOURCE_ARCHIVE, day, status, rows, ALL_PRINTINGS, detail, db._utcnow_iso()))
 
 
-def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
-             download: bool = True, record: bool = True) -> DayResult:
-    """Load one archive day into ``card_price_history`` (one transaction) and
-    record it in ``price_history_days`` (unless ``record`` is False — a top-up
-    for some families must not claim the day). Never raises on a missing or bad
-    archive: that is a ``missing`` / ``failed`` result."""
+Prices = dict[tuple[str, str], float]   # (scryfall_id, finish) -> dollars
+
+
+def _read_day(day: date, *, uni: dict, record: bool = True) -> tuple[DayResult, Prices]:
+    """One archive day's prices for ``uni``, for :func:`_write_days`. Never raises on a
+    missing or bad archive: that is a ``missing`` / ``failed`` result, recorded here
+    unless ``record`` is False (a top-up for some families must not claim the day)."""
     ds = day.isoformat()
     path = _archive_path(ds)
 
-    def settle(status: str, rows: int = 0, detail: str | None = None) -> DayResult:
+    def settle(status: str, rows: int = 0, detail: str | None = None) -> tuple[DayResult, Prices]:
         if record:
-            with db.transaction(conn) as c:
-                _record_day(c, ds, status, rows, roots_hash, detail)
-        return DayResult(ds, status, rows, detail)
+            with db.transaction() as c:
+                _record_day(c, ds, status, rows, detail)
+        return DayResult(ds, status, rows, detail), {}
 
     if not path.exists():
-        if not download:
-            return DayResult(ds, "missing", 0, "not downloaded")
         try:
             archive_dir().mkdir(parents=True, exist_ok=True)
             path = tcgcsv.archive_day(ds, archive_dir())
@@ -266,7 +271,7 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
         except tcgcsv.TcgcsvError as e:
             return settle("failed", 0, str(e))
     try:
-        prices: dict[tuple[str, str], float] = {}
+        prices: Prices = {}
         for row in read_archive(path):
             targets = uni.get((row.get("productId"), row.get("subTypeName")))
             if not targets:
@@ -284,21 +289,30 @@ def load_day(day: date, *, uni: dict, roots_hash: str | None, conn=None,
         if path.exists() and not isinstance(e, (OSError, ImportError, MemoryError)):
             path.replace(path.with_name(f"{path.name}.{datetime.now():%Y%m%d%H%M%S%f}.bad"))
         return settle("failed", 0, f"{type(e).__name__}: {e}")
-    with db.transaction(conn) as c:
-        write_prices(c, [(sid, fin, SOURCE_ARCHIVE, ds, p) for (sid, fin), p in prices.items()])
+    return DayResult(ds, "loaded", len(prices)), prices
+
+
+def _write_days(batch: list[tuple[str, Prices]], *, record: bool = True) -> None:
+    """Write some days' prices and their ``loaded`` records in one transaction."""
+    if not batch:
+        return
+    with db.transaction() as c:
+        write_prices(c, ((sid, fin, SOURCE_ARCHIVE, ds, p) for ds, prices in batch for (sid, fin), p in prices.items()))
         if record:
-            _record_day(c, ds, "loaded", len(prices), roots_hash, None)
-    return DayResult(ds, "loaded", len(prices))
+            for ds, prices in batch:
+                _record_day(c, ds, "loaded", len(prices), None)
 
 
 def _day_records(conn) -> dict[str, tuple[str, str | None, str | None]]:
     """``{day: (status, universe hash, checked at)}``. A day recorded as loaded
     whose prices are gone (the retired thinning rule left such records) reads as
     ``emptied``, so it is loaded again instead of being trusted."""
-    held = {day_iso(d) for (d,) in conn.execute(
-        "SELECT DISTINCT day FROM card_price_history WHERE series_id IN "
-        "(SELECT series_id FROM price_series WHERE source = ?)", (SOURCE_ARCHIVE,))}
-    return {d: ("emptied" if st == "loaded" and rows and d not in held else st, h, at)
+    def held(day: str) -> bool:   # CROSS JOIN: one lookup per series, never a scan of every price
+        return conn.execute(
+            "SELECT 1 FROM price_series s CROSS JOIN card_price_history h ON h.series_id = s.series_id AND h.day = ? "
+            "WHERE s.source = ? LIMIT 1", (day_num(day), SOURCE_ARCHIVE)).fetchone() is not None
+
+    return {d: ("emptied" if st == "loaded" and rows and not held(d) else st, h, at)
             for d, st, h, at, rows in conn.execute(
                 "SELECT day, status, universe_hash, loaded_at, rows FROM price_history_days WHERE source = ?",
                 (SOURCE_ARCHIVE,))}
@@ -321,7 +335,7 @@ def backfill(*, start: str | None = None, end: str | None = None,
              days: Iterable[date] | None = None,
              progress: Callable[[str], None] | None = None) -> BackfillResult:
     """Load the wanted archive days in ``[start, end]`` (default: the first
-    archive day → today, UTC). A day already loaded for the same universe is
+    archive day → today, UTC). A day already loaded for every printing is
     skipped, as is a recorded-missing one, unless ``force`` (a missing day this
     recent is retried — its archive may not be published yet). With
     ``families`` only those roots' printings are (re)loaded and day records are
@@ -331,24 +345,43 @@ def backfill(*, start: str | None = None, end: str | None = None,
     first = date.fromisoformat(start or FIRST_ARCHIVE_DAY)
     last = date.fromisoformat(end) if end else today
     topup = families is not None
-    roots = {f.lower() for f in families} if topup else sets.owned_family_roots()
-    rhash = universe_hash(roots)
-    uni = universe(families=roots)
     res = BackfillResult()
+    try:
+        all_printings.refresh(progress=progress)
+    except scryfall.ScryfallError as e:
+        # Loading without the list would leave new printings out of these days for good.
+        res.note = (f"couldn't read Scryfall's list of cards, so no prices were loaded — run it again later; "
+                    f"the price files wait ({e})")
+        return res
+    uni = universe(families=families)
     if not uni and not topup:
-        res.note = ("you own no set families yet" if not roots else
-                    "no owned printings have TCGplayer ids — run `mm set backfill-tcgplayer-ids` first")
+        res.note = "no printing has a TCGplayer id — is Scryfall's card list empty?"
         return res
     with db.transaction() as c:
         records = _day_records(c)
     days = sorted(days) if days is not None else wanted_days(first, last, daily=daily_from())
+    batch: list[tuple[str, Prices]] = []
+    try:
+        for read in _read_days(days, res, records, uni=uni, force=force, topup=topup, say=say):
+            batch.append(read)
+            if len(batch) >= _DAYS_PER_WRITE:
+                _write_days(batch, record=not topup)
+                batch.clear()
+    finally:   # stopped part-way (Ctrl-C included): keep what was read
+        _write_days(batch, record=not topup)
+    return res
+
+
+def _read_days(days: list[date], res: BackfillResult, records: dict, *, uni: dict, force: bool, topup: bool,
+               say: Callable[[str], None]) -> Iterator[tuple[str, Prices]]:
+    """:func:`backfill`'s loop: ``(day, prices)`` for each day it could read, the rest counted in ``res``."""
     streak = 0  # consecutive failed days: a wall of 403/503s must not walk the whole range
     for i, d in enumerate(days, start=1):
         ds = d.isoformat()
         rec = records.get(ds)
         if not force and not topup and rec:
             status, h, _checked_at = rec
-            if not _still_wanted(d, rec) and (status == "missing" or (status == "loaded" and h == rhash)):
+            if not _still_wanted(d, rec) and (status == "missing" or (status == "loaded" and h == ALL_PRINTINGS)):
                 res.days_skipped += 1
                 continue
         if streak >= _MAX_FAILED_STREAK:
@@ -357,13 +390,15 @@ def backfill(*, start: str | None = None, end: str | None = None,
             say(f"[{i}/{len(days)}] {ds}: stopping after {streak} failures in a row")
             break
         try:
-            r = load_day(d, uni=uni, roots_hash=rhash, record=not topup)
+            r, prices = _read_day(d, uni=uni, record=not topup)
         except tcgcsv.RateLimited as e:
             res.rate_limited = True
             res.note = (f"stopped at {ds}: tcgcsv.com is rate limiting downloads — run it again in a few "
                         f"minutes; loaded days are kept ({e})")
             say(f"[{i}/{len(days)}] {ds}: rate limited — stopping")
             break
+        if r.status == "loaded":
+            yield ds, prices
         say(f"[{i}/{len(days)}] {ds}: {r.status}" + (f" ({r.rows} rows)" if r.status == "loaded" else
                                                       f" — {r.detail}" if r.detail else ""))
         streak = streak + 1 if r.status == "failed" else 0
@@ -375,14 +410,13 @@ def backfill(*, start: str | None = None, end: str | None = None,
         else:
             res.days_failed += 1
             res.failures.append((ds, r.detail or ""))
-    return res
 
 
 def capture(*, progress: Callable[[str], None] | None = None) -> BackfillResult:
     """Top up to today: the newest loaded archive day on, plus every earlier day
     since :func:`daily_from` that still has no prices, so a day that failed or was
-    published late is never left behind. Other old days are left alone (a newly
-    owned family's past is :func:`backfill`'s)."""
+    published late is never left behind. Other old days are left alone (days loaded
+    before every printing was kept are :func:`backfill`'s)."""
     today = _today()
     daily = daily_from()
     with db.transaction() as c:
@@ -395,7 +429,8 @@ def capture(*, progress: Callable[[str], None] | None = None) -> BackfillResult:
 
 def status(*, conn=None) -> dict:
     """What is loaded: day counts by status, first/last loaded day, rows per
-    source, distinct printings, archive files, wanted days not loaded (``gaps``), and
+    source, distinct printings, days loaded before every printing was kept
+    (``days_partial``: ``mm prices backfill`` completes them), archive files, wanted days not loaded (``gaps``), and
     the ones the site turned out to have no file for (``no_file``)."""
     today = _today()
     with db.transaction(conn) as c:
@@ -405,11 +440,11 @@ def status(*, conn=None) -> dict:
             "SELECT MIN(day), MAX(day) FROM price_history_days WHERE source = ? AND status = 'loaded'",
             (SOURCE_ARCHIVE,)).fetchone()
         rows = dict(c.execute(
-            "SELECT s.source, COUNT(*) FROM card_price_history h JOIN price_series s USING (series_id) "
-            "GROUP BY s.source"))
+            "SELECT s.source, SUM((SELECT COUNT(*) FROM card_price_history h WHERE h.series_id = s.series_id)) "
+            "FROM price_series s GROUP BY s.source"))   # per series: a join looks the series up once per price
         printings = c.execute(
-            "SELECT COUNT(DISTINCT s.scryfall_id) FROM card_price_history h "
-            "JOIN price_series s USING (series_id)").fetchone()[0]
+            "SELECT COUNT(DISTINCT s.scryfall_id) FROM price_series s WHERE EXISTS "
+            "(SELECT 1 FROM card_price_history h WHERE h.series_id = s.series_id)").fetchone()[0]
         records = _day_records(c)
     files = list(archive_dir().glob("prices-*.7z")) if archive_dir().is_dir() else []
     gaps: list[str] = []
@@ -420,6 +455,7 @@ def status(*, conn=None) -> dict:
             (gaps if _still_wanted(d, rec) else no_file).append(d.isoformat())
     return {
         "days_loaded": by_status.get("loaded", 0),
+        "days_partial": sum(st == "loaded" and h != ALL_PRINTINGS for st, h, _at in records.values()),
         "days_missing": by_status.get("missing", 0),
         "days_failed": by_status.get("failed", 0),
         "first_day": first_last[0], "last_day": first_last[1],
@@ -436,17 +472,12 @@ def status(*, conn=None) -> dict:
 _SYNC_FINISH = (("usd", "nonfoil"), ("usd_foil", "foil"), ("usd_etched", "etched"))
 
 
-def record_sync_prices(conn, cards: Iterable[dict], *, day: str, roots: set[str]) -> int:
-    """Record the prices a Scryfall sync just fetched (``source='scryfall'``) for
-    cards whose family root is in ``roots``. Returns rows written."""
-    by_code = {s["code"].lower(): s for s in scryfall.all_sets()}
-    root_of: dict[str, str | None] = {}
+def record_sync_prices(conn, cards: Iterable[dict], *, day: str) -> int:
+    """Record the prices a Scryfall sync just fetched (``source='scryfall'``).
+    Returns rows written."""
     out: list[tuple] = []
     for card in cards:
-        code = (card.get("set") or "").lower()
-        if code not in root_of:
-            root_of[code] = sets.family_root(code, by_code=by_code)
-        if root_of[code] not in roots or not card.get("id"):
+        if not card.get("id"):
             continue
         prices = card.get("prices") or {}
         for key, finish in _SYNC_FINISH:

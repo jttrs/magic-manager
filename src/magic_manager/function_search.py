@@ -15,7 +15,7 @@ import math
 from typing import Iterable, Literal
 
 from . import card_functions as cf
-from . import db
+from . import all_printings, db
 
 Match = Literal["any", "all"]
 _CHUNK = 500
@@ -172,9 +172,9 @@ def _main_functions(conn, oracle_id: str) -> list[str]:
 
 
 def _card_of(conn, scryfall_id: str) -> str | None:
-    """The oracle id behind a printing. A reversible printing ("X // X") has none of
-    its own, so it goes by its front's name. Raises ``LookupError`` when unknown."""
-    row = conn.execute("SELECT oracle_id, name FROM cards WHERE scryfall_id = ?", (scryfall_id,)).fetchone()
+    """The oracle id behind a printing. A reversible printing ("X // X") that
+    Scryfall's list doesn't have yet goes by its front's name. Raises ``LookupError`` when unknown."""
+    row = all_printings.identity(conn, [scryfall_id]).get(scryfall_id)
     if row is None:
         raise LookupError(f"unknown printing {scryfall_id!r}")
     if row["oracle_id"]:

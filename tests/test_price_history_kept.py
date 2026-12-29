@@ -51,10 +51,10 @@ def test_a_day_emptied_by_the_old_rule_is_a_gap_and_loads_again(prices, monkeypa
     monkeypatch.setattr(ph, "daily_from", lambda: ph.date(2024, 3, 5))
     monkeypatch.setattr(ph, "_today", lambda: ph.date(2024, 3, 5))
     assert "2024-03-05" in ph.status()["gaps"]
-    monkeypatch.setattr(ph.sets, "owned_family_roots", lambda **k: {"tst"})
+    monkeypatch.setattr(ph.all_printings, "refresh", lambda **k: 0)
     monkeypatch.setattr(ph, "universe", lambda **k: {(1, "Normal"): [("n1", "nonfoil")]})
     asked = []
-    monkeypatch.setattr(ph, "load_day", lambda d, **k: asked.append(d) or ph.DayResult(d.isoformat(), "loaded", 1))
+    monkeypatch.setattr(ph, "_read_day", lambda d, **k: asked.append(d) or (ph.DayResult(d.isoformat(), "loaded", 0), {}))
     ph.capture()
     assert asked == [ph.date(2024, 3, 5)]
 
@@ -70,7 +70,7 @@ def test_a_bad_file_is_set_aside_and_a_full_disk_leaves_it(tmp_db, tmp_path, mon
     monkeypatch.setattr(ph, "read_archive", boom)
     for text in ("one", "two"):
         path.write_text(text)
-        assert ph.load_day(ph.date(2024, 3, 5), uni={}, roots_hash="x").status == "failed"
+        assert ph._read_day(ph.date(2024, 3, 5), uni={})[0].status == "failed"
     assert path.exists() is kept
     assert sorted(p.read_text() for p in path.parent.glob("*.bad")) == ([] if kept else ["one", "two"])
 

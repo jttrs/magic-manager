@@ -33,6 +33,9 @@ that must run once against your live DB after you pull them:
   V40  card_function_tags         → card_function_store.sync()    (mm functions sync)
   V41  decks.printing_policy / deck_cards.keep_exact → no backfill (NULL / 0 = the default:
                                     precons exact, every other deck cheapest; user table, schema-only)
+  V42  all_printings              → all_printings.refresh()       (also run by `mm prices backfill|capture`)
+                                    then, by hand: `mm prices backfill` loads every card's past prices
+                                    from the kept files (long; only owned families had them before)
   —    'built' follows pledges     → decks.backfill_built_state()  (mm deck backfill-built)
                                     data-only: imported / hand-built decks with nothing pledged → not built;
                                     precons keep ONE built copy (extra unpledged built copies → not built)
@@ -221,7 +224,7 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
     print(f"  · schema at V{version}")
     if allowed is None:  # pre-V11 DB: predict after the migrations, before any backfill
         allowed = decks.built_state_correction_ids()
-    from magic_manager import card_function_store, scryfall_art, scryfall_tags, sets
+    from magic_manager import all_printings, card_function_store, scryfall_art, scryfall_tags, sets
     _step("V27 backfill release dates", lambda: f"{sets.backfill_released_at()} card rows filled")
     _step("V28 + V30 sync Scryfall oracle + art tags", lambda: scryfall_tags.sync_kinds())
     # Classification hits MTGJSON per precon (~3.5 min); skip when every precon row is already classified.
@@ -236,6 +239,8 @@ def run(path: Path, catalog: Path | None = None, user: str | None = None) -> int
           lambda: (f"{sets.backfill_layouts()} card rows filled"
                    if not sets.layouts_backfilled() else "already filled — skipped"))
     _step("V40 store card-function tags", lambda: card_function_store.sync())
+    _step("V42 list every printing",
+          lambda: f"{all_printings.refresh()} printings added or updated")
     _step("built follows pledges (unpledged imports → not built)",
           lambda: decks.backfill_built_state() if (decks.unpledged_built_count() or decks.extra_built_precon_count()) else "nothing to correct — skipped")
 

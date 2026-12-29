@@ -4,8 +4,8 @@ import type { CountIn, DeckFunctionsIn, DraftCardIn } from '../core/api';
 import { apiErrorFrom } from '../core/apiError';
 import type { FunctionChoice } from '../core/cardFunctions';
 import type { RankingPageRequest } from '../core/rankings';
-import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, cardPicks, cardPrices, collectionPriceTrend, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardSimilar, commanderByFunction, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
-import type { PriceWindow } from '../core/priceChart';
+import { adminUsers, analyticsConsent, analyticsSummary, analyticsCatalog, dealsTabs, dealsWatched, marketProductCost, marketSecretLair, undoInfo, cartSetup, featuresRoute, marketCards, marketDeck, marketProducts, marketProductTree, cardHoldings, cardFaces, cardFloors, cardPicks, cardPrices, cardPrintings, collectionPriceTrend, collection, collectionChecklistPreview, deckCheck, exploreCard, exploreSearch, deckSuggestions, collectionFamilies, commanders, compare, deckDetail, deckList, ingestPrecons, ingestSearch, listJobs, historyList, historyEvent, historyRevertPlan, exploreRanking, exploreRankingOptions, cardCombos, deckCombos, draftCombos, artTags, oracleTagCards, oracleTags, cardSimilar, commanderByFunction, cardFunctions, cardFunctionCards, deckByFunction, artSwaps, jumpstartView, recipeList, recipeDetail, surfOptions, companionInfo, scrapersHealth, purchaseStores, purchaseList, purchaseReview, cardEarmarksList, deckEarmarks, listFlags, listPrefs, listRuleFamilies, getFamilyRules, listVariantKinds } from '../core/api';
+import type { PricePrinting, PriceWindow } from '../core/priceChart';
 import type { RankOwn } from '../core/search';
 
 export function unwrap<T>(r: { data?: T; error?: unknown; response?: Response }): T {
@@ -110,12 +110,23 @@ export const holdingsQuery = (scryfallId: string | null | undefined) =>
     staleTime: 30_000,
   });
 
-/** One printing's stored price history, per finish. */
-export const cardPricesQuery = (scryfallId: string) =>
+/** Stored price history per finish: one printing's, or the card's cheapest printing each day. */
+export const cardPricesQuery = (scryfallId: string, printing: PricePrinting) =>
   queryOptions({
-    queryKey: ['card-prices', scryfallId],
-    queryFn: async ({ signal }) => unwrap(await cardPrices({ path: { scryfall_id: scryfallId }, signal })),
+    queryKey: ['card-prices', scryfallId, printing],
+    queryFn: async ({ signal }) => unwrap(await cardPrices({ path: { scryfall_id: scryfallId }, query: { printing }, signal })),
     staleTime: 10 * 60_000,
+  });
+
+/** Every printing of a printing's card, newest first. */
+export const cardPrintingsQuery = (scryfallId: string) =>
+  queryOptions({
+    // Under 'collection': it shows how many of each you own.
+    queryKey: ['collection', 'printings', scryfallId],
+    queryFn: async ({ signal }) => unwrap(await cardPrintings({ path: { scryfall_id: scryfallId }, signal })),
+    staleTime: 60_000,
+    // Another printing of the same card has the same list.
+    placeholderData: (prev) => (prev?.printings.some((p) => p.scryfall_id === scryfallId) ? prev : undefined),
   });
 
 /** How the copies you own in these families (none = all) moved over a window. */

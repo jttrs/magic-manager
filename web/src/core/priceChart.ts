@@ -3,6 +3,9 @@
 import type { DayPriceOut } from './api';
 import { fmtUsd } from './format';
 
+/** What a card's chart follows: this exact printing, or the cheapest one each day. */
+export type PricePrinting = 'this' | 'any';
+
 export type PriceWindow = '90d' | '1y' | 'all';
 export const PRICE_WINDOWS: { value: PriceWindow; label: string }[] = [
   { value: '90d', label: '3 months' },

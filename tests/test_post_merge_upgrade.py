@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from magic_manager import card_function_store, db, decks, inventory, scryfall_art, scryfall_tags, sets
+from magic_manager import all_printings, card_function_store, db, decks, inventory, scryfall_art, scryfall_tags, sets
 
 ROOT = Path(__file__).resolve().parent.parent
 A = "00000000-0000-0000-0000-00000000000a"
@@ -49,6 +49,7 @@ def upgrade_db(tmp_db, seed_cards, make_card, monkeypatch):
     monkeypatch.setattr(sets, "backfill_tcgplayer_ids", lambda: 0)
     monkeypatch.setattr(sets, "backfill_layouts", lambda: 0)
     monkeypatch.setattr(card_function_store, "sync", lambda: "stubbed")
+    monkeypatch.setattr(all_printings, "refresh", lambda: 7)
     return tmp_db
 
 
@@ -62,6 +63,7 @@ def test_run_passes_when_backfill_flips_only_predicted_decks(pmu, upgrade_db, ca
     assert _states() == {"old-import": "deconstructed", "precon": "deconstructed", "precon-2": "built"}
     assert "2 deck(s) changed state, 2 predicted built → not built; 0 problem(s)" in (out := capsys.readouterr().out)
     assert "V40 store card-function tags …\n    stubbed" in out          # the backfill is registered
+    assert "7 printings added or updated" in out
 
 
 def test_run_fails_when_a_pledged_deck_is_flipped(pmu, upgrade_db, monkeypatch, capsys):

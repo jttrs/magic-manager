@@ -35,7 +35,7 @@ def env(tmp_db, make_card, seed_cards):
         conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('a1', 'nonfoil', 3)")
         conn.execute("INSERT INTO inventory (scryfall_id, finish, quantity) VALUES ('a2', 'nonfoil', 1)")
         for d in ("2025-04-01", "2025-06-30"):
-            ph._record_day(conn, d, "loaded", 0, None, None)
+            ph._record_day(conn, d, "loaded", 0, None)
     T = "tcgplayer"
     _hist([
         ("a1", "nonfoil", T, "2025-04-01", 10.0), ("a1", "nonfoil", T, "2025-05-31", 11.0),
@@ -261,12 +261,12 @@ def test_relative_window_counts_back_from_last_loaded_day(env):
 def test_card_series_per_finish_with_scryfall_only_in_the_gaps(env):
     _hist([("a1", "nonfoil", "scryfall", "2025-04-05", 77.0),    # TCGplayer price 4 days before: ignored
            ("a1", "nonfoil", "scryfall", "2025-04-20", 10.5)])   # none within 10 days: fills the gap
-    series, dropped = pt.card_series("a1")
-    assert series == {
+    r = pt.card_series("a1")
+    assert r.series == {
         "nonfoil": [("2025-04-01", 10.0), ("2025-04-20", 10.5), ("2025-05-31", 11.0), ("2025-06-30", 12.0)],
         "foil": [("2025-04-01", 20.0), ("2025-06-30", 10.0)]}
-    assert not dropped
-    assert pt.card_series("a1b") == ({}, False)   # known printing, nothing stored
+    assert (r.presale_dropped, r.printings) == (False, 1)
+    assert pt.card_series("a1b") == pt.CardSeries({}, False, 0)   # known printing, nothing stored
     with pytest.raises(LookupError):
         pt.card_series("nope")
 
@@ -274,17 +274,39 @@ def test_card_series_per_finish_with_scryfall_only_in_the_gaps(env):
 def test_card_series_reads_etched_as_foil(env, make_card, seed_cards):
     seed_cards([make_card(id="e1", name="Etched Card", collector_number="7", finishes=["etched"])])
     _hist([("e1", "etched", "tcgplayer", "2025-04-01", 10.0)])
-    assert pt.card_series("e1") == ({"foil": [("2025-04-01", 10.0)]}, False)
+    assert pt.card_series("e1").series == {"foil": [("2025-04-01", 10.0)]}
+
+
+def test_any_printing_follows_the_cheapest_play_copy_each_day(env, make_card, seed_cards):
+    from magic_manager import all_printings
+    card = {"oracle_id": "o-any", "name": "Reprinted", "finishes": ["nonfoil"], "released_at": "2024-01-01"}
+    seed_cards([make_card(id="p1", collector_number="20", **card),
+                make_card(id="gold", collector_number="21", border_color="gold", **card)])
+    with db.connect() as conn:   # printings only Scryfall's list has: one plain, one released later, one Spanish
+        conn.executemany(all_printings._UPSERT, [all_printings._row(make_card(id=i, set="far", **{**card, **more})) for i, more in (
+            ("p2", {}), ("late", {"released_at": "2025-05-10"}), ("es", {"lang": "es"}))])
+    T = "tcgplayer"
+    _hist([("p1", "nonfoil", T, "2025-05-01", 5.0), ("p1", "nonfoil", T, "2025-05-02", 5.0), ("p1", "nonfoil", T, "2025-05-20", 4.0),
+           ("p2", "nonfoil", T, "2025-05-01", 3.0),                       # no reading on the 2nd: still 3.00 then, gone by the 20th
+           ("late", "nonfoil", T, "2025-05-02", 0.5), ("late", "nonfoil", T, "2025-05-20", 4.5),   # presale, then real
+           ("gold", "nonfoil", T, "2025-05-01", 0.1), ("es", "nonfoil", T, "2025-05-01", 0.2)])    # never stand in
+    r = pt.card_series("p1", any_printing=True)
+    assert r.series == {"nonfoil": [("2025-05-01", 3.0), ("2025-05-02", 3.0), ("2025-05-20", 4.0)]}
+    assert (r.printings, r.presale_dropped) == (3, True)
+    assert pt.card_series("es", any_printing=True).series == r.series       # asked from any of them
+    assert pt.card_series("p2").series == {"nonfoil": [("2025-05-01", 3.0)]}   # known without a local card
 
 
 def test_presale_prices_are_dropped_unless_they_are_all_there_is(env):
     with db.connect() as conn:
         conn.execute("UPDATE cards SET released_at = '2025-05-01' WHERE scryfall_id = 'a1'")
-    series, dropped = pt.card_series("a1")
+    r = pt.card_series("a1")
+    series, dropped = r.series, r.presale_dropped
     assert (series["nonfoil"][0], dropped) == (("2025-05-31", 11.0), True)
     with db.connect() as conn:
         conn.execute("UPDATE cards SET released_at = '2026-01-01' WHERE scryfall_id = 'a1'")
-    series, dropped = pt.card_series("a1")
+    r = pt.card_series("a1")
+    series, dropped = r.series, r.presale_dropped
     assert (len(series["nonfoil"]), dropped) == (3, False)
 
 
@@ -327,6 +349,8 @@ def test_price_history_routes(env):
         assert [(s["finish"], len(s["points"])) for s in r["series"]] == [("nonfoil", 3), ("foil", 2)]
         assert r["series"][0]["points"][0] == {"day": "2025-04-01", "usd": 10.0}
         assert c.get("/api/cards/nope/prices").status_code == 404
+        assert c.get("/api/cards/a1/prices", params={"printing": "any"}).json()["printings"] >= 1
+        assert c.get("/api/cards/a1/prices", params={"printing": "all"}).status_code == 422
         t = c.get("/api/collection/price-trend", params={"window": "90d"}).json()
         assert (t["printings"], t["followed"], t["up"], t["flat"]) == (2, 2, 1, 1)
         assert t["points"][0] == {"day": t["start"], "usd": 130.0} and t["points"][-1] == {"day": "2025-06-30", "usd": 136.0}

@@ -118,6 +118,10 @@ test('stepping scrolls the sheet along, so the card you stepped to is on screen 
 
 const FUNCTIONS = ['Extra land drops', 'Extra land drops', ...Array.from({ length: 19 }, (_, i) => `Creates a token of kind ${i}`)];   // a name can repeat
 
+const PRINTINGS = Array.from({ length: 60 }, (_, i) => ({
+  ...fixtures.deckDetail.cards.find((c) => c.board === 'main')!.printing, scryfall_id: `p${i}`, name: 'Reprinted Card', set_code: `s${i}`, collector_number: `${100 + i}`, owned: i === 1 ? { nonfoil: 2 } : {},
+}));
+
 /** Everything a tab can be asked to hold: a year of prices, a long similar list, 25 built decks, 19 functions. */
 async function mockFull(page: Page) {
   const base = fixtures.deckDetail.cards.find((c) => c.board === 'main')!.printing;
@@ -126,7 +130,8 @@ async function mockFull(page: Page) {
   const decks = Array.from({ length: 25 }, (_, i) => ({ slug: `d${i}`, name: `Built Deck Number ${i}`, finish: 'nonfoil', count: 1 }));
   await mockApi(page, {
     '/api/cards/': (u) => {
-      if (u.pathname.endsWith('/prices')) return { json: { scryfall_id: 'x', presale_dropped: true, series: [{ finish: 'nonfoil', points: points(1) }, { finish: 'foil', points: points(4) }] } };
+      if (u.pathname.endsWith('/prices')) return { json: { scryfall_id: 'x', presale_dropped: true, printings: 1, series: [{ finish: 'nonfoil', points: points(1) }, { finish: 'foil', points: points(4) }] } };
+      if (u.pathname.endsWith('/printings')) return { json: { scryfall_id: 'x', printings: PRINTINGS } };
       if (u.pathname.endsWith('/similar')) return { json: { synced: true, functions: FUNCTIONS, more: false, cards: similar.slice(0, Number(u.searchParams.get('limit'))) } };
       if (u.pathname.endsWith('/holdings')) return { json: { scryfall_id: 'x', owned: { nonfoil: 30, foil: 2 }, pledged: { nonfoil: 25 }, free: { nonfoil: 5, foil: 2 }, decks, other_printings_owned: 3 } };
       if (u.pathname.endsWith('/floors')) return { json: { live: false, floors: [{ scryfall_id: 'x', oracle_id: 'o', name: 'X', nonfoil: { usd: 0.5, set_code: 'm21', collector_number: '3', scryfall_id: 'loc' }, foil: { usd: 1.5, set_code: 'sld', collector_number: '1234', scryfall_id: 'loc2' } }] } };
@@ -152,6 +157,7 @@ const overflow = (view: Locator) => view.evaluate((el) => {
     }).length,
   };
 });
+// Always polled: page controls appearing can shorten a list, which re-fits a frame later.
 const FITS = { paper: 0, view: 0, sideways: 0, panels: 0, cutRows: 0 };
 
 for (const [width, height] of [[1600, 900], [1440, 780], [1280, 640], [800, 700], [390, 700]]) {
@@ -164,6 +170,7 @@ for (const [width, height] of [[1600, 900], [1440, 780], [1280, 640], [800, 700]
     const view = dialog.locator('.card-viewer');
     const ready = {
       'Price history': dialog.getByRole('slider', { name: 'Day' }),
+      Printings: dialog.getByRole('tabpanel').getByRole('listitem').first(),
       'Similar cards': dialog.getByRole('tabpanel').getByRole('listitem').first(),
       'Your copies': dialog.getByRole('tabpanel').getByRole('listitem').first(),
       Functions: dialog.getByRole('tabpanel').getByText('Extra land drops'),
@@ -172,7 +179,7 @@ for (const [width, height] of [[1600, 900], [1440, 780], [1280, 640], [800, 700]
     for (const [name, content] of Object.entries(ready)) {
       await dialog.getByRole('tab', { name }).click();
       await expect(content).toBeVisible();
-      expect(await overflow(view), name).toEqual(FITS);
+      await expect.poll(() => overflow(view), name).toEqual(FITS);
       if (name === 'Price history') expect((await content.boundingBox())!.height).toBeGreaterThan(40);
     }
     // What doesn't fit is a page away: the last function is reachable.
@@ -199,14 +206,36 @@ for (const [width, height] of [[390, 700], [375, 560]]) {
     await expect(dialog.getByText('30 nonfoil · 2 ✦ foil · 7 unused')).toBeVisible();
     await dialog.getByRole('tab', { name: 'Price history' }).click();
     expect((await dialog.getByRole('slider', { name: 'Day' }).boundingBox())!.height).toBeGreaterThan(24);
-    for (const name of ['Your copies', 'Functions', 'Similar cards']) {
+    for (const name of ['Your copies', 'Functions', 'Printings', 'Similar cards']) {
       await dialog.getByRole('tab', { name }).click();
       await expect(dialog.getByRole('tabpanel').getByRole('listitem').first()).toBeVisible();
       // A window under the minimum height scrolls as a whole; the tab itself never hides anything.
-      expect(await overflow(dialog.locator('.card-viewer')), name).toEqual({ ...FITS, paper: height < 600 ? expect.any(Number) : 0 });
+      await expect.poll(() => overflow(dialog.locator('.card-viewer')), name).toEqual({ ...FITS, paper: height < 600 ? expect.any(Number) : 0 });
     }
   });
 }
+
+test('Printings shows every printing, opens the one clicked, and keeps one way back', async ({ page }) => {
+  await mockFull(page);
+  await page.goto(COLLECTION_URL);
+  const { first } = await inspectFirst(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Printings' }).click();
+  const panel = dialog.getByRole('tabpanel', { name: 'Printings' });
+  await expect(panel.getByText('60 printings, newest first')).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^S1 #101 .*own 2/ })).toBeVisible();
+
+  await panel.getByRole('button', { name: /^S1 #101/ }).click();
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Reprinted Card');
+  await expect(dialog.getByText('S1 · #101')).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^S1 #101/ })).toHaveAttribute('aria-current', 'true');
+  // Another one from the same list: the way back still leads to the card it all started from.
+  await panel.getByRole('button', { name: /^S2 #102/ }).click();
+  await expect(dialog.getByText('S2 · #102')).toBeVisible();
+  await expect(dialog.getByText('3 of 60')).toBeVisible();
+  await dialog.getByRole('button', { name: `Back to ${first}` }).click();
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(first);
+});
 
 test('Your copies counts each finish and pages the built decks', async ({ page }) => {
   await mockFull(page);
@@ -268,7 +297,7 @@ for (const [width, height] of [[1280, 640], [390, 700]]) {
       await dialog.getByRole('tab', { name }).click();
       await expect(dialog.getByText('You also own 3 copies in other printings.')).toBeVisible();
       await expect(dialog.getByRole('tabpanel').getByRole('listitem').first()).toBeVisible();
-      expect(await overflow(dialog.locator('.card-viewer')), name).toEqual(FITS);
+      await expect.poll(() => overflow(dialog.locator('.card-viewer')), name).toEqual(FITS);
     }
   });
 }
@@ -295,8 +324,8 @@ test('the arrows on a focused tab switch tabs, not cards', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('tab', { name: 'Price history' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(dialog.getByRole('tab', { name: 'Similar cards' })).toBeFocused();
-  await expect(dialog.getByRole('tab', { name: 'Similar cards' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('tab', { name: 'Printings' })).toBeFocused();
+  await expect(dialog.getByRole('tab', { name: 'Printings' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('dialog', { name: first })).toBeVisible();
 });
 

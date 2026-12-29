@@ -4390,6 +4390,20 @@
               "type": "string",
               "title": "Scryfall Id"
             }
+          },
+          {
+            "name": "printing",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "this",
+                "any"
+              ],
+              "type": "string",
+              "default": "this",
+              "title": "Printing"
+            }
           }
         ],
         "responses": {
@@ -4441,6 +4455,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FacesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cards/{scryfall_id}/printings": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Card Printings",
+        "operationId": "card_printings",
+        "parameters": [
+          {
+            "name": "scryfall_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scryfall Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintingsOut"
                 }
               }
             }
@@ -7034,14 +7090,20 @@
           "presale_dropped": {
             "type": "boolean",
             "title": "Presale Dropped",
-            "description": "Prices from before the printing's release exist and were left out."
+            "description": "Prices from before a printing's release exist and were left out."
+          },
+          "printings": {
+            "type": "integer",
+            "title": "Printings",
+            "description": "How many printings the prices come from (1 for this printing)."
           }
         },
         "type": "object",
         "required": [
           "scryfall_id",
           "series",
-          "presale_dropped"
+          "presale_dropped",
+          "printings"
         ],
         "title": "CardPricesOut"
       },
@@ -15977,6 +16039,28 @@
         ],
         "title": "PrintingOut",
         "description": "One exact printing a line can resolve to (what the picker shows)."
+      },
+      "PrintingsOut": {
+        "properties": {
+          "scryfall_id": {
+            "type": "string",
+            "title": "Scryfall Id"
+          },
+          "printings": {
+            "items": {
+              "$ref": "#/components/schemas/PrintingOut"
+            },
+            "type": "array",
+            "title": "Printings",
+            "description": "Every paper printing of the card, this one included, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scryfall_id",
+          "printings"
+        ],
+        "title": "PrintingsOut"
       },
       "ProductCostOut": {
         "properties": {

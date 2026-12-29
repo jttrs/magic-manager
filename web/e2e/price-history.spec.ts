@@ -4,6 +4,7 @@ const points = (...usd: number[]) => usd.map((v, i) => ({ day: `2026-0${i + 1}-0
 const prices = {
   scryfall_id: 'x',
   presale_dropped: true,
+  printings: 1,
   series: [{ finish: 'nonfoil', points: points(1, 2, 4) }, { finish: 'foil', points: points(5, 5, 6) }],
 };
 const trend = (window: string | null) => ({
@@ -42,10 +43,28 @@ test('the card inspector charts this printing, one line per finish, for the peri
   await expect(section.getByRole('radio', { name: '3 months' })).toBeChecked();
 });
 
+test('the chart can follow any printing of the card instead of this one', async ({ page }) => {
+  await mockApi(page, {
+    '/api/cards/': (url) => {
+      if (!url.pathname.endsWith('/prices')) return { status: 404, json: { detail: 'none' } };
+      const any = url.searchParams.get('printing') === 'any';
+      return { json: any ? { ...prices, printings: 14, series: [{ finish: 'nonfoil', points: points(0.5, 0.4, 0.3) }] } : { ...prices, series: [] } };
+    },
+  });
+  await page.goto(COLLECTION_URL);
+  await page.getByRole('article').first().getByRole('button', { name: /^Inspect / }).click();
+  const section = page.getByRole('dialog').getByRole('tabpanel', { name: 'Price history' });
+  // The choice stays on hand when this printing has no prices.
+  await expect(section.getByText('No past prices for this printing yet.')).toBeVisible();
+  await section.getByRole('checkbox', { name: 'Any printing' }).click();
+  await expect(section.getByRole('img', { name: /Nonfoil: \$0\.50 to \$0\.30/ })).toBeVisible();
+  await expect(section.getByText(/^The cheapest of 14 printings each day\./)).toBeVisible();
+});
+
 test('a printing with no stored prices says so', async ({ page }) => {
   await page.goto(COLLECTION_URL);
   await page.getByRole('article').first().getByRole('button', { name: /^Inspect / }).click();
-  await expect(page.getByRole('dialog').getByText('No past prices for this printing.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('No past prices for this printing yet.')).toBeVisible();
 });
 
 test('Collection charts what the copies you own in the shown families were worth', async ({ page }) => {

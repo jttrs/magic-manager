@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { neighbors, uniqueByKey } from './inspectNav';
+import { backName, neighbors, sameCards, uniqueByKey } from './inspectNav';
 
 const list = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
 
@@ -27,5 +27,18 @@ describe('uniqueByKey', () => {
   });
   it('returns the same list when nothing repeats', () => {
     expect(uniqueByKey(list)).toBe(list);
+  });
+});
+
+describe('the way back', () => {
+  it('names the printing only when the open card is another of the same card', () => {
+    const znr = { name: 'Luminarch Aspirant', setCode: 'ZNR', cn: '24' };
+    expect(backName(znr, { ...znr, setCode: 'PZNR', cn: '24p' })).toBe('Luminarch Aspirant (ZNR #24)');
+    expect(backName(znr, { name: 'Other', setCode: 'ZNR', cn: '1' })).toBe('Luminarch Aspirant');
+  });
+  it('knows the same list, and never an empty one', () => {
+    expect(sameCards(list, [...list])).toBe(true);
+    expect(sameCards(list, list.slice(1))).toBe(false);
+    expect(sameCards([], [])).toBe(false);
   });
 });

@@ -36,7 +36,7 @@ Quote the selector when it has spaces.
 
 If the script notes **"no history loaded"** (or the window is mostly empty), tell the user to run `uv run mm prices backfill` — a one-time ~0.7 GB download, resumable. **Never run it unprompted.** To bring history up to date later: [[update-prices]]. `uv run mm prices status` shows what is loaded.
 
-If backfill says no owned printings have TCGplayer ids, the fix is `uv run mm set backfill-tcgplayer-ids` — ask first, it streams the ~500 MB Scryfall bulk file once. For programmatic follow-ups use `--json` on the CLI (`mm prices trend|backfill|capture|status --json`) or the script.
+Prices are kept for every card, owned or not. If backfill says it couldn't read Scryfall's list of cards, nothing was loaded or lost: run it again later. For programmatic follow-ups use `--json` on the CLI (`mm prices trend|backfill|capture|status --json`) or the script.
 
 ## Guardrails
 

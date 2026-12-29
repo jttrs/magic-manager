@@ -6,9 +6,11 @@ import { FunctionsTab } from './FunctionsTab';
 import { PairTab } from './PairTab';
 import { shortName, type Part } from './parts';
 import { PriceTab } from './PriceTab';
+import { PrintingsTab } from './PrintingsTab';
 import { SimilarTab } from './SimilarTab';
 
-type Tab = { key: string; label: string; body: ReactNode };
+/** `short`: the part of the label a narrow window shows, so every tab fits. */
+type Tab = { key: string; label: string; short?: string; body: ReactNode };
 
 function tabsFor(card: GuideCard, parts: Part[] | null, onLeave: () => void): Tab[] {
   if (parts) return parts.map((p, i) => ({ key: `pair-${i}`, label: shortName(p.name), body: <PairTab part={p} onLeave={onLeave} /> }));
@@ -17,8 +19,9 @@ function tabsFor(card: GuideCard, parts: Part[] | null, onLeave: () => void): Ta
   // Without a printing only what the card already carries can be shown.
   if (!id) return card.functions?.length || card.oracleTags?.length ? [functions] : [];
   return [
-    { key: 'price', label: 'Price history', body: <PriceTab key={id} scryfallId={id} /> },
-    { key: 'similar', label: 'Similar cards', body: <SimilarTab scryfallId={id} /> },
+    { key: 'price', label: 'Price history', short: 'Price', body: <PriceTab scryfallId={id} /> },
+    { key: 'printings', label: 'Printings', body: <PrintingsTab scryfallId={id} /> },
+    { key: 'similar', label: 'Similar cards', short: 'Similar', body: <SimilarTab scryfallId={id} /> },
     { key: 'copies', label: 'Your copies', body: <CopiesTab key={id} scryfallId={id} onLeave={onLeave} /> },
     functions,
   ];
@@ -38,9 +41,10 @@ export function InspectorTabs({ card, parts, value, onValueChange, onLeave }: {
           <Tabs.Trigger
             key={t.key}
             value={t.key}
+            aria-label={t.label}
             className="-mb-px cursor-pointer whitespace-nowrap border-b-2 border-transparent pb-1.5 text-sm voice-semi text-ink-muted transition-colors ease-guide hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink sm:text-md"
           >
-            {t.label}
+            {t.short ? <><span className="lg:hidden">{t.short}</span><span className="max-lg:hidden">{t.label}</span></> : t.label}
           </Tabs.Trigger>
         ))}
       </Tabs.List>

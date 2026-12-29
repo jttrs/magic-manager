@@ -60,20 +60,24 @@ def _row(r) -> CardEarmark:
 
 def resolve_card(ref: str) -> dict:
     """``ref`` (a card name or a scryfall_id) → ``{oracle_id, name, scryfall_id}``.
-    Local first; a printing or name the catalog lacks is fetched from Scryfall
-    once and upserted. Raises ``LookupError``."""
-    from . import addcards, edhrec
+    Local first; a card the catalog has no printing of is fetched from Scryfall once
+    and upserted (:func:`entries` needs one to show). Raises ``LookupError``."""
+    from . import addcards, all_printings, edhrec
 
     ref = (ref or "").strip()
     if not ref:
         raise LookupError("name a card")
     if _UUID.match(ref):
-        addcards.ensure_printings([ref])
         with db.connect() as conn:
-            r = conn.execute("SELECT oracle_id, name, scryfall_id FROM cards WHERE scryfall_id = ?", (ref,)).fetchone()
+            r = all_printings.identity(conn, [ref]).get(ref)
+            local = r and conn.execute("SELECT name FROM cards WHERE oracle_id = ? LIMIT 1", (r["oracle_id"],)).fetchone()
+        if not local:
+            addcards.ensure_printings([ref])
+            with db.connect() as conn:
+                r = all_printings.identity(conn, [ref]).get(ref)
         if r is None or not r["oracle_id"]:
             raise LookupError(f"no printing {ref}")
-        return {"oracle_id": r["oracle_id"], "name": r["name"], "scryfall_id": r["scryfall_id"]}
+        return {**r, "name": local["name"]} if local else r   # the card's own name, not a reversible printing's "X // X"
     hit = edhrec.resolve_names_to_oracle([ref]).get(ref.casefold())
     if not hit or not hit.get("oracle_id"):
         raise LookupError(f"no card named {ref!r}")
@@ -98,7 +102,7 @@ def save(card: str, *, printing: str | None = None, finish: str | None = None, r
     any printing's scryfall_id; ``printing`` (a scryfall_id of the SAME card) is
     the preferred printing, ``finish`` its finish; ``deck`` a deck slug. Every
     field is set as given (None clears it). Raises ``LookupError`` / ``ValueError``."""
-    from . import addcards
+    from . import addcards, all_printings
 
     ident = resolve_card(card)
     if reason is not None and reason not in REASONS:
@@ -122,8 +126,8 @@ def save(card: str, *, printing: str | None = None, finish: str | None = None, r
             deck_id = row["deck_id"]
         if printing:
             db.require_cards(conn, [printing])
-            p = conn.execute("SELECT oracle_id, finishes, name FROM cards WHERE scryfall_id = ?", (printing,)).fetchone()
-            if p["oracle_id"] != ident["oracle_id"]:
+            p = conn.execute("SELECT finishes, name FROM cards WHERE scryfall_id = ?", (printing,)).fetchone()
+            if all_printings.identity(conn, [printing])[printing]["oracle_id"] != ident["oracle_id"]:
                 raise ValueError(f"that printing is {p['name']!r}, not {ident['name']!r}")
             if finish and finish not in json.loads(p["finishes"] or "[]"):
                 raise ValueError(f"that printing has no {finish} finish")

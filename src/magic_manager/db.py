@@ -1262,7 +1262,7 @@ CREATE INDEX IF NOT EXISTS card_earmarks_deck_idx ON card_earmarks (deck_id);
 # archive product to a printing (projected on sync, filled for old rows by
 # ``sets.backfill_tcgplayer_ids`` — `mm set backfill-tcgplayer-ids`).
 # ``price_history_days`` records which archive days were loaded / missing /
-# failed (and for which universe of families), so a re-run resumes. Everything
+# failed (and for which printings), so a re-run resumes. Everything
 # here is re-derivable from the archive/Scryfall — not precious. No FK into
 # ``cards`` (V36: the catalog must be able to live alone).
 SCHEMA_V38 = """
@@ -1288,7 +1288,7 @@ CREATE TABLE IF NOT EXISTS price_history_days (
     day           TEXT NOT NULL,
     status        TEXT NOT NULL CHECK (status IN ('loaded','missing','failed')),
     rows          INTEGER NOT NULL DEFAULT 0,
-    universe_hash TEXT,                -- sha1 of the sorted family roots it was loaded for
+    universe_hash TEXT,                -- what it was loaded for: 'all' (every printing), or a sha1 of family roots (before V42)
     detail        TEXT,
     loaded_at     TEXT NOT NULL,
     PRIMARY KEY (source, day)
@@ -1326,6 +1326,26 @@ SCHEMA_V41 = """
 ALTER TABLE decks ADD COLUMN printing_policy TEXT
     CHECK (printing_policy IS NULL OR printing_policy IN ('exact', 'cheapest', 'generic'));
 ALTER TABLE deck_cards ADD COLUMN keep_exact INTEGER NOT NULL DEFAULT 0 CHECK (keep_exact IN (0, 1));
+"""
+
+# V42 (catalog): every paper printing Scryfall lists, in your catalog or not: its card,
+# its TCGplayer products (price history's join), its release, whether it can stand in
+# for the card, and what the card viewer shows of it. Kept apart from ``cards`` so that covering
+# every card doesn't add sets to Collection. A rebuildable cache:
+# ``all_printings.refresh`` fills it from the ``default_cards`` bulk file.
+SCHEMA_V42 = """
+CREATE TABLE IF NOT EXISTS all_printings (
+    scryfall_id         TEXT PRIMARY KEY,
+    oracle_id           TEXT,
+    set_code            TEXT NOT NULL,
+    finishes            TEXT NOT NULL,         -- JSON list, as in cards
+    released_at         TEXT,
+    tcgplayer_id        INTEGER,
+    tcgplayer_etched_id INTEGER,
+    stands_in           INTEGER NOT NULL CHECK (stands_in IN (0, 1)),
+    card                TEXT NOT NULL          -- JSON: what the card viewer shows of it (name, picture, price…)
+);
+CREATE INDEX IF NOT EXISTS all_printings_oracle_idx ON all_printings (oracle_id);
 """
 
 # ---------- migration-authoring convention ----------
@@ -1382,6 +1402,7 @@ ALTER TABLE deck_cards ADD COLUMN keep_exact INTEGER NOT NULL DEFAULT 0 CHECK (k
 #                       backfill` from db/price-archive — but KEPT FOREVER, never
 #                       deleted (Connection refuses it); cards.tcgplayer_id by `mm set backfill-tcgplayer-ids`
 #   - card_function_tags   (V40) rebuilt by `mm functions sync`
+#   - all_printings        (V42) rebuilt by `mm prices backfill|capture`
 #
 # Copy-rebuild dance for destructive changes:
 #   BEGIN;
@@ -1440,6 +1461,7 @@ MIGRATIONS: list[str] = [
     SCHEMA_V39,
     SCHEMA_V40,
     SCHEMA_V41,
+    SCHEMA_V42,
 ]
 CURRENT_VERSION = len(MIGRATIONS)
 
@@ -1450,7 +1472,8 @@ CURRENT_VERSION = len(MIGRATIONS)
 # The single layout runs every entry. Add ``<version>: 'catalog'|'user'`` here
 # with each new MIGRATIONS entry.
 SPLIT_BASE_VERSION = 36
-MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog", 40: "catalog", 41: "user"}
+MIGRATION_TARGETS: dict[int, str] = {37: "user", 38: "catalog", 39: "catalog", 40: "catalog", 41: "user",
+                                     42: "catalog"}
 SPLIT_TARGETS = ("catalog", "user")
 
 

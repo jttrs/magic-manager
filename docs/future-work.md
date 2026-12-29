@@ -60,15 +60,16 @@ Small PRs, one per item.
   works it out each time (up to ~2.5 s for ~15,000 printings; the browser keeps it 10 minutes). If
   several people use the hosted app at once, keep each user's answer for a few minutes, keyed on
   `db.user_scope()` with `@db.user_cache`.
+- **Price history — printings listed late:** a day loaded for every card isn't loaded again, so a
+  printing that Scryfall lists, or gives a TCGplayer id, only after that day has no price for it until
+  `mm prices backfill --force` (it rereads every kept file, ~30 min). Could reload only the days since
+  a new id's release (V42 review).
 - **Price history — daily capture on the server:** `mm prices capture` is manual for now (owner
   decision, 2026-12-04). Once the mini runs, add a `com.magic-manager.hosted.price-capture`
   agent (daily `mm prices capture` against `catalog.db`, notify on failure) following
   `catalog-backup`'s plist + `bin/*.sh` + `install.sh SERVICES` pattern. Until then, gaps
   close themselves while they're inside tcgcsv's archive (back to 2024-02-08), and the daily
   job in `jttrs/magic-manager-prices` keeps each file on GitHub (`mm prices capture --from-github`).
-- **Price history — families you start owning later:** `backfill` re-reads every kept archive
-  when the owned-family set changes (local files only, ~1,050 days, ~35 min). If that gets annoying, top up
-  only the new roots (`mm prices backfill --families <new>`) automatically instead.
 
 - **Archidekt decks via the companion — categories left out of the deck:** the server import files
   a category marked "not in the deck" as Maybe; the companion's reader
@@ -172,6 +173,12 @@ Small PRs, one per item.
   and `recipes.catalog` ~0.5 s on the owner's data (0.13 / 0.26 s before) because
   `printing_policy.shown` reads every local printing of every deck card (~28k rows) to pick the
   cheapest. Ranking in SQL was no faster; only a cache keyed on the catalog's prices would help.
+- **API wrappers on Linux — cached answers fail:** the seven cached wrappers (`scryfall.sh`, `edhrec.sh`,
+  `manapool.sh`, `spellbook.sh`, `tcgcsv.sh`, `tcgapi.sh`, `ebay.sh`) read a file's age with
+  `stat -f %m … || stat -c %Y …`; GNU `stat -f` prints file-system text first, so a cache hit exits 1
+  (`File: unbound variable`). macOS, and so the home server, is fine; the Docker image isn't. Try `stat -c` first.
+- **A test that reaches Scryfall:** `tests/test_card_functions.py::test_coverage_script_exit_3_on_tags_or_scryfall_failure`
+  stubs `scryfall.search` but still calls the real wrapper; it fails with no network and an empty cache.
 - **Card-function catalog, later** (`docs/card-functions.md`).
   Every planned family is in; add another the same way (`card-functions-author`).
   Known limits of the guards: an overlap sign-off is per card and function, so a later rule edit
