@@ -13,6 +13,8 @@ export type CollectionFilters = {
   q: string;
   /** Missing printings only of cards you own in no printing anywhere. */
   gaps?: boolean;
+  /** Editing counts: list printings that never count as missing too, so they can be entered. */
+  count?: boolean;
   /** Function groups to keep; ORed with `otIds` (one card-tag picker). */
   fn?: readonly string[];
   /** Only printings of cards you earmarked. */
@@ -93,10 +95,11 @@ export const traitsOf = perCard((c): string[] => {
 const ownedIn = (c: CollectionCardOut, fins: readonly InvFinish[]) =>
   [...new Set(fins)].reduce((s, f) => s + (c.owned[f] ?? 0), 0);
 
-/** A printing is missing when you own none of it in any checked finish. */
+/** A printing is missing when you own none of it in any checked finish (surge-foil-only
+ *  printings never are: `never_missing`, decided on the server). */
 export function isMissing(c: CollectionCardOut, exclude: readonly string[]): boolean {
   const fins = allowedFinishes(c, new Set(exclude));
-  return fins.length > 0 && ownedIn(c, fins) === 0;
+  return !c.never_missing && fins.length > 0 && ownedIn(c, fins) === 0;
 }
 
 /** Copies held in the checked finishes. */
@@ -111,12 +114,13 @@ const FACET_GROUP: Record<'rarity' | 'treatment' | 'chase', TraitGroup> = { rari
 /** One predicate per collection filter (see `core/facets`). Each trait group hides a
  *  printing that carries one of ITS excluded traits; together they equal "any excluded trait". */
 /** Where a printing lands for the Show filter, judged on its checked finishes: owned,
- *  missing, or neither (no checked finish; or, counting gaps, owned in another printing). */
-function showState(c: CollectionCardOut, excluded: ReadonlySet<string>, gaps?: boolean): 'owned' | 'missing' | null {
+ *  missing, or neither (no checked finish; never counts as missing; or, counting gaps, owned in another printing). */
+function showState(c: CollectionCardOut, excluded: ReadonlySet<string>, f: Pick<CollectionFilters, 'gaps' | 'count'>): 'owned' | 'missing' | null {
   const fins = allowedFinishes(c, excluded);
   if (!fins.length) return null;
   if (ownedIn(c, fins) > 0) return 'owned';
-  return gaps && (c.card_owned ?? 0) > 0 ? null : 'missing';
+  if (c.never_missing && !f.count) return null;
+  return f.gaps && (c.card_owned ?? 0) > 0 ? null : 'missing';
 }
 
 function collectionFacets(f: CollectionFilters): Facets<CollectionCardOut, CollectionFacet> {
@@ -142,7 +146,7 @@ function collectionFacets(f: CollectionFilters): Facets<CollectionCardOut, Colle
     rarity, treatment, chase,
     finish: (c) => allowedFinishes(c, excluded).length > 0,
     show: (c) => {
-      const st = showState(c, excluded, f.gaps);
+      const st = showState(c, excluded, f);
       return (wantOwned && st === 'owned') || (wantMissing && st === 'missing');
     },
   };
@@ -231,7 +235,7 @@ export function collectionCounts(cards: readonly CollectionCardOut[], f: Collect
   const excluded = new Set(f.exclude);
   for (const c of cards) {
     if (!passes(c, facets, 'show')) continue;
-    const st = showState(c, excluded, f.gaps);
+    const st = showState(c, excluded, f);
     if (st) show[st]++;
   }
   // Switched off and hidden by the card types: count what switching it on brings back.

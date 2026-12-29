@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionCardOut } from './api';
-import { collectionCounts, filterCollection, pickShow, pickTags, pickTraits, traitsIn, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
+import { collectionCounts, collectionStats, filterCollection, isMissing, pickShow, pickTags, pickTraits, traitsIn, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
 
 const card = (o: Partial<CollectionCardOut>): CollectionCardOut => ({
   scryfall_id: 'id', oracle_id: 'o', name: 'Y', family: 'fin', set_code: 'fin', collector_number: '1',
@@ -16,6 +16,20 @@ const cards = [
   card({ scryfall_id: 'd', rarity: 'uncommon', finishes: ['nonfoil', 'foil'], owned: { foil: 1 } }),
 ];
 const ALL: CollectionFilters = { show: ['owned', 'missing'], exclude: [], q: '' };
+
+describe('printings that never count as missing (surge foil only)', () => {
+  const surge = card({ scryfall_id: 's', finishes: ['foil'], never_missing: true, price_usd_foil: 5 });
+  it('is no gap while unowned: not shown, counted or priced', () => {
+    expect(isMissing(surge, [])).toBe(false);
+    expect(filterCollection([surge], ALL)).toEqual([]);
+    expect(collectionCounts([surge], ALL).show).toEqual({ owned: 0, missing: 0 });
+    expect(collectionStats([surge], [])).toMatchObject({ missing: 0, missingUsd: 0 });
+  });
+  it('shows once owned, and while editing counts so it can be entered', () => {
+    expect(filterCollection([{ ...surge, owned: { foil: 1 } }], ALL)).toHaveLength(1);
+    expect(filterCollection([surge], { ...ALL, count: true })).toHaveLength(1);
+  });
+});
 
 describe('collection facet counts', () => {
   it('Owned/Missing never read 0 for the switched-off option', () => {

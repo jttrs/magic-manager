@@ -213,6 +213,13 @@ def family_dupe_foil(*, override: str | Path | None = None) -> dict[str, frozens
             for k, vals in raw.items()}
 
 
+def family_extra_sets(*, override: str | Path | None = None) -> dict[str, frozenset[str]]:
+    """``config/families.toml`` ``[extra_sets]`` → ``{family: frozenset(set codes)}``:
+    member sets that count in the family whatever their set type."""
+    raw = load_toml("families.toml", override=override, required=True).get("extra_sets") or {}
+    return {k.lower(): frozenset(str(v).lower() for v in vals) for k, vals in raw.items()}
+
+
 def family_unobtainable_rules(*, override: str | Path | None = None) -> dict[str, list[dict]]:
     """``config/families.toml`` ``[[unobtainable.<fam>.rules]]`` → the nested
     ``{family: [rule, …]}`` the selector matcher consumes (set-valued keys as

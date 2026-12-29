@@ -55,7 +55,7 @@ Because `surgefoil` is a **foil-finish** descriptor, `treatments.compute_treatme
 - **nonfoil** copy of a collector card → `ff` is NOT applied; it computes its base treatment (usually `regular`) and flows through the normal rarity/chase sub-selectors of `mm query missing-set`.
 - **foil** (surgefoil) copy → `ff` applied; excluded from missing-set as a fancy-foil the user doesn't chase.
 
-Contrast with a genuine foil-only dupe: **FIN 576 Forest** has `finishes: [foil]` only and shares art (`illustration_id`) with the plain FIN 307 — its only finish is the surgefoil, so it stays `ff`/excluded (correctly, it's just the foil version of 307). The distinguishing factor is finish availability on the printing, not the presence of `surgefoil`.
+Contrast with a genuine foil-only dupe: **FIN 576 Forest** has `finishes: [foil]` only and shares art (`illustration_id`) with the plain FIN 307 — its only finish is the surgefoil, so it never counts as missing (the all-families rule, `family_prints.never_missing`; 572–576 all follow it). The distinguishing factor is finish availability on the printing, not the presence of `surgefoil`.
 
 **Full-art convention:** FIN prints follow the older UB convention — borderless-inverted cards have `full_art: false` (unlike SPM/TLA/TMT which flipped this). See `docs/scryfall-printing-treatments.md` §6.5.
 

@@ -179,8 +179,9 @@ def test_kind_catalog_and_errors(tmp_db):
         cp.set_family_all("nope", "hide")
 
 
-def test_master_list_follows_kind_overrides(cards, tmp_path):
+def test_master_list_follows_kind_overrides(cards, tmp_path, monkeypatch):
     from magic_manager import sets
+    monkeypatch.setattr(selectors, "FAMILY_UNOBTAINABLE_RULES", {"tla": [CHASE]})
     def n(**kw):
         return sets.write_master_list_md(["tla"], tmp_path / "m.md", **kw)[0]
     assert n(include_variants=None) == 3        # stamped hidden at default prefs
@@ -188,6 +189,16 @@ def test_master_list_follows_kind_overrides(cards, tmp_path):
     cp.set_variant_kind("promo_pack", "show")
     assert n(include_variants=None) == 4
     assert n(include_variants=False) == 3       # the explicit flag keeps the old rule
+
+
+def test_master_list_follows_family_rules(cards, tmp_path):
+    from magic_manager import sets
+    cp.set_variant_kind("promo_pack", "show")    # ...so only the family's hide rule is left
+    n = lambda: sets.write_master_list_md(["tla"], tmp_path / "m.md", include_variants=None)[0]  # noqa: E731
+    assert n() == 3
+    _on()
+    cp.set_family_rule("tla", HID, "count")
+    assert n() == 4
 
 
 # ---------- ids ----------
@@ -364,6 +375,13 @@ def test_catalog_counts_defaults_and_state(cards):
     cat = {r["id"]: r for r in selectors.family_rule_catalog("tla")}
     assert cat[PRO]["state"] == "hide" and cat[PRO]["changed"] and cat[HID]["state"] is None
     assert (cat[HID]["effective"], cat[HID]["source"]) == ("hide", "shipped")
+
+
+def test_catalog_still_loads_when_scryfall_is_down(cards, monkeypatch):
+    def down():
+        raise selectors.scryfall.ScryfallError("down")
+    monkeypatch.setattr(selectors.scryfall, "all_sets", down)
+    assert selectors.family_rule_catalog("tla")
 
 
 def test_catalog_prints_null_when_family_not_local(tla, tmp_db):

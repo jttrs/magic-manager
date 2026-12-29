@@ -60,11 +60,39 @@ EXCLUDED_PROMO_TYPES = _config.as_frozenset_setting(
     "promo_types.toml", "excluded", _EXCLUDED_PROMO_TYPES_DEFAULT)
 
 
+# Member sets that count in a family although their set type doesn't by default
+# (config/families.toml [extra_sets]), e.g. MH3's h2r retro-frame bonus sheet.
+FAMILY_EXTRA_SETS: dict[str, frozenset[str]] = _config.family_extra_sets()
+
+# Tags Scryfall also puts on prints that carry no stamp: the tag that says a copy
+# really is stamped. LTR's Shire scene (399-404) is ``prerelease`` with no date stamp,
+# and the Promo Pack alternate arts (BLB 381-385) are ``promopack`` with no stamp.
+_STAMP_OF = {"prerelease": "datestamped", "promopack": "stamped"}
+
+
+def _unstamped(tag: str, promo_types, collector_number) -> bool:
+    stamp = _STAMP_OF.get(tag)
+    if stamp is None or stamp in promo_types:
+        return False
+    # Promo sets number a stamped copy with a suffix (PEMN 15bs, PLTR 399s; Np promo pack).
+    return not str(collector_number or "").endswith(("s", "p"))
+
+
+def set_counts(code: str, anchor: str, set_type: str | None, allowed) -> bool:
+    """Does member set ``code`` count in ``anchor``'s family? The family's own set, a
+    set type in ``allowed``, or one the family names in ``[extra_sets]``."""
+    return (code == anchor or set_type in allowed
+            or code in FAMILY_EXTRA_SETS.get(anchor, frozenset()))
+
+
 def _variant_signals(card_row) -> list[tuple[str, str]]:
     """The excluded signals on a card row (sqlite Row or Scryfall dict): ``("border",
-    colour)`` and ``("promo", type)``. A bad promo_types JSON reads as none."""
+    colour)`` and ``("promo", type)``. A bad promo_types JSON reads as none. A
+    prerelease or Promo Pack tag on a print with no stamp is not a signal."""
+    keys = card_row.keys()
+
     def get(k):
-        return card_row[k] if hasattr(card_row, "keys") else card_row.get(k)
+        return card_row[k] if k in keys else None
 
     signals: list[tuple[str, str]] = []
     bc = get("border_color")
@@ -83,7 +111,9 @@ def _variant_signals(card_row) -> list[tuple[str, str]]:
             return signals
     else:
         pts = raw_pt
-    signals.extend(("promo", p) for p in (pts or []) if p in EXCLUDED_PROMO_TYPES)
+    cn = get("collector_number")
+    signals.extend(("promo", p) for p in (pts or [])
+                   if p in EXCLUDED_PROMO_TYPES and not _unstamped(p, pts, cn))
     return signals
 
 
@@ -150,11 +180,10 @@ class ResolvedSet:
         """
         from . import collection_prefs
         allowed = set(collection_prefs.get().set_types) | set(include_kinds)
-        out: list[str] = []
-        for s in self.related:
-            if s["code"] == self.code or s.get("set_type") in allowed:
-                out.append(s["code"])
-        return out
+        # The family's root names its extra sets, also when the anchor is a member.
+        root = next((s["code"] for s in self.related if not s.get("parent_set_code")), self.code)
+        return [s["code"] for s in self.related
+                if s["code"] == self.code or set_counts(s["code"], root, s.get("set_type"), allowed)]
 
     @property
     def filtered_related(self) -> list[dict]:
@@ -361,16 +390,25 @@ def sync(set_codes: Iterable[str], *, progress=None) -> int:
 
 # ---------- master-list seeding + XLSX emit ----------
 
-def _drop_variants(rows: list, include_variants: bool | None) -> list:
-    """Master-list variant filter: True keeps every print, False applies
-    :func:`is_excluded_variant`, None applies the bound user's variant settings."""
+def _checklist_rows(rows: list, anchor: str, *, include_tokens: bool,
+                    include_variants: bool | None, keep: Iterable[str] = ()) -> list:
+    """The printings a checklist lists: those that belong to the family
+    (``family_prints``), in the sets the caller chose. ``include_variants=True`` keeps
+    every print but tokens; ``None`` follows the user's variant settings, ``False`` the
+    shipped ones. ``keep`` = printings listed regardless (what a modify sheet edits)."""
     if include_variants:
-        return rows
-    if include_variants is None:
-        from . import collection_prefs
-        prefs, kinds = collection_prefs.get(), collection_prefs.variant_kind_overrides()
-        return [r for r in rows if not variant_hidden(r, prefs, kinds)]
-    return [r for r in rows if not is_excluded_variant(r)]
+        return [r for r in rows if include_tokens or not r["is_token"]]
+    from . import family_prints
+    root = family_root(anchor) or anchor.lower()
+    try:
+        codes = resolve(anchor).all_codes
+    except LookupError:
+        codes = [anchor]
+    family = family_prints.FamilyPrints(
+        root, {*codes, *(r["set_code"] for r in rows)},
+        tokens=include_tokens, any_set=True, variants=include_variants)
+    keep = set(keep)
+    return [r for r in rows if r["scryfall_id"] in keep or family.belongs(dict(r))]
 
 
 def register_set_target(anchor_code: str, related_codes: Iterable[str], *,
@@ -526,7 +564,7 @@ def write_master_list_xlsx(set_codes: Iterable[str], out_path: Path,
             SELECT scryfall_id, set_code, collector_number, name, flavor_name,
                    rarity, mana_cost, cmc, prices_usd, prices_usd_foil, is_token,
                    scryfall_uri, frame_effects, promo_types, border_color,
-                   full_art, color_identity
+                   full_art, color_identity, security_stamp
             FROM cards
             WHERE set_code IN ({placeholders})
             ORDER BY 1, 2
@@ -543,9 +581,9 @@ def write_master_list_xlsx(set_codes: Iterable[str], out_path: Path,
             ).fetchall():
                 prepop[(r["scryfall_id"], r["finish"])] = r["quantity"]
 
-    if not include_tokens:
-        rows = [r for r in rows if not r["is_token"]]
-    rows = _drop_variants(rows, include_variants)
+    rows = _checklist_rows(rows, anchor_code or codes[0], include_tokens=include_tokens,
+                           include_variants=include_variants,
+                           keep={sid for (sid, _f), q in prepop.items() if q > 0})
     if rarity_set is not None:
         rows = [r for r in rows if (r["rarity"] or "").lower() in rarity_set]
 
@@ -1333,7 +1371,7 @@ def write_master_list_md(set_codes: Iterable[str], out_path: Path,
             SELECT scryfall_id, set_code, collector_number, name, flavor_name,
                    rarity, mana_cost, prices_usd, prices_usd_foil, is_token,
                    scryfall_uri, frame_effects, promo_types, border_color,
-                   full_art, color_identity
+                   full_art, color_identity, security_stamp
             FROM cards
             WHERE set_code IN ({placeholders})
             ORDER BY 1, 2
@@ -1348,9 +1386,9 @@ def write_master_list_md(set_codes: Iterable[str], out_path: Path,
             ).fetchall():
                 prepop[(r["scryfall_id"], r["finish"])] = r["quantity"]
 
-    if not include_tokens:
-        rows = [r for r in rows if not r["is_token"]]
-    rows = _drop_variants(rows, include_variants)
+    rows = _checklist_rows(rows, anchor_code or codes[0], include_tokens=include_tokens,
+                           include_variants=include_variants,
+                           keep={sid for (sid, _f), q in prepop.items() if q > 0})
     if rarity_set is not None:
         rows = [r for r in rows if (r["rarity"] or "").lower() in rarity_set]
 

@@ -153,6 +153,7 @@ read the `pmkm` CN off the match. (No `pmkm` mentions currently exist in the
 
 ## 8. Code refs
 
+- `config/families.toml` `[extra_sets] mkm = ["clu"]` — `clu` counts in Collection, checklists and missing lists although its set type isn't in the default "What counts" list.
 - `selectors.py:FAMILY_DUPE_FOIL_PROMO_TYPES["mkm"]` — **configured**: `frozenset()` (empty — no fancy-foil sheet in the family; unblocks `treatment=preferred` without filtering, like TLA/SPM/SOS/MAT/NEO/MSH/ONE).
 - `selectors.py:FAMILY_UNOBTAINABLE_RULES["mkm"]` — **configured**: `[{"promo_types_any_of": frozenset({"stamped", "datestamped"})}, {"promo_types_any_of": frozenset({"invisibleink"})}]` (pmkm stamp/prerelease dupe tier + the invisibleink same-art dossier dupe). The serialized guild-legend chase is covered by the GLOBAL filter (no per-family rule).
 - `FAMILY_SCENES["mkm"]` — not configured (no narrative scenes/panoramas; §4).

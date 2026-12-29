@@ -149,7 +149,7 @@ uv run mm set master-list "Final Fantasy" --include token
 - Re-running `master-list` is safe (DB-backed cells re-pre-populate), but only after the previous intake has been ingested. If you see exit 3, do NOT pass `--force` without confirming with the user — XLSX-only edits will be silently discarded.
 - A full Final Fantasy family sync touches Scryfall ~1,244 cards over 8 paginated calls (~4–6 seconds with the 500ms wrapper rate limit). OTJ is similar.
 - Stale lock state: if `scryfall.sh` died mid-run, you may see `lock timeout`. Clear with `rm -rf "${TMPDIR}scryfall-state/lock"` and retry.
-- **Variant exclusions baked into master-list output** (`is_excluded_variant()` at `sets.py`): prerelease-stamped, datestamped, stamped, promopack, japanshowcase, serialized, white/yellow-bordered, and **Arena/Alchemy rebalanced** (digital-only, e.g. `A-Vivi Ornitier`). These are dropped at write time so the inventory checklist only shows printings the user could realistically physically catalog. Override with `--include-variants` if needed (rarely).
+- **What a checklist leaves out** is the family rule Collection uses (`family_prints.FamilyPrints`): meld backs, the family's hide rules, and variant copies — stamped prerelease / Promo Pack copies (a print only *tagged* that way, like LTR 399–404, stays), japanshowcase, serialized, white/yellow-bordered, and **Arena/Alchemy rebalanced** (digital-only, e.g. `A-Vivi Ornitier`). These are dropped at write time so the inventory checklist only shows printings the user could realistically physically catalog. Override with `--include-variants` if needed (rarely).
 
 ## Not to be confused with: missing checklists
 

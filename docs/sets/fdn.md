@@ -157,6 +157,7 @@ Resolve a PRM-stamped FDN card by name + the `p`/`s` CN suffix per
 
 ## 8. Code refs
 
+- `config/families.toml` `[extra_sets] fdn = ["j25"]` — `j25` counts in Collection, checklists and missing lists although its set type isn't in the default "What counts" list.
 - `selectors.py:FAMILY_DUPE_FOIL_PROMO_TYPES["fdn"]` = `frozenset({"manafoil", "fracturefoil"})`
   — **configured 2026-08-30.** Drops the 60 manafoil + 10 fracturefoil same-art
   dupes (both compute to `ff`); keeps the boosterfun + japanshowcase prints. §2.

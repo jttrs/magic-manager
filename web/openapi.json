@@ -8265,6 +8265,12 @@
             "type": "boolean",
             "title": "Is Chase"
           },
+          "never_missing": {
+            "type": "boolean",
+            "title": "Never Missing",
+            "description": "Not a gap when unowned: exists only as a foil that never counts as missing (surge foil).",
+            "default": false
+          },
           "functions": {
             "items": {
               "type": "string"

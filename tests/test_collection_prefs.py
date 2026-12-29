@@ -163,7 +163,7 @@ def test_meld_backs_dropped_whatever_datestamped_says(tmp_db, tla, seed_cards, m
     date-stamped copies must never let a meld back face into missing lists."""
     seed_cards([
         make_card(id="front", set="tla", collector_number="99", rarity="rare", name="Front Half"),
-        make_card(id="back", set="tla", collector_number="99b", rarity="rare", name="Merged Back"),
+        make_card(id="back", set="tla", collector_number="99b", rarity="rare", name="Merged Back", layout="meld"),
     ])
     cp.update("datestamped", "show")
     ids = _ids()

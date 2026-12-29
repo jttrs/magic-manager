@@ -9,21 +9,9 @@ family, my copies of each printing, and where the gaps are". So this module:
 * enumerates every physical printing in the family's set_targets-authoritative
   code set (``family_status._family_code_set`` — the same scope card-diff and
   set-status use), in ONE cards query;
-* keeps the printings a collector catalogs, reusing the master-list policy:
-  the family's anchor set whatever its type (core, draft_innovation like ACR/MH3,
-  masters…), plus member sets whose type the user's "What counts" ``set_types``
-  preference includes (default ``sets.DEFAULT_INVENTORY_SET_TYPES``: no
-  memorabilia/art-series, alchemy or token sets) — as
-  ``FamilyResolution.filtered_codes`` does — and not ``sets.variant_hidden`` (prerelease,
-  stamped, serialized, … per the user's ``variant_prints`` group and per-kind overrides)
-  unless a family rule they explicitly set to Count/Chase matches the print
-  (``selectors.family_rule_keeps_print``); then drops tokens, digital-only
-  (``selectors._is_digital_only``), the family's HARD-tier unobtainable rules,
-  and meld-back faces (``missing._drop_meld_back_faces``). Every exclusion
-  yields to ownership: a printing you own always shows (ground truth first).
-  The set-type / variant / unobtainable exclusions also yield to a configured
-  scene (``scenes.scene_of`` — e.g. LTR's prerelease-stamped Shire scene run),
-  since a curated scene is incomplete without every panel;
+* keeps the printings that belong to the family (``family_prints.FamilyPrints``,
+  the one rule checklists and missing lists share), plus every printing you own:
+  ground truth first;
 * attaches owned and pledged quantities per finish (one inventory query, one
   deck_assignments query) and the classification flags the UI layers on:
   ``is_bulk`` (common/uncommon), ``is_chase`` (family chase-tier rules),
@@ -37,12 +25,11 @@ import json
 import logging
 from dataclasses import dataclass, field
 
-from . import collection_prefs, db, exports, family_status, missing as missing_mod, scenes as scenes_mod, scryfall, selectors as sel_mod, sets as sets_mod, treatments
+from . import db, exports, family_prints, family_status, scryfall, selectors as sel_mod, treatments
 
 log = logging.getLogger(__name__)
 
 BULK_RARITIES = frozenset({"common", "uncommon"})
-_HARD_TIER = frozenset({"hard"})
 _CHASE_TIER = frozenset({"chase"})
 
 
@@ -71,6 +58,7 @@ class CollectionCard:
     is_bulk: bool
     is_chase: bool
     is_token: bool
+    never_missing: bool = False         # unowned, it still isn't a gap (surge foil only)
     card_owned: int = 0                 # copies of this CARD (oracle) owned in any printing, any set
 
     @property
@@ -118,14 +106,6 @@ def inventory_finishes(raw_json: str | None) -> list[str]:
     return list(dict.fromkeys(f for f in raw if f in sel_mod.VALID_FINISHES)) or ["nonfoil"]
 
 
-def _serialized_kept(card: dict, parent_code: str, prefs, kinds: dict) -> bool:
-    """A print that is digital-only purely because it is serialized, and that the
-    user's variant settings or a family rule bring back."""
-    return (not sel_mod._is_digital_only_except_serialized(card)
-            and (not sets_mod.variant_hidden(card, prefs, kinds)
-                 or sel_mod.family_rule_keeps_print(card, parent_code)))
-
-
 def family_cards(code: str) -> FamilyCollection:
     """The full printing universe of ``code``'s family with ownership attached.
     Raises ``LookupError`` for an unknown code."""
@@ -169,46 +149,21 @@ def family_cards(code: str) -> FamilyCollection:
     pledged_by: dict[str, dict[str, int]] = {}
     for (sid, fin), q in pledged.items():
         pledged_by.setdefault(sid, {})[fin] = q
-    owned_ids = set(owned_by)
     all_sets = {s["code"].lower(): s for s in scryfall.all_sets()}
-    set_types = {code: s.get("set_type") for code, s in all_sets.items()}
-    candidates: list[sel_mod.MaterializedRow] = []
-    extra: dict[str, tuple[str | None, str | None]] = {}
-    scene_cfg = scenes_mod.configured(parent_code)
-    prefs = collection_prefs.get()
-    kinds = collection_prefs.variant_kind_overrides()
+    family = family_prints.FamilyPrints(parent_code, codes)
+    candidates: list[tuple[str, dict, str | None, str | None]] = []
     for r in rows:
         card = sel_mod._card_dict(r)
         sid = card["scryfall_id"]
-        if sid not in owned_ids and (
-            card.get("is_token")
-            or (sel_mod._is_digital_only(card) and not _serialized_kept(card, parent_code, prefs, kinds))
-            or (
-                not scenes_mod.scene_of(scene_cfg, card["set"] or "", card.get("collector_number") or "")
-                and (
-                    (card["set"] != parent_code and set_types.get(card["set"]) not in prefs.set_types)
-                    or (sets_mod.variant_hidden(card, prefs, kinds)
-                        and not sel_mod.family_rule_keeps_print(card, parent_code))
-                    or sel_mod._is_family_unobtainable(card, parent_code, _HARD_TIER)
-                )
-            )
-        ):
-            continue
-        card["color_identity"] = r["color_identity"]
-        card["finishes"] = r["finishes"]
-        extra[sid] = (r["c_image_uri"], r["c_released_at"])
-        candidates.append(sel_mod.MaterializedRow(scryfall_id=sid, quantity=0, finish="nonfoil", card=card))
+        if sid in owned_by or family.belongs(card):
+            card["color_identity"] = r["color_identity"]
+            candidates.append((sid, card, r["c_image_uri"], r["c_released_at"]))
 
-    kept = {r.scryfall_id for r in missing_mod._drop_meld_back_faces(candidates, parent_code, family_codes=set(codes))}
     cards: list[CollectionCard] = []
-    for r in candidates:
-        sid, c = r.scryfall_id, r.card
-        if sid not in kept and sid not in owned_ids:
-            continue
+    for sid, c, img, released in candidates:
         # Inventory records two finishes; etched is a foil finish there (Scryfall
         # lists it separately, e.g. etched-only commander printings).
         finishes = inventory_finishes(c.get("finishes"))
-        img, released = extra[sid]
         cards.append(CollectionCard(
             scryfall_id=sid, oracle_id=c.get("oracle_id"), name=c.get("name") or "",
             family=parent_code, set_code=(c.get("set") or "").lower(),
@@ -225,6 +180,7 @@ def family_cards(code: str) -> FamilyCollection:
             is_bulk=(c.get("rarity") or "") in BULK_RARITIES,
             is_chase=sel_mod._is_family_unobtainable(c, parent_code, _CHASE_TIER),
             is_token=bool(c.get("is_token")),
+            never_missing=family_prints.never_missing(c, parent_code),
         ))
 
     # Functional ownership: copies of each card in ANY printing anywhere, so a
@@ -247,7 +203,7 @@ def family_cards(code: str) -> FamilyCollection:
             c.card_owned = by_oid.get(c.oracle_id or "", 0)
 
     owned_cards = [c for c in cards if c.owned_total]
-    missing_cards = [c for c in cards if not c.owned_total]
+    missing_cards = [c for c in cards if not c.owned_total and not c.never_missing]
     summary = FamilySummary(
         code=parent_code, name=parent_name,
         printings=len(cards), owned_printings=len(owned_cards),

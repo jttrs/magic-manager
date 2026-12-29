@@ -70,35 +70,6 @@ Small PRs, one per item.
   when the owned-family set changes (local files only, ~1,050 days, ~35 min). If that gets annoying, top up
   only the new roots (`mm prices backfill --families <new>`) automatically instead.
 
-- **One filter for which printings a family includes** (owner, 2026-12-27): Collection
-  (`collection_view.family_cards`), generated checklists (`mm set master-list` →
-  `sets._drop_variants`) and missing lists (`missing.missing_printings`) each assemble their own
-  exclusions from shared helpers, so they drift. Lift the "does this printing belong to the family"
-  decision into one shared function that all three call; each surface then adds only what its
-  purpose needs, stated in one place: Collection always shows what you own, missing lists narrow
-  to what's worth buying. No other difference without a written reason.
-  - Known drift, Collection vs an add checklist (2026-12-27): `fin` 1140 vs 1144 (the checklist
-    lists meld backs 99b, 381b, 446b, 526b); `ltr` 1392 vs 1386 (next item); `tla` identical.
-    From the code, checklists also skip the hard-tier family rules and the per-family rule switches.
-  - Add a test that compares the surfaces' printings per family, so new drift fails CI.
-- **Checklists drop scene cards tagged prerelease** (owner, 2026-12-27): `ltr` 399–404 (the Shire
-  scene, printed P 0399–P 0404) carry Scryfall's `prerelease` tag, so `sets.variant_hidden` leaves
-  them out of the checklist; Collection keeps them through its `scenes.scene_of` exception.
-  Prerelease-stamped cards should stay out (`pltr` 399s–404s), with exceptions like these kept in.
-  Fix it through the shared filter above, and check other families for unstamped prints tagged
-  `prerelease` (no `datestamped`) that are dropped the same way.
-
-- **Surge foils never count as missing** (owner, 2026-12-28): the owner doesn't collect them, in any
-  family. A printing whose only finish is surge foil should stay out of missing lists; one that also
-  comes in nonfoil (the FIC collector edition) still counts through its nonfoil copy.
-  - Getting through today: `fin` 572–576 and `ltr` 713–722, the full-art basics.
-    `selectors._filter_treatment_preferred` step 3 pairs each with its regular land (same art, e.g.
-    `fin` 576 = 307) but keeps it, because the surge foil also carries `boosterfun` (and `scroll` in
-    `ltr`), which aren't `[dupe_foil]` markers. `docs/sets/fin.md` §2a says 576 is excluded; it isn't.
-  - Make it one rule for every family rather than more per-family entries (today: `[dupe_foil]` in
-    some, a wholesale `surgefoil` rule or a chase tier in others), as part of the shared filter above.
-    Check that `mm query missing-set`, Collection's Missing and set status all follow it.
-
 - **Archidekt decks via the companion — categories left out of the deck:** the server import files
   a category marked "not in the deck" as Maybe; the companion's reader
   (`extension/src/readers/archidekt-deck.js`) doesn't send that mark, so those cards still land in
@@ -136,6 +107,9 @@ Small PRs, one per item.
     `schinesealtart` zhs prints in `5ed`/`6ed`/`7ed`/`usg`/`inv`/`por`, `mir` 120†.
   - Finish-split core sets `7ed`–`10e`; rarity `special` sheets (`tsb`, `mps`, `mp2`, `tsr`) are
     selectable via the `missing_rarities` preference but off by default.
+  - Bonus sets not fully synced in the owner's catalog (2026-12-28): `h1r` has 5 of 40 prints, `g18`
+    none of 5. MH2 and M19 leave the rest out until `mm set sync h1r` / `g18`; Collection's "read"
+    check looks only at the family's own set, so it doesn't say so.
 - **Set-doc code fixes:** `ktk` Arena `Ny` prints aren't detected as digital; `jmp`'s `ajmp`
   (a `set_codes` proposal exists); `pusg`, `pptk`. The datestamped drop
   (`missing.drop_datestamped_with_sibling`) matches name + treatment, not art, so alt-art
@@ -151,8 +125,7 @@ Small PRs, one per item.
     `pf27`/`pw27` are left undocumented by design.
   - Owner to decide which of the others, if any, need a doc.
 - **Per-family rule switches, leftovers** (#236 review): the Serialized kind's Include is vetoed by
-  shipped hard rules matching serialized prints while *Customize by family* is off; family rules
-  apply to Collection and missing lists but not to generated checklists (`mm set master-list`);
+  shipped hard rules matching serialized prints while *Customize by family* is off;
   `set_targets.include_variants` stores only the group switch, not per-kind choices; scene-panel
   prints ignore Hide in Collection; a hand-typed cross-family `treatment=preferred` selector refuses
   more often. Tests missing: hosted cross-user Collection/missing output, `FamilyRulesSettings`

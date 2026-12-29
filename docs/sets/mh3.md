@@ -177,6 +177,7 @@ promo-pack (`Np`) set is a subset (~11 seen); prerelease (`Ns`) is the larger se
 
 ## 8. Code refs
 
+- `config/families.toml` `[extra_sets] mh3 = ["h2r"]` — `h2r` counts in Collection, checklists and missing lists although its set type isn't in the default "What counts" list.
 - `selectors.py:FAMILY_DUPE_FOIL_PROMO_TYPES["mh3"]` — **PROPOSED (not yet applied)**: `frozenset({"ripplefoil", "textured"})`. ripplefoil catches the m3c ripplefoil+boosterfun/portrait dupes (pure-ripplefoil reprints are naturally excluded); textured catches the 5 mh3 textured-foil planeswalkers (dupe of their bundle borderless twin).
 - `selectors.py:FAMILY_UNOBTAINABLE_RULES["mh3"]` — **PROPOSED (not yet applied)**: `[{"promo_types_any_of": frozenset({"serialized", "doublerainbow"})}]` (documented no-op — serialized already global-filtered; parity with TDM).
 - `FAMILY_SCENES["mh3"]` — not configured (no narrative scenes; §4).

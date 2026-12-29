@@ -355,7 +355,6 @@ def family_rule_catalog(anchor: str) -> list[dict]:
     defaults = family_rule_defaults(anchor)
     overrides = collection_prefs.family_rule_overrides(anchor)
     by_family = collection_prefs.get().by_family == "on"
-    prefs, kinds = collection_prefs.get(), collection_prefs.variant_kind_overrides()
     notes = _config.family_rule_notes().get(anchor, {})
     try:
         codes = sets_mod.resolve(anchor).all_codes
@@ -368,6 +367,8 @@ def family_rule_catalog(anchor: str) -> list[dict]:
         held = {r[0] for r in conn.execute(
             f"SELECT DISTINCT i.scryfall_id FROM inventory i JOIN cards c ON c.scryfall_id = i.scryfall_id "
             f"WHERE i.quantity > 0 AND c.set_code IN ({ph})", codes)}
+    from . import family_prints
+    family = family_prints.FamilyPrints(anchor, codes, any_set=True)   # needs no set list: Scryfall may be down
     out: list[dict] = []
     for rule, _proposed in _shipped_rules(anchor):
         rid = _config.rule_id(rule)
@@ -376,7 +377,7 @@ def family_rule_catalog(anchor: str) -> list[dict]:
         hits = [c for c in cards if _matches_unobtainable_rule(c, rule)] if cards else None
         also = 0
         if hits and effective == "count" and source == "shipped":
-            also = sum(1 for c in hits if sets_mod.variant_hidden(c, prefs, kinds))
+            also = sum(1 for c in hits if family.variant_out(c))
         out.append({
             "id": rid, "description": describe_rule(rule), "note": notes.get(rid) or rule.get("note"),
             "default": default, "state": overrides.get(rid), "source": source, "effective": effective,
@@ -1774,6 +1775,7 @@ def _card_dict(row) -> dict:
         # to hard-exclude tokens from buy-lists (the user won't buy tokens to
         # complete a set); a rarity gate alone is fragile (rare/mythic tokens exist).
         "is_token":         row["is_token"],
+        "finishes":         row["finishes"],
     }
 
 
