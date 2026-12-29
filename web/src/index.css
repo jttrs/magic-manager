@@ -265,8 +265,8 @@
 
   /* The card inspector: one static view (art and actions left, facts and tabs right), never
      scrolled. The paper around it has `overflow-y: auto` ONLY as a safety valve for windows
-     shorter than the minimum height (zoomed-in screens, landscape phones); wherever
-     --viewer-h fits there is no scrollbar. Phones stack it, and the two column wrappers
+     too short for the facts plus the open tab's floor height (zoomed-in screens, landscape
+     and small phones). Phones stack it, and the two column wrappers
      dissolve so their parts take named areas. */
   .card-viewer {
     --viewer-h: max(36rem, min(48rem, 100dvh - 1.5rem));

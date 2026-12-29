@@ -116,7 +116,7 @@ test('stepping scrolls the sheet along, so the card you stepped to is on screen 
   expect(await sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
 
-const FUNCTIONS = Array.from({ length: 19 }, (_, i) => `Creates a token of kind ${i}`);
+const FUNCTIONS = ['Extra land drops', 'Extra land drops', ...Array.from({ length: 19 }, (_, i) => `Creates a token of kind ${i}`)];   // a name can repeat
 
 /** Everything a tab can be asked to hold: a year of prices, a long similar list, 25 built decks, 19 functions. */
 async function mockFull(page: Page) {
@@ -166,7 +166,7 @@ for (const [width, height] of [[1600, 900], [1440, 780], [1280, 640], [800, 700]
       'Price history': dialog.getByRole('slider', { name: 'Day' }),
       'Similar cards': dialog.getByRole('tabpanel').getByRole('listitem').first(),
       'Your copies': dialog.getByRole('tabpanel').getByRole('listitem').first(),
-      Functions: dialog.getByRole('tabpanel').getByText(FUNCTIONS[0]),
+      Functions: dialog.getByRole('tabpanel').getByText('Extra land drops'),
     };
     await expect(dialog.getByText('30 nonfoil · 2 ✦ foil · 7 unused')).toBeVisible();
     for (const [name, content] of Object.entries(ready)) {
@@ -178,7 +178,7 @@ for (const [width, height] of [[1600, 900], [1440, 780], [1280, 640], [800, 700]
     // What doesn't fit is a page away: the last function is reachable.
     const next = dialog.getByRole('tabpanel').getByRole('button', { name: 'Next page' });
     while (await next.count() && await next.getAttribute('aria-disabled') !== 'true') await next.click();
-    await expect(dialog.getByText(FUNCTIONS[18])).toBeVisible();
+    await expect(dialog.getByText('Creates a token of kind 18')).toBeVisible();
   });
 }
 
@@ -197,6 +197,8 @@ for (const [width, height] of [[390, 700], [375, 560]]) {
     await expect(dialog.getByRole('button', { name: /^Back to / })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Turn over/ })).toBeVisible();
     await expect(dialog.getByText('30 nonfoil · 2 ✦ foil · 7 unused')).toBeVisible();
+    await dialog.getByRole('tab', { name: 'Price history' }).click();
+    expect((await dialog.getByRole('slider', { name: 'Day' }).boundingBox())!.height).toBeGreaterThan(24);
     for (const name of ['Your copies', 'Functions', 'Similar cards']) {
       await dialog.getByRole('tab', { name }).click();
       await expect(dialog.getByRole('tabpanel').getByRole('listitem').first()).toBeVisible();
@@ -220,6 +222,7 @@ test('Your copies counts each finish and pages the built decks', async ({ page }
 });
 
 test('similar cards stay on screen while the next page loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 690 });   // a page of 12: the next one starts past everything loaded
   await mockFull(page);
   let release = () => {};
   const held = new Promise<void>((r) => { release = r; });
@@ -240,6 +243,7 @@ test('similar cards stay on screen while the next page loads', async ({ page }) 
   await expect(dialog.getByText('Loading…')).toHaveCount(0);
   const next = dialog.getByRole('button', { name: 'Next page' });
   await expect(next).toHaveAttribute('aria-disabled', 'false');
+  await expect(rows).toHaveCount(12);
   const first = (await rows.first().textContent())!;
   hold = true;
   // On until a page has to be fetched.
