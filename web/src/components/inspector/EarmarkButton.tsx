@@ -30,7 +30,11 @@ export function EarmarkButton({ card }: { card: GuideCard }) {
   const [error, setError] = useState('');
   // Set by Remove: a late save (the note saving as its field closes) must not bring it back.
   const removed = useRef(false);
-  const done = () => Promise.all(['cardEarmarks', 'collection'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  // Only the earmark list is waited for: a Collection refetch can be slow, and the next save queues behind this.
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ['collection'] });
+    return qc.invalidateQueries({ queryKey: ['cardEarmarks'] });
+  };
   const save = useMutation({
     scope: SCOPE,
     mutationFn: async (d: Draft) => unwrap(await cardEarmarkSave({ body: { card: card.scryfallId ?? card.name, ...d } })),

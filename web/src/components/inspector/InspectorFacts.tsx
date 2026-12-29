@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { holdingsQuery } from '../../app/queries';
+import { RARITY_NAME } from '../../core/cardFacts';
 import { fmtInt, fmtUsd } from '../../core/format';
 import { rarityLetter, type GuideCard } from '../../core/guideCard';
 import { Holdings, Tags } from '../CardFace';
 import { CheapestPrinting } from '../CheapestPrinting';
 
-const RARITY_NAME: Record<string, string> = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', mythic: 'Mythic', special: 'Special', bonus: 'Bonus' };
-
-/** The main facts, always in view. A partner pairing shows only the pair's value: each
- *  card's own facts are in its tab. */
+/** The main facts, always in view. A partner pairing shows only the pair's value and
+ *  how many pairs you own: each card's own facts are in its tab. */
 export function InspectorFacts({ card, pair }: { card: GuideCard; pair: boolean }) {
   const printing = [card.setCode, card.cn && `#${card.cn}`, card.rarity && (RARITY_NAME[card.rarity] ?? rarityLetter(card.rarity))].filter(Boolean).join(' · ');
   return (
@@ -42,6 +41,12 @@ export function InspectorFacts({ card, pair }: { card: GuideCard; pair: boolean 
           fmtUsd(card.price)
         )}
       </dd>
+      {pair && card.tags.length > 0 && (
+        <>
+          <dt className="text-ink-muted">Pairs</dt>
+          <dd className="tabular">{card.tags.join(' · ')}</dd>
+        </>
+      )}
       {!pair && card.scryfallId && <CheapestPrinting key={card.scryfallId} scryfallId={card.scryfallId} setCode={card.setCode} cn={card.cn} />}
       {!pair && card.scryfallId && <Copies scryfallId={card.scryfallId} />}
       {!pair && !card.scryfallId && card.owned && (

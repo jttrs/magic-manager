@@ -274,15 +274,15 @@
     --viewer-art-w: calc(var(--viewer-art-h) * var(--card-aspect));
 
     display: grid;
-    height: var(--viewer-h);
+    min-height: var(--viewer-h);
     grid-template:
       'head head' auto
       'art actions' auto
       'facts facts' auto
-      'tabs tabs' minmax(0, 1fr)
+      'tabs tabs' minmax(auto, 1fr)
       / auto minmax(0, 1fr);
-    gap: 0.75rem;
-    padding: 0.75rem;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
   }
 
   .card-viewer-side {
@@ -301,6 +301,7 @@
       --viewer-h: max(30rem, min(var(--dialog-viewer-h), 100dvh - 1.5rem));
       --viewer-art-h: min(30.65rem, var(--viewer-h) - 13.5rem);
 
+      height: var(--viewer-h);
       grid-template: minmax(0, 1fr) / max(15rem, var(--viewer-art-w)) minmax(0, 1fr);
       gap: 1.5rem;
       padding: 1.25rem;

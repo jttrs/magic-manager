@@ -32,6 +32,8 @@ export function SimilarTab({ scryfallId }: { scryfallId: string }) {
   const q = useQuery(similarCardsQuery(scryfallId, ownedOnly, limit));
   const d = q.data;
   const cards = (d?.cards ?? []).map((c) => fromPrinting(c.printing));
+  // While a further page loads, the one before it stays.
+  const from = start > 0 && start >= cards.length ? Math.max(0, start - count) : start;
   const known = d?.synced && d.functions.length > 0 && !q.isError;
   const all = d?.functions.join(' · ');
   return (
@@ -50,7 +52,7 @@ export function SimilarTab({ scryfallId }: { scryfallId: string }) {
             {q.isPlaceholderData && <span role="status" className="text-xs text-ink-muted">Loading…</span>}
             <Check checked={ownedOnly} onChange={setOwnedOnly}>Only cards I own</Check>
             {known && (
-              <Pager start={start} count={count} shown={cards.length} more={d.more && limit < SIMILAR_MAX} busy={q.isFetching} onStart={(s) => setPaged({ scope, start: s })} />
+              <Pager start={from} count={count} shown={cards.length} more={d.more && limit < SIMILAR_MAX} busy={q.isFetching} onStart={(s) => setPaged({ scope, start: s })} />
             )}
           </div>
         </div>
@@ -71,7 +73,7 @@ export function SimilarTab({ scryfallId }: { scryfallId: string }) {
       ) : (
         <div ref={measure} className="min-h-13 flex-1 overflow-hidden">
           <ul className={`grid gap-x-4 ${columns > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {q.data.cards.slice(start, start + count).map((c: SimilarCardOut, i) => {
+            {q.data.cards.slice(from, from + count).map((c: SimilarCardOut, i) => {
               const note = similarNote(c, q.data.functions.length);
               return (
                 <li key={c.printing.scryfall_id} className="ruled flex h-13 min-w-0 items-center gap-3">
@@ -79,7 +81,7 @@ export function SimilarTab({ scryfallId }: { scryfallId: string }) {
                     ? <img src={crop(c.printing.image_uri)} alt="" loading="lazy" decoding="async" className="size-10 shrink-0 rounded-xs object-cover" />
                     : <span aria-hidden="true" className="size-10 shrink-0 rounded-xs border border-rule bg-paper-sunk" />}
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <Pressable onClick={() => inspect(cards[start + i]!, { list: cards, back: true })} className={CARD_REF_NAME}>{c.printing.name}</Pressable>
+                    <Pressable onClick={() => inspect(cards[from + i]!, { list: cards, back: true })} className={CARD_REF_NAME}>{c.printing.name}</Pressable>
                     <span title={note} className="truncate text-xs tabular text-ink-muted">{note}</span>
                   </span>
                 </li>

@@ -1,4 +1,4 @@
-import { expect, fixtures, test } from './support';
+import { COLLECTION_URL, expect, fixtures, test } from './support';
 
 const detail = fixtures.deckDetail;
 const editable = { ...detail, version_id: 7, editable: true };
@@ -96,6 +96,71 @@ test('the inspector earmarks a card it shows, preferring that printing and its f
   await expect(dlg).toHaveCount(0);
   await expect(inspector).toBeVisible();
   await expect.poll(() => puts.at(-1)?.note).toBe('the alt art');
+});
+
+test('removing an earmark drops a half-typed note, and a failed removal keeps notes saving', async ({ page }) => {
+  let list = [entry('sentinel', 'Esper Sentinel', { note: 'old' }, 2), entry('runes', 'Mother of Runes')];
+  let fail = true;
+  const log: string[] = [];
+  await page.route('**/api/earmarks/cards**', (r) => {
+    const req = r.request();
+    if (req.method() === 'PUT') {
+      const { note } = req.postDataJSON() as { note: string };
+      log.push(`PUT ${note}`);
+      list = list.map((e, i) => (i ? e : { ...e, earmark: { ...e.earmark, note, updated_at: `t${log.length}` } }));
+      return r.fulfill({ json: list[0].earmark });
+    }
+    if (req.method() === 'DELETE') {
+      log.push('DELETE');
+      if (fail) return r.fulfill({ status: 500, json: { detail: 'Not now' } });
+      list = list.slice(1);
+      return r.fulfill({ json: { removed: true } });
+    }
+    return r.fulfill({ json: list });
+  });
+  await page.goto('/explore?mode=earmarked&rview=list');
+  await page.getByRole('region', { name: 'Earmarked cards' }).getByRole('button', { name: 'Esper Sentinel', exact: true }).click();
+  const inspector = page.getByRole('dialog', { name: 'Esper Sentinel' });
+  await inspector.getByRole('button', { name: 'Earmarked' }).click();
+  const details = page.getByRole('dialog', { name: 'Earmark details' });
+  const remove = details.getByRole('button', { name: 'Remove earmark' });
+
+  // ←/→ in the details never step the card behind them.
+  await remove.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(inspector).toBeVisible();
+  await expect(details).toBeVisible();
+
+  await remove.click();
+  await expect(details.getByRole('alert')).toContainText('Not now');
+  await details.getByLabel('Note').fill('kept');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => log).toEqual(['DELETE', 'PUT kept']);
+  await expect(details.getByLabel('Note')).toHaveValue('kept');
+
+  fail = false;
+  await details.getByLabel('Note').fill('half typed');
+  await remove.click();
+  await expect(inspector.getByRole('button', { name: 'Earmark', exact: true })).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(log.at(-1)).toBe('DELETE');   // nothing saved after it, so it stays removed
+});
+
+test('a slow Collection refresh never holds up the next earmark', async ({ page }) => {
+  const puts: string[] = [];
+  await page.route('**/api/earmarks/cards**', (r) => {
+    if (r.request().method() === 'PUT') puts.push((r.request().postDataJSON() as { card: string }).card);
+    return r.fulfill({ json: r.request().method() === 'PUT' ? mark('x', 'x') : [] });
+  });
+  await page.goto(COLLECTION_URL);
+  await page.getByRole('article').first().getByRole('button', { name: /^Inspect / }).click();
+  await page.route((u) => u.pathname.startsWith('/api/collection'), () => {});   // never answers
+  const earmark = page.getByRole('dialog').getByRole('button', { name: 'Earmark', exact: true });
+  await earmark.click();
+  await expect.poll(() => puts.length).toBe(1);
+  await page.getByRole('dialog').getByRole('button', { name: /^Next card/ }).click();
+  await earmark.click();
+  await expect.poll(() => puts.length).toBe(2);
 });
 
 test('Explore → Earmarked says how to start when nothing is earmarked', async ({ page }) => {

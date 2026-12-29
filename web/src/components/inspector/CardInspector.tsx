@@ -80,7 +80,7 @@ export function CardInspector({ card, onClose, nav, back }: { card: GuideCard | 
                   <div className="[grid-area:facts]">
                     <InspectorFacts card={card} pair={Boolean(parts)} />
                   </div>
-                  <div className="flex min-h-0 flex-1 flex-col [grid-area:tabs]">
+                  <div className={`flex flex-1 flex-col [grid-area:tabs] ${parts ? 'min-h-[19.5rem]' : 'min-h-[12.25rem]'}`}>
                     <InspectorTabs card={card} parts={parts} value={tab} onValueChange={setTab} onLeave={onClose} />
                   </div>
                 </div>

@@ -46,7 +46,7 @@ export function InspectorTabs({ card, parts, value, onValueChange, onLeave }: {
       </Tabs.List>
       {tabs.map((t) => (
         // A size container: a tab's parts can give way when it is short.
-        <Tabs.Content key={t.key} value={t.key} className="flex min-h-0 flex-1 flex-col overflow-hidden pt-3 [container-type:size] data-[state=inactive]:hidden">
+        <Tabs.Content key={t.key} value={t.key} className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2 [container-type:size] data-[state=inactive]:hidden">
           {t.body}
         </Tabs.Content>
       ))}
