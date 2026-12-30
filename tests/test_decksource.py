@@ -780,8 +780,11 @@ def test_parse_mtgmaster_boards():
     from magic_manager import scraper_health
     cards = [{"name": b, "quantity": 1, "board": b} for b in ("main", "command", "companion", "side", "cut")]
     assert [c["board"] for c in decksource.parse_mtgmaster({"cards": cards})] == ["main", "commander", "companion", "maybe", "maybe"]
+    # An old commander moved to the Cut zone keeps its flag: only one on "main" leads the deck.
+    flagged = [{**c, "is_commander": True} for c in cards]
+    assert [c["board"] for c in decksource.parse_mtgmaster({"cards": flagged})] == ["commander", "commander", "companion", "maybe", "maybe"]
     with pytest.raises(ValueError, match="unknown section .attic") as e:
-        decksource.parse_mtgmaster({"cards": [{"name": "Opt", "quantity": 1, "board": "attic"}]})
+        decksource.parse_mtgmaster({"cards": [{"name": "Opt", "quantity": 1, "board": "attic", "is_commander": True}]})
     assert scraper_health.classify_error(str(e.value)) == ("fail", "scrape.shape_changed")
 
 
@@ -797,6 +800,11 @@ def test_fetch_mtgmaster(import_script, monkeypatch, capsys):
     with pytest.raises(ValueError, match="deck link"):
         import_script.fetch_mtgmaster("../account")
 
+    from magic_manager import scraper_health
+    monkeypatch.setattr(import_script, "_http_get", lambda *a, **k: _mm_page({**_MM, "deck": {"name": "No id"}}))
+    with pytest.raises(RuntimeError, match="own id") as e:  # else a renamed deck would import twice
+        import_script.fetch_mtgmaster("x-1")
+    assert scraper_health.classify_error(str(e.value)) == ("fail", "scrape.shape_changed")
     monkeypatch.setattr(import_script, "_http_get", lambda *a, **k: _mm_page({"deck": {}, "cards": []}))
     with pytest.raises(import_script.EmptyDeck):
         import_script.fetch_mtgmaster("x-1")

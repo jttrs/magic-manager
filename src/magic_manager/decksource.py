@@ -539,9 +539,11 @@ def parse_mtgmaster(detail: dict) -> list[dict]:
     out: list[dict] = []
     for c in detail.get("cards") or []:
         key = str(c.get("board") or "").lower()
-        board = "commander" if c.get("is_commander") else MTGMASTER_BOARD_MAP.get(key)
+        board = MTGMASTER_BOARD_MAP.get(key)
         if board is None:
             raise ValueError(f"MTG Master put {c.get('name')!r} in an unknown section ({key or 'none'})")
+        if board == "main" and c.get("is_commander"):  # a cut commander keeps the flag
+            board = "commander"
         out.append(_norm(
             c["quantity"], board, "foil" if c.get("foil") else "nonfoil",
             scryfall_id=c.get("scryfall_id"),

@@ -139,6 +139,8 @@ def fetch_mtgmaster(slug: str) -> tuple[list[dict], str | None, str | None, str 
         raise ValueError("That isn't an MTG Master deck link (mtgmaster.app/decks/<name>).")
     detail = decksource.mtgmaster_deck(_http_get(f"https://mtgmaster.app/decks/{slug}", accept="text/html"))
     p = decksource.payload_from_mtgmaster(detail)
+    if p["cards"] and not p["id"]:  # "KeyError" is what flags the importer down (scraper_health)
+        raise RuntimeError("MTG Master's page no longer gives the deck's own id, so its format changed (KeyError: id).")
     return _cards_or_empty(p["cards"], detail.get("cards") == []), p["name"], p["author"], p["id"]
 
 

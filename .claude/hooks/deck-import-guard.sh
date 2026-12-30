@@ -20,7 +20,7 @@ cmd=$(printf '%s' "$input" | python3 -c 'import sys,json; print(json.load(sys.st
 
 # Only care about commands issuing HTTP to a deck-builder host (URL form).
 case "$cmd" in
-  *://api2.moxfield.com*|*://www.moxfield.com/decks*|*://moxfield.com/decks*|*://archidekt.com/api*|*://www.archidekt.com/api*|*mtggoldfish.com/deck*|*manabox.app/decks*|*://mythichub.com/decks*|*://www.mythichub.com/decks*|*://moxgate.com/api*|*://www.moxgate.com/api*|*://mtgmaster.app/decks*|*://www.mtgmaster.app/decks*|*://mtgmaster.app/api*|*://api.mtgmaster.app*) ;;
+  *://api2.moxfield.com*|*://www.moxfield.com/decks*|*://moxfield.com/decks*|*://archidekt.com/api*|*://www.archidekt.com/api*|*mtggoldfish.com/deck*|*manabox.app/decks*|*://mythichub.com/decks*|*://www.mythichub.com/decks*|*://moxgate.com/api*|*://www.moxgate.com/api*|*://mtgmaster.app/decks*|*://www.mtgmaster.app/decks*|*://mtgmaster.app/api*|*://www.mtgmaster.app/api*|*://api.mtgmaster.app*) ;;
   *) exit 0 ;;
 esac
 
