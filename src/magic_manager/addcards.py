@@ -487,7 +487,7 @@ def fetch_deck_payload(url: str, *, progress: Callable[[str], None] | None = Non
     # Moxfield is read by driving a browser on this machine, so hosted NOBODY may
     # (owner_machine "decks.moxfield_server" is off for everyone, admins included: the
     # companion reads Moxfield; refused here before anything runs). Hosted, the plain-HTTP
-    # fetches (Archidekt, MTGGoldfish, ManaBox, Scryfall, Moxgate) run with --no-browser +
+    # fetches (Archidekt, MTGGoldfish, ManaBox, Scryfall, Moxgate, MTG Master) run with --no-browser +
     # MM_NO_SERVER_BROWSER=1 so no server browser can open for anyone.
     from . import decksource, owner_machine
     browser_ok = owner_machine.allowed("decks.moxfield_server")

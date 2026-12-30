@@ -1,5 +1,5 @@
 """Read a deck from an external builder (Moxfield / Archidekt / MTGGoldfish /
-ManaBox / Scryfall / MythicHub / Moxgate) into the local DB.
+ManaBox / Scryfall / MythicHub / Moxgate / MTG Master) into the local DB.
 
 This is the **offline core**: source detection, per-source payload → normalized
 cards, and the shared orchestrator that resolves those cards against Scryfall and
@@ -32,6 +32,7 @@ Scryfall id directly. The dict schema above is the DRY seam instead.
 from __future__ import annotations
 
 import html
+import json
 import re
 import uuid
 from typing import NamedTuple
@@ -56,6 +57,7 @@ DECK_SITES = (
     DeckSite("moxfield", "Moxfield", "moxfield.com"),
     DeckSite("mythichub", "MythicHub", "mythichub.com"),
     DeckSite("moxgate", "Moxgate", "moxgate.com"),
+    DeckSite("mtgmaster", "MTG Master", "mtgmaster.app"),
 )
 
 # ---------------------------------------------------------------------------
@@ -138,6 +140,18 @@ MOXGATE_SECTION_BOARD_MAP = {
 # card without choosing a printing.
 _MOXGATE_NO_PRINTING = "mox"
 
+# MTG Master's ``board`` values, from its own deck page (2026-12-29). The site SHOWS
+# "side" as Maybe, and "cut" as the Cut zone: neither counts toward the deck. The
+# commander is on "main" with ``is_commander``. An unknown board stops the import.
+MTGMASTER_BOARD_MAP = {
+    "main": "main",
+    "command": "commander",
+    "companion": "companion",
+    "side": "maybe",
+    "cut": "maybe",
+}
+_MTGMASTER_UNNAMED = "New Deck"  # what the site calls a deck nobody named
+
 
 # ---------------------------------------------------------------------------
 # Source detection
@@ -163,6 +177,7 @@ def deck_id_from_url(url: str) -> str:
     Scryfall:    scryfall.com/@<user>/decks/<uuid>
     MythicHub:   mythichub.com/decks/<uuid>
     Moxgate:     moxgate.com/d/<share code>
+    MTG Master:  mtgmaster.app/decks/<slug>-<8 hex> (the whole slug: the site needs it)
 
     The id is the segment immediately AFTER the ``decks``/``deck`` marker (so a
     trailing ``/primer`` etc. doesn't get mistaken for the id, and Scryfall's
@@ -179,6 +194,8 @@ def deck_id_from_url(url: str) -> str:
         if p.lower() in ("decks", "deck", "d") and i + 1 < len(parts):
             seg = parts[i + 1]
             break
+    if (urlparse(url).hostname or "").lower().endswith("mtgmaster.app"):
+        return seg  # a slug can start with a number: "60-islands-1a2b3c4d"
     try:
         return str(uuid.UUID(seg)) if seg.count("-") == 4 else _strip_slug(seg)
     except ValueError:
@@ -504,6 +521,49 @@ def payload_from_moxgate(deck: dict) -> dict:
             "author": deck.get("handle"), "cards": parse_moxgate(deck)}
 
 
+def mtgmaster_deck(html_text: str) -> dict:
+    """The deck an MTG Master page embeds (``mtg-prerender-data`` → ``deckDetail``:
+    ``{deck, cards}``), or ``{}`` when the page holds none."""
+    m = re.search(r'<script[^>]*\bid="mtg-prerender-data"[^>]*>(.*?)</script>', html_text, re.S)
+    data = json.loads(m.group(1)) if m else {}
+    return data.get("deckDetail") or {}
+
+
+def parse_mtgmaster(detail: dict) -> list[dict]:
+    """MTG Master ``deckDetail`` → normalized cards.
+
+    ``cards`` is a list; each has ``quantity``, ``board``, ``is_commander``, ``foil``
+    and the exact printing (``scryfall_id``, ``set``, ``collector_number``). Raises
+    ``ValueError`` on a board we don't know.
+    """
+    out: list[dict] = []
+    for c in detail.get("cards") or []:
+        key = str(c.get("board") or "").lower()
+        board = "commander" if c.get("is_commander") else MTGMASTER_BOARD_MAP.get(key)
+        if board is None:
+            raise ValueError(f"MTG Master put {c.get('name')!r} in an unknown section ({key or 'none'})")
+        out.append(_norm(
+            c["quantity"], board, "foil" if c.get("foil") else "nonfoil",
+            scryfall_id=c.get("scryfall_id"),
+            set_code=c.get("set"),
+            collector_number=c.get("collector_number"),
+            name=c.get("name"),
+        ))
+    return out
+
+
+def payload_from_mtgmaster(detail: dict) -> dict:
+    """MTG Master ``deckDetail`` → the normalized deck payload. ``id`` is the deck's
+    uuid, not its address, which is built from the name. An unnamed deck takes its
+    commander's name, as on the site."""
+    deck, cards = detail.get("deck") or {}, parse_mtgmaster(detail)
+    name = deck.get("name")
+    if name == _MTGMASTER_UNNAMED:
+        name = " & ".join(c["name"] for c in cards if c["board"] == "commander" and c["name"]) or name
+    return {"source": "mtgmaster", "id": deck.get("id"), "name": name,
+            "author": _first(deck, "public_author_name", "owner_username"), "cards": cards}
+
+
 PARSERS = {
     "moxfield": parse_moxfield,
     "archidekt": parse_archidekt,
@@ -512,6 +572,7 @@ PARSERS = {
     "scryfall": parse_scryfall,
     "mythichub": parse_mythichub,
     "moxgate": parse_moxgate,
+    "mtgmaster": parse_mtgmaster,
 }
 
 

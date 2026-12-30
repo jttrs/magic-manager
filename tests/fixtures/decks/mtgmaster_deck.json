@@ -1,0 +1,99 @@
+{
+ "deck": {
+  "id": "ec0d6e6f-583d-4cb0-8f77-43e045dbfddf",
+  "slug": "squall-seed-mercenary-ec0d6e6f",
+  "name": "New Deck",
+  "format": "commander",
+  "owner_username": "Kgwapiti",
+  "public_author_name": "Kgwapiti"
+ },
+ "cards": [
+  {
+   "scryfall_id": "883c6111-c921-4cd6-930d-4fa335ef2871",
+   "name": "Squall, SeeD Mercenary",
+   "quantity": 1,
+   "board": "main",
+   "is_commander": true,
+   "foil": true,
+   "is_proxy": false,
+   "set": "fin",
+   "collector_number": "402",
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ]
+  },
+  {
+   "scryfall_id": "1d12804c-dda0-4dae-9eb8-f670e72c17e7",
+   "name": "Grave Researcher // Reanimate",
+   "quantity": 1,
+   "board": "main",
+   "is_commander": false,
+   "foil": false,
+   "is_proxy": false,
+   "set": "sos",
+   "collector_number": "325",
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ]
+  },
+  {
+   "scryfall_id": "ce239994-1bc6-4083-b9cf-776e862c5479",
+   "name": "My Precious // Allure of Power",
+   "quantity": 1,
+   "board": "main",
+   "is_commander": false,
+   "foil": true,
+   "is_proxy": false,
+   "set": "hob",
+   "collector_number": "271",
+   "finishes": [
+    "foil"
+   ]
+  },
+  {
+   "scryfall_id": "09ac862f-0a51-44dd-b86f-9412b8218b13",
+   "name": "Plains",
+   "quantity": 8,
+   "board": "main",
+   "is_commander": false,
+   "foil": false,
+   "is_proxy": false,
+   "set": "mdd",
+   "collector_number": "292",
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ]
+  },
+  {
+   "scryfall_id": "6a2dbb1a-4b83-47b6-92ca-145fa5c9c16b",
+   "name": "Mox Opal",
+   "quantity": 1,
+   "board": "main",
+   "is_commander": false,
+   "foil": true,
+   "is_proxy": false,
+   "set": "sld",
+   "collector_number": "1072",
+   "finishes": [
+    "etched"
+   ]
+  },
+  {
+   "scryfall_id": "152ddaab-83dd-4f74-bd7f-8a14c1a9d0f2",
+   "name": "Arid Mesa",
+   "quantity": 1,
+   "board": "main",
+   "is_commander": false,
+   "foil": true,
+   "is_proxy": false,
+   "set": "spg",
+   "collector_number": "114",
+   "finishes": [
+    "foil"
+   ]
+  }
+ ]
+}

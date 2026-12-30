@@ -1,4 +1,4 @@
-"""Fetch a deck from Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub / Moxgate and emit normalized cards.
+"""Fetch a deck from Moxfield / Archidekt / MTGGoldfish / ManaBox / Scryfall / MythicHub / Moxgate / MTG Master and emit normalized cards.
 
 This is the NETWORK front door for deck import. It owns all external fetching (per
 the repo's sanctioned-wrapper rule: the CLI does no network except rate-limited
@@ -22,6 +22,8 @@ Per-source strategy (see the module-level design doc in decksource.py):
                   around it). A sleeping tab is reloaded in place.
   - MOXGATE     — plain GET moxgate.com/api/shared-decks/{code}  (open JSON: the
                   request a shared deck's page makes, a decklist text inside)
+  - MTGMASTER   — plain GET mtgmaster.app/decks/{slug}  (the public page embeds the
+                  deck; its /api is off limits to us in robots.txt)
 
 Fallbacks that need no browser (always available if the above breaks):
   --file -/PATH  — pass through JSON the Moxfield BOOKMARKLET copied to clipboard.
@@ -39,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -126,6 +129,17 @@ def fetch_moxgate(code: str) -> tuple[list[dict], str | None, str | None]:
     deck = data.get("deck") or {}
     p = decksource.payload_from_moxgate(deck)
     return _cards_or_empty(p["cards"], deck.get("deckText") == ""), p["name"], p["author"]
+
+
+# ---------- MTG Master: public deck page with the deck embedded ----------
+
+def fetch_mtgmaster(slug: str) -> tuple[list[dict], str | None, str | None, str | None]:
+    """Also returns the deck's own id: the address changes when the deck is renamed."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+", slug):
+        raise ValueError("That isn't an MTG Master deck link (mtgmaster.app/decks/<name>).")
+    detail = decksource.mtgmaster_deck(_http_get(f"https://mtgmaster.app/decks/{slug}", accept="text/html"))
+    p = decksource.payload_from_mtgmaster(detail)
+    return _cards_or_empty(p["cards"], detail.get("cards") == []), p["name"], p["author"], p["id"]
 
 
 # ---------- Moxfield: Playwright authed context ----------
@@ -303,7 +317,8 @@ def main() -> int:
         print(f"import_deck: source={source} id={deck_id}", file=sys.stderr)
         try:
             options = {"fresh": args.fresh} if source == "moxfield" else {}
-            cards, name, author = globals()[f"fetch_{source}"](deck_id, **options)
+            cards, name, author, *own_id = globals()[f"fetch_{source}"](deck_id, **options)
+            deck_id = next(filter(None, own_id), deck_id)  # the site's lasting id, when the address isn't one
         except (urllib.error.HTTPError, urllib.error.URLError) as e:
             print(f"import_deck: fetch failed: {e}", file=sys.stderr)
             return 1

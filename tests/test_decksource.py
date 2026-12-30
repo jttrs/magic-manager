@@ -43,6 +43,8 @@ from magic_manager import decksource
     ("https://archidekt.com/decks/123-a-b-c-d", "archidekt", "123"),
     ("https://www.moxgate.com/d/kOJLhCU", "moxgate", "kOJLhCU"),  # case matters
     ("https://moxgate.com/d/46a38at/?ref=x", "moxgate", "46a38at"),
+    ("https://mtgmaster.app/decks/squall-seed-mercenary-ec0d6e6f", "mtgmaster", "squall-seed-mercenary-ec0d6e6f"),
+    ("https://www.mtgmaster.app/decks/60-islands-1a2b3c4d/?x=1", "mtgmaster", "60-islands-1a2b3c4d"),  # not Archidekt's "<id>-<slug>"
 ])
 def test_source_and_id(url, src, deck_id):
     assert decksource.source_of(url) == src
@@ -742,6 +744,64 @@ def test_fetch_moxgate(import_script, monkeypatch):
     monkeypatch.setattr(import_script, "_http_get", gone)
     with pytest.raises(RuntimeError, match="stopped sharing"):
         import_script.fetch_moxgate("kOJLhCU")
+
+
+# ---------------------------------------------------------------------------
+# MTG Master — the deck embedded in its public page
+# ---------------------------------------------------------------------------
+
+_MM = json.loads((Path(__file__).parent / "fixtures" / "decks" / "mtgmaster_deck.json").read_text(encoding="utf-8"))
+_MM_ID = "ec0d6e6f-583d-4cb0-8f77-43e045dbfddf"
+
+
+def _mm_page(detail) -> str:
+    return ('<html><script type="application/json" id="mtg-prerender-data" data-x="1">'
+            + json.dumps({"type": "deck", "deckDetail": detail}) + "</script><script>1</script></html>")
+
+
+def test_parse_mtgmaster_real_deck():
+    p = decksource.payload_from_mtgmaster(_MM)
+    # Nobody named this deck ("New Deck"), so it takes its commander's name.
+    assert (p["source"], p["id"], p["name"], p["author"]) == ("mtgmaster", _MM_ID, "Squall, SeeD Mercenary", "Kgwapiti")
+    assert [(c["name"], c["qty"], c["board"], c["finish"], c["set"], c["collector_number"]) for c in p["cards"]] == [
+        ("Squall, SeeD Mercenary", 1, "commander", "foil", "fin", "402"),
+        ("Grave Researcher // Reanimate", 1, "main", "nonfoil", "sos", "325"),
+        ("My Precious // Allure of Power", 1, "main", "foil", "hob", "271"),
+        ("Plains", 8, "main", "nonfoil", "mdd", "292"),
+        ("Mox Opal", 1, "main", "foil", "sld", "1072"),
+        ("Arid Mesa", 1, "main", "foil", "spg", "114"),
+    ]
+    assert p["cards"][0]["scryfall_id"] == "883c6111-c921-4cd6-930d-4fa335ef2871"
+    assert decksource.payload_from_mtgmaster({**_MM, "deck": {**_MM["deck"], "name": "Gunblade"}})["name"] == "Gunblade"
+
+
+def test_parse_mtgmaster_boards():
+    """The site shows ``side`` as Maybe and ``cut`` as its Cut zone: neither is in the deck."""
+    from magic_manager import scraper_health
+    cards = [{"name": b, "quantity": 1, "board": b} for b in ("main", "command", "companion", "side", "cut")]
+    assert [c["board"] for c in decksource.parse_mtgmaster({"cards": cards})] == ["main", "commander", "companion", "maybe", "maybe"]
+    with pytest.raises(ValueError, match="unknown section .attic") as e:
+        decksource.parse_mtgmaster({"cards": [{"name": "Opt", "quantity": 1, "board": "attic"}]})
+    assert scraper_health.classify_error(str(e.value)) == ("fail", "scrape.shape_changed")
+
+
+def test_fetch_mtgmaster(import_script, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(import_script, "_http_get", lambda url, *, accept: asked.append(url) or _mm_page(_MM))
+    url = "https://mtgmaster.app/decks/squall-seed-mercenary-ec0d6e6f"
+    monkeypatch.setattr(import_script.sys, "argv", ["import_deck.py", url])
+    assert import_script.main() == 0
+    out = json.loads(capsys.readouterr().out)
+    assert asked == [url]
+    assert (out["source"], out["id"], len(out["cards"])) == ("mtgmaster", _MM_ID, 6)  # the lasting id, not the address
+    with pytest.raises(ValueError, match="deck link"):
+        import_script.fetch_mtgmaster("../account")
+
+    monkeypatch.setattr(import_script, "_http_get", lambda *a, **k: _mm_page({"deck": {}, "cards": []}))
+    with pytest.raises(import_script.EmptyDeck):
+        import_script.fetch_mtgmaster("x-1")
+    monkeypatch.setattr(import_script, "_http_get", lambda *a, **k: "<html>redesigned</html>")
+    assert import_script.fetch_mtgmaster("x-1")[0] == []  # changed page → "no cards parsed" → flagged
 
 
 def test_every_deck_site_has_a_fetcher_and_a_parser(import_script):

@@ -40,6 +40,12 @@ min_cards = 100
 card = "Chief of the Wilds"
 commander = "Chief of the Wilds"
 
+[deck.mtgmaster]
+url = "https://mtgmaster.app/decks/squall-seed-mercenary-ec0d6e6f"
+min_cards = 100
+card = "Squall, SeeD Mercenary"
+commander = "Squall, SeeD Mercenary"
+
 # Moxfield is Cloudflare-gated: read in a real (headed) Chrome, so this one
 # opens a browser window briefly. One visit checks both the server import
 # (the deck API response → decksource.parse_moxfield) and the companion's
