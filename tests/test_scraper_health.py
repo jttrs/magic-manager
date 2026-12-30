@@ -62,6 +62,7 @@ PINS = {
     "deck-import/scryfall": ("test_decksource.py", "test_parse_scryfall_shape"),
     "deck-import/mythichub": ("test_decksource.py", "test_parse_mythichub_real_deck"),
     "deck-import/moxgate": ("test_decksource.py", "test_parse_moxgate_real_deck"),
+    "deck-import/mtgmaster": ("test_decksource.py", "test_parse_mtgmaster_real_deck"),
     "deck-import/moxfield": ("test_decksource.py", "test_parse_moxfield_boards_and_finishes"),
     "companion-deck/moxfield": ("test_companion.py", "test_moxfield_reader_output_becomes_deck_lines"),
     "companion-deck/archidekt": ("test_companion_imports.py", "test_archidekt_reader_output_becomes_the_same_payload_as_the_api_import"),
@@ -254,7 +255,7 @@ def test_every_deck_sample_is_checked_except_moxfield_which_needs_the_browser(mo
     seen = []
     monkeypatch.setattr(scrape_canary, "check_deck", lambda src, s: seen.append(src) or scrape_canary.Check(sh.deck_key(src), "ok"))
     scrape_canary.check_decks()
-    assert sorted(seen) == ["archidekt", "manabox", "moxgate", "mtggoldfish", "scryfall"]
+    assert sorted(seen) == ["archidekt", "manabox", "moxgate", "mtggoldfish", "mtgmaster", "scryfall"]
 
 
 def _cv(name, **kw):

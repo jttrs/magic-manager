@@ -864,7 +864,7 @@ CREATE INDEX IF NOT EXISTS edhrec_rank_scope_idx
 
 
 # V25: deck import provenance + re-pull dedup. `source` is the external builder a
-# deck was imported from (moxfield|archidekt|mtggoldfish|manabox|scryfall|mythichub|moxgate; NULL for
+# deck was imported from (moxfield|archidekt|mtggoldfish|manabox|scryfall|mythichub|moxgate|mtgmaster; NULL for
 # hand-built/precon decks); `source_deck_id` is that source's native deck id
 # (Moxfield publicId, Archidekt/Scryfall id, ManaBox base64url). Together they key
 # a deck to its upstream so a re-pull is DETECTED (refused without --force, which
