@@ -52,12 +52,12 @@ Vestige, …, 366↔392 = Secluded Starforge — same order in both ranges.)
 
 All are **mythic, foil-only** (`finishes: ["foil"]`).
 
-**Why they're missing from the inventory checklist:** `japanshowcase` is in
-`sets.EXCLUDED_PROMO_TYPES` (`src/magic_manager/sets.py`), so `mm set master-list`
-drops every one of these 20 by design. **Do not change the checklist** (per user
-direction) — the exclusion stays. The user catalogs any they own via a direct
-`mm inventory add <scryfall_id> foil` (e.g. The Dominion Bracelet `eoe` 364,
-added 2026-08-23). The gap to fix is the *missing-set* side (§5).
+**On checklists and in Collection since 2026-12-31:** the shipped default hides
+the `japan_showcase` print kind there, and the owner first wanted it that way
+(2026-08-23). On 2026-12-31 they turned it on for every family with
+`uv run mm prefs kind japan_showcase show` (Settings → What counts),
+so new checklists and Collection include all 20. The setting is per user; the
+shipped default is unchanged.
 
 **Auto-dropped classes (noted for `audit_treatment_coverage.py` coverage):** `extendedart` prints (treatment `ext`) and `etched`-finish prints (treatment `b|ff`) exist in this family but are **auto-dropped by the preferred filter** — `ext` is excluded as its own class and `etched` collapses in the ff-dupe step — so they never reach `missing-set` and need no per-family rule.
 
@@ -84,8 +84,7 @@ added 2026-08-23). The gap to fix is the *missing-set* side (§5).
 **User directive (2026-08-23):** when asked "what am I missing from EOE?", the
 `japanshowcase` showcase mythics (`eoe` 357–366, treatment `b|shw`) **should be
 included** in the missing-set output. They are distinct art the user wants to
-complete — the checklist exclusion (§2) is about what the *generator* seeds, not
-about what the user is allowed to want. **Honored:** `mm query missing-set eoe`
+complete, whether or not the print kind is shown on checklists (§2). **Honored:** `mm query missing-set eoe`
 now surfaces 357–366 (357–363, 365, 366 currently; 364 owned) and drops the
 383–392 fracturefoil dupes (verified 2026-08-23).
 
@@ -126,10 +125,10 @@ treatment-rule change — do not conflate.
 
 ## 7. Edge cases & gotchas
 
-- **japanshowcase mythics absent from the inventory checklist** — 20 cards
-  (`eoe` 357–366 + 383–392), foil-only, excluded by
-  `sets.EXCLUDED_PROMO_TYPES`. Checklist stays as-is; catalog owned copies via
-  `mm inventory add`. See §2 / §5.
+- **japanshowcase mythics are hidden by the shipped default, shown for the owner** —
+  20 cards (`eoe` 357–366 + 383–392), foil-only. On checklists and in Collection
+  since the owner set the `japan_showcase` print kind to show (2026-12-31). See
+  §2 / §5.
 - **The two showcase ranges are art-identical, foil-differentiated** — 357–366
   is plain showcase foil (`b|shw`), 383–392 is the fracture-foil version of the
   same art (`b|shw|ff`). Treat 383–392 as fancy-foil dupes of 357–366 for
@@ -151,7 +150,8 @@ treatment-rule change — do not conflate.
   $7,729→$1,952) and `{"promo_types_any_of": {"stamped"}}` (added 2026-08-26;
   80 promo-pack/prerelease stamps, mostly `peoe`, $1,952→~$1,641; `stamped` not
   `promopack`, sparing the 5 `eoe` 393-397 borderless alt-arts). See §5.
-- `sets.py:EXCLUDED_PROMO_TYPES` — contains `japanshowcase`; this is why the 20
-  showcase mythics are absent from `mm set master-list eoe`. Intentionally left
-  unchanged (checklist-side exclusion per user direction).
+- `sets.py:EXCLUDED_PROMO_TYPES` — contains `japanshowcase`; the
+  shipped default that hides the 20 showcase mythics from Collection and
+  `mm set master-list eoe`. The owner's `japan_showcase` = show setting overrides
+  it (2026-12-31); the default itself is unchanged.
 - Full audit pending: run `/characterize-set eoe` to populate §3, §4, §6.
