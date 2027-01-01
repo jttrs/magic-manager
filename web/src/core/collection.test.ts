@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionCardOut } from './api';
-import { collectionCounts, collectionStats, filterCollection, isMissing, pickShow, pickTags, pickTraits, traitsIn, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
+import { collectionCounts, collectionStats, filterCollection, isMissing, onlyWhileCounting, pickShow, pickTags, pickTraits, traitsIn, traitsOf, type CollectionFilters, type TraitGroup } from './collection';
 
 const card = (o: Partial<CollectionCardOut>): CollectionCardOut => ({
   scryfall_id: 'id', oracle_id: 'o', name: 'Y', family: 'fin', set_code: 'fin', collector_number: '1',
@@ -28,6 +28,7 @@ describe('printings that never count as missing (surge foil only)', () => {
   it('shows once owned, and while editing counts so it can be entered', () => {
     expect(filterCollection([{ ...surge, owned: { foil: 1 } }], ALL)).toHaveLength(1);
     expect(filterCollection([surge], { ...ALL, count: true })).toHaveLength(1);
+    expect(onlyWhileCounting([surge, { ...surge, owned: { foil: 1 } }, cards[1]], [])).toBe(1);
   });
 });
 

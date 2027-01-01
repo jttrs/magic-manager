@@ -10,7 +10,7 @@ import type { Checklist } from './useChecklist';
 const SAVED_MS = 8000;
 
 /** The foot of the Collection sheet while a draft exists (grid, list or count table): what the
- *  draft does in plain numbers, Review (only the staged cards), Discard and the one commit. */
+ *  draft does in plain numbers, Show only these (the staged cards), Discard and the one commit. */
 export function PendingBar({ checklist: c, reviewing, reviewCount, onReviewing }: {
   checklist: Checklist;
   reviewing: boolean;
@@ -28,8 +28,8 @@ export function PendingBar({ checklist: c, reviewing, reviewCount, onReviewing }
   const showSaved = !c.dirty && c.saved != null && gone !== c.saved;
   if (!c.dirty && !showSaved) return null;
   return (
-    <div className="mx-sheet flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-rule-strong bg-paper py-2">
-      <p role="status" aria-live="polite" className="min-w-0 flex-1 text-sm tabular text-ink">
+    <div className="mx-sheet flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-rule-strong py-2">
+      <p role="status" aria-live="polite" className="min-w-0 grow basis-72 text-sm tabular text-ink">
         {pendingBarLine(c.summary, c.saved)}
         {reviewing && c.dirty && (
           <>
@@ -39,8 +39,8 @@ export function PendingBar({ checklist: c, reviewing, reviewCount, onReviewing }
         )}
       </p>
       {c.dirty && (
-        <div className="flex shrink-0 items-center gap-2">
-          <Button tone="paper" emphasis="quiet" aria-pressed={reviewing} onClick={() => onReviewing(!reviewing)}>Review</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button tone="paper" emphasis="quiet" aria-pressed={reviewing} onClick={() => onReviewing(!reviewing)}>Show only these</Button>
           <ChecklistActions checklist={c} />
         </div>
       )}

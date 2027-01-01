@@ -1,10 +1,11 @@
 import { CardRef } from '../../components/CardRef';
 import { CARD_REF_NAME } from '../../components/cardRefClass';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CountInput } from '../../components/controls/Inputs';
+import { PageScroll } from '../../components/pageScroll';
+import { useSheetVirtualizer } from '../../components/useSheetVirtualizer';
 import type { GuideSection } from '../../components/VirtualGuide';
 import type { CollectionCardOut } from '../../core/api';
 import { cellKey, cellText, cellValue, countFinishes, nextCell, ownedOf, parseCount, pledgedOf, type Draft, type EditMode, type Finish } from '../../core/checklist';
@@ -30,7 +31,8 @@ export function ChecklistTable({ sections, byId, familyNames, checklist, mode }:
   checklist: Checklist;
   mode: EditMode;
 }) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const pageScrolls = useContext(PageScroll);
+  const [region, setRegion] = useState<HTMLDivElement | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   // Set by keyboard navigation and consumed by the cell that takes focus, so a
   // row remounting (scroll, refetch, filter) never steals focus on its own.
@@ -63,12 +65,14 @@ export function ChecklistTable({ sections, byId, familyNames, checklist, mode }:
     return m;
   }, [rows]);
 
-  const virt = useVirtualizer({
+  const { virt, page, top } = useSheetVirtualizer(region, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: (i) => (rows[i].kind === 'line' ? LINE_H : (rows[i] as { level: number }).level === 1 ? 52 : 34),
     getItemKey: (i) => rows[i].key,
     overscan: 20,
+    // The page scrolls under the column heads and the pending bar: keep the cell you move to clear of both.
+    scrollPaddingStart: pageScrolls ? 32 : 0,
+    scrollPaddingEnd: pageScrolls ? 120 : 0,
   });
 
   const go = (to: { row: number; finish: Finish } | null) => {
@@ -103,7 +107,7 @@ export function ChecklistTable({ sections, byId, familyNames, checklist, mode }:
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
-      <div aria-hidden className={`mx-sheet items-end border-b-2 border-rule-strong pb-1 text-xs voice-semi font-medium uppercase tracking-caps-wide text-ink-muted ${GRID}`}>
+      <div aria-hidden className={`mx-sheet items-end ${page ? 'sticky top-0 z-10 bg-paper pt-1' : ''} border-b-2 border-rule-strong pb-1 text-xs voice-semi font-medium uppercase tracking-caps-wide text-ink-muted ${GRID}`}>
         <span className="@[26rem]:hidden">Printing</span>
         <span className="hidden @[26rem]:block">Set</span>
         <span className="hidden @[26rem]:block">CN</span>
@@ -115,12 +119,12 @@ export function ChecklistTable({ sections, byId, familyNames, checklist, mode }:
         <span className="text-right">Nonfoil</span>
         <span className="text-right">Foil ✦</span>
       </div>
-      <div ref={scrollRef} role="region" aria-label="Your counts" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-sheet pb-6">
+      <div ref={setRegion} role="region" aria-label="Your counts" className={`min-h-0 flex-1 px-sheet pb-6 ${page ? '' : 'overflow-y-auto overscroll-contain'}`}>
         <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
           {virt.getVirtualItems().map((vi) => {
             const row = rows[vi.index];
             return (
-              <div key={vi.key} data-index={vi.index} ref={virt.measureElement} className="absolute left-0 top-0 w-full" style={{ transform: `translateY(${vi.start}px)` }}>
+              <div key={vi.key} data-index={vi.index} ref={virt.measureElement} className="absolute left-0 top-0 w-full" style={{ transform: `translateY(${top(vi.start)}px)` }}>
                 {row.kind === 'head' ? (
                   <div className={row.level === 1 ? 'flex items-end border-b-2 border-rule-strong pb-1.5 pt-5 text-ink' : 'flex items-center border-b border-rule pb-1 pt-3 text-ink-muted'}>
                     <span className={row.level === 1 ? 'text-2xl voice-condensed font-bold uppercase leading-none' : 'text-sm voice-condensed font-medium uppercase tracking-caps'}>{row.label}</span>

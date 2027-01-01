@@ -201,7 +201,11 @@ export type GuideGroup = { key: string; label: string; items: GuideCard[] };
 /** Group cards preserving item order; groups ordered by `order` (unknown keys last, first-seen). */
 export function groupCards(cards: GuideCard[], order: readonly string[] = [], labels: Record<string, string> = {}): GuideGroup[] {
   const m = new Map<string, GuideCard[]>();
-  for (const c of cards) m.set(c.group, [...(m.get(c.group) ?? []), c]);
+  for (const c of cards) {
+    const g = m.get(c.group);
+    if (g) g.push(c);
+    else m.set(c.group, [c]);
+  }
   const rank = (k: string) => {
     const i = order.indexOf(k);
     return i === -1 ? order.length : i;

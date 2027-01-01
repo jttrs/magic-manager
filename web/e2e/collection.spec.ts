@@ -242,13 +242,13 @@ test('“Missing means” is a Settings preference, not a rail filter, and it st
 test('the copy picker: marked count badge, clear the marks, and with nothing to buy it still offers Mark all', async ({ page }) => {
   await page.goto(COLLECTION_URL); // owned cards only: nothing to buy
   const picker = page.getByRole('button', { name: 'Copy a list for a store' });
-  // Nothing to buy, but the shown cards can still be marked: the menu opens for that, stores disabled.
+  // Nothing to buy, but the shown cards can still be marked: the menu opens for that, without the stores.
   await expect(picker).not.toHaveAttribute('aria-disabled', 'true');
   await expect(picker).toHaveAttribute('aria-description', /Nothing to buy/);
   await picker.click();
   const menu = page.getByRole('menu');
   await expect(menu).toContainText('Nothing to buy');
-  await expect(menu.getByRole('menuitem', { name: /TCGplayer/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(menu.getByRole('menuitem', { name: /TCGplayer/ })).toHaveCount(0);
   await menu.getByRole('menuitem', { name: `Mark all ${ownedN} shown cards` }).click();
   await expect(page.getByRole('button', { name: /^Unmark / })).toHaveCount(ownedN);
   await picker.click();
@@ -326,4 +326,38 @@ test('card tags never fall back to the whole collection: an unknown tag is named
   await page.goto(`${COLLECTION_ALL_URL}${COLLECTION_ALL_URL.includes('?') ? '&' : '?'}ot=gone-tag`);
   await expect(page.getByRole('status').filter({ hasText: 'No card tag “gone-tag”' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(cards.length); // the unknown tag is skipped, not an empty list
+});
+
+test('nothing to buy: the copy menu offers the missing cards, then the stores', async ({ page }) => {
+  await page.goto(COLLECTION_URL);
+  const picker = page.getByRole('button', { name: 'Copy a list for a store' });
+  await picker.click();
+  await page.getByRole('menuitem', { name: /^Show \d+ missing cards?$/ }).click();
+  await expect(page).toHaveURL(/missing/);
+  await picker.click();
+  await expect(page.getByRole('menuitem', { name: /TCGplayer/ })).toBeEnabled();
+});
+
+test('a name that matches nothing can be cleared from the sheet', async ({ page }) => {
+  await page.goto(`${COLLECTION_URL}&q=zzzz`);
+  await expect(page.getByText('No card here has “zzzz” in its name')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Clear the name' }).click();
+  await expect(page.getByRole('button', { name: /^Inspect / }).first()).toBeVisible();
+});
+
+test('closing the inspector returns focus to the card that opened it, or the one you stepped to', async ({ page }) => {
+  await page.goto(COLLECTION_URL);
+  const cards = page.getByRole('button', { name: /^Inspect / });
+  for (const view of ['mouse', 'keyboard']) {
+    if (view === 'mouse') await cards.nth(1).click();
+    else await cards.nth(1).press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(cards.nth(1)).toBeFocused();
+  }
+  await cards.nth(1).press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(cards.nth(2)).toBeFocused();
 });

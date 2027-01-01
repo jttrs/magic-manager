@@ -23,7 +23,7 @@ type Props = {
 export function CardRef({ card, list, onGo, className = CARD_REF_NAME, children, 'aria-label': ariaLabel }: Props) {
   const inspect = useInspect();
   return (
-    <Pressable onClick={() => inspect(card, { list, onGo })} aria-label={ariaLabel} className={className}>
+    <Pressable data-inspect={card.key} onClick={() => inspect(card, { list, onGo })} aria-label={ariaLabel} className={className}>
       {children ?? card.name}
     </Pressable>
   );

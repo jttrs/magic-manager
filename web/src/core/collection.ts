@@ -102,6 +102,11 @@ export function isMissing(c: CollectionCardOut, exclude: readonly string[]): boo
   return !c.never_missing && fins.length > 0 && ownedIn(c, fins) === 0;
 }
 
+/** Printings listed as missing only because counts are being edited (`never_missing`, none owned). */
+export function onlyWhileCounting(cards: readonly CollectionCardOut[], exclude: readonly string[]): number {
+  return cards.filter((c) => c.never_missing && ownedCopies(c, exclude) === 0).length;
+}
+
 /** Copies held in the checked finishes. */
 function ownedCopies(c: CollectionCardOut, exclude: readonly string[]): number {
   return ownedIn(c, allowedFinishes(c, new Set(exclude)));

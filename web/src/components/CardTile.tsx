@@ -25,6 +25,7 @@ export const CardTile = memo(function CardTile({ card, selected, onToggle, onIns
   return (
     <article className="flex min-w-0 flex-col gap-1">
       <Pressable
+        data-inspect={card.key}
         aria-label={onInspect ? `Inspect ${card.name}` : `${selected ? 'Unmark' : 'Mark'} ${card.name}`}
         aria-pressed={onInspect ? undefined : selected}
         onClick={() => (onInspect ? onInspect(card) : onToggle?.(card.key))}
