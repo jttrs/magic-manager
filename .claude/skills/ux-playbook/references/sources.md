@@ -1,0 +1,22 @@
+# Sources
+
+- Tuch et al. 2012, first impressions in 17-50 ms (Google Research): https://static.googleusercontent.com/media/research.google.com/ro//pubs/archive/38315.pdf
+- Google Research blog, "Users love simple and familiar designs": https://research.google/blog/users-love-simple-and-familiar-designs-why-websites-need-to-make-a-great-first-impression/
+- NN/g, Response times, the 3 important limits (0.1 s, 1 s, 10 s): https://www.nngroup.com/articles/response-times-3-important-limits/
+- web.dev, Interaction to Next Paint (INP, good at 200 ms or less): https://web.dev/articles/inp
+- Doherty threshold (400 ms), summary: https://uiuxatlas.com/lessons/foundations/doherty-threshold-and-perceived-performance/
+- NN/g, Icon usability: https://www.nngroup.com/articles/icon-usability/
+- NN/g, Confirmation dialogs (lose their power when overused): https://www.nngroup.com/articles/confirmation-dialog/
+- Emil Kowalski, design engineering and animation rules (curves, durations, frequency, no scale(0), hover only with a mouse): https://github.com/emilkowalski/skills/blob/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/emil-design-eng/SKILL.md and https://github.com/emilkowalski/skills/blob/de33dbed000212b54400a33767d1e4d03654db2a/skills/animate/SKILL.md
+- MDN, View Transition API: https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API
+- MDN, the `hover` media feature: https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover
+- Tailwind CSS v4 upgrade guide (hover styles on mobile): https://tailwindcss.com/docs/upgrade-guide
+- Paul Lewis, FLIP your animations: https://aerotwist.com/blog/flip-your-animations/
+- Frame.io comments (general vs timestamped): https://help.frame.io/en/articles/9105251-commenting-on-your-media
+- Figma comments (resolved hidden by default): https://help.figma.com/hc/en-us/articles/360041547593-View-and-manage-comments
+- Linear, My issues: https://linear.app/docs/my-issues
+- Asana, My tasks: https://help.asana.com/s/article/my-tasks
+- Netflix timed text (17 characters per second for children): https://partnerhelp.netflixstudios.com/hc/en-us/articles/217350977-English-USA-Timed-Text-Style-Guide
+- Lucide icons (ISC): https://lucide.dev
+- Gokhan Egri, "How to unslop your UI, part 1" (video, 10 rules with before and after): https://x.com/gkurttech/status/2136014514784989589, shared by Addy Osmani: https://www.linkedin.com/feed/update/urn:li:activity:7542335907731922944/
+- Grant Evans, the most repeated corrections of AI-made UI: https://x.com/gwevans6/status/2135441238375489556 and the `deslop-ui` skill (MIT): https://github.com/gwevans/skills/blob/0215c2b578d84263fdcf993e3200d635beeb04e6/skills/deslop-ui/SKILL.md

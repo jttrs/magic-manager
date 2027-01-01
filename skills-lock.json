@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "ux-playbook": {
+      "commit": "0fd978b606cba9cdf7ef3120a26f1e56e86fcb5d",
+      "computedHash": "2706d7f42675c99aca415576d6989ab1d5faaa1b87d2bc50d01503148e4212e7",
+      "installMode": "copy",
+      "skillPath": "skills/ux-playbook/SKILL.md",
+      "source": "mys1erious/ux-playbook",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
