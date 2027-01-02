@@ -9,11 +9,12 @@ type Options = Pick<VirtualizerOptions<HTMLDivElement, HTMLDivElement>, 'count' 
 
 /** What the virtualizer watches when the page scrolls. Its hook types one kind of scroller at a time, hence the cast. */
 const PAGE = {
-  getScrollElement: () => window,
   observeElementRect: observeWindowRect,
   observeElementOffset: observeWindowOffset,
   scrollToFn: windowScroll,
-} as unknown as Pick<VirtualizerOptions<HTMLDivElement, HTMLDivElement>, 'getScrollElement' | 'observeElementRect' | 'observeElementOffset' | 'scrollToFn'>;
+  // On mount it scrolls to where it thinks it starts: say where the page is, or a list coming back jumps it to the top.
+  initialOffset: () => window.scrollY,
+} as unknown as Pick<VirtualizerOptions<HTMLDivElement, HTMLDivElement>, 'observeElementRect' | 'observeElementOffset' | 'scrollToFn' | 'initialOffset'>;
 
 /** The one virtualizer for a sheet's card list. On desktop the list scrolls in `region`; where the
  *  page scrolls instead (`PageScroll`) it follows the page — otherwise the region is as tall as its
@@ -21,7 +22,9 @@ const PAGE = {
 export function useSheetVirtualizer(region: HTMLDivElement | null, options: Options) {
   const page = useContext(PageScroll);
   // How far down the page the list starts: whatever sits above it can grow (filters opening, a note).
-  const [offset, setOffset] = useState(0);
+  // Null until measured: nothing is drawn before, or rows placed from the page's top count as already
+  // scrolled past, and the virtualizer moves the page to make up for them.
+  const [offset, setOffset] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!page || !region) return;
     const read = () => setOffset(Math.round(region.getBoundingClientRect().top + window.scrollY));
@@ -30,10 +33,10 @@ export function useSheetVirtualizer(region: HTMLDivElement | null, options: Opti
     ro.observe(document.body);
     return () => ro.disconnect();
   }, [page, region]);
-  const scrollMargin = page ? offset : 0;
+  const scrollMargin = (page && offset) || 0;
   const virt = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     ...options,
-    ...(page ? PAGE : { getScrollElement: () => region, observeElementRect, observeElementOffset, scrollToFn: elementScroll }),
+    ...(page ? { ...PAGE, getScrollElement: () => (offset === null ? null : (window as unknown as HTMLDivElement)) } : { getScrollElement: () => region, observeElementRect, observeElementOffset, scrollToFn: elementScroll }),
     scrollMargin,
   });
   return { virt, page, top: (start: number) => start - scrollMargin };

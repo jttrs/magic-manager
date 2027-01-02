@@ -361,3 +361,30 @@ test('closing the inspector returns focus to the card that opened it, or the one
   await page.keyboard.press('Escape');
   await expect(cards.nth(2)).toBeFocused();
 });
+
+test('Safari leaves focus on the list when you click a card: closing still returns to the card', async ({ page }) => {
+  await page.goto(COLLECTION_URL);
+  const card = page.getByRole('button', { name: /^Inspect / }).nth(1);
+  // What Safari does on a click: the button is not focused, its nearest focusable ancestor is.
+  await card.evaluate((el: HTMLElement) => { el.closest<HTMLElement>('[tabindex="0"]')!.focus(); el.click(); });
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
+});
+
+test('a card name previews on keyboard focus, not when a click hands focus back', async ({ page }) => {
+  await page.goto(`${COLLECTION_URL}&view=list`);
+  const name = page.locator('main [data-inspect]').filter({ visible: true }).first();
+  const preview = page.locator('[data-radix-popper-content-wrapper]');
+  await name.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.getByRole('dialog').getByRole('button', { name: /^Close/ }).first().click();
+  await page.mouse.move(0, 0);
+  await expect(name).toBeFocused();
+  await page.waitForTimeout(500); // longer than the preview's open delay
+  await expect(preview).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(preview).toBeVisible();
+});

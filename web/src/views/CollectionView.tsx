@@ -54,7 +54,8 @@ const RESET: Partial<CollectionSearch> = { show: ['owned'], exclude: [], q: '', 
 export function CollectionView() {
   const search = route.useSearch();
   const navigate = useNavigate({ from: '/collection' });
-  const set = (patch: Partial<CollectionSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
+  // On phones the page scrolls: by default the router sends it to the top on every change, away from the filter in use.
+  const set = (patch: Partial<CollectionSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
   const unowned = useUnownedFamilies();
   const fams = useQuery(familiesQuery());
   // No families chosen = every family you OWN; the query waits for the list in that case.

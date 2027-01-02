@@ -12,12 +12,14 @@ import { InspectContext, type Inspect } from './inspect';
 type Open = { card: GuideCard; list: readonly GuideCard[]; onGo?: (c: GuideCard) => void; from: Open | null };
 
 /** Where focus goes when the inspector closes: the control that opened it, or the card you stepped
- *  to. Safari never focuses a clicked button, and a virtualized list unmounts what scrolls away:
- *  then the card wherever the page shows it, else the page's main region. */
+ *  to. Safari focuses the list around a clicked button, never the button, and a virtualized list
+ *  unmounts what scrolls away: then the card wherever the page shows it, else the page's main region. */
 function returnFocus({ opener, card, stepped }: { opener: Element | null; card: string; stepped: boolean }) {
-  const shown = () => document.querySelector<HTMLElement>(`[data-inspect="${CSS.escape(card)}"]`);
-  const opened = !stepped && opener instanceof HTMLElement && opener.isConnected && opener !== document.body ? opener : null;
-  (opened ?? shown() ?? document.getElementById('main'))?.focus({ preventScroll: true });
+  // A count row names its card twice, one of them hidden at any width.
+  const shown = [...document.querySelectorAll<HTMLElement>(`[data-inspect="${CSS.escape(card)}"]`)].find((el) => el.getClientRects().length > 0);
+  const around = opener === document.body || (shown && opener !== shown && opener?.contains(shown));
+  const opened = !stepped && !around && opener instanceof HTMLElement && opener.isConnected ? opener : null;
+  (opened ?? shown ?? document.getElementById('main'))?.focus({ preventScroll: true });
 }
 
 /** Holds the open card and renders the single inspector dialog. */
