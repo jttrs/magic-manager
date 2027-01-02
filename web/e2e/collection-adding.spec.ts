@@ -66,8 +66,8 @@ test('open a family you own nothing from, tap in cards, hold for an amount, add 
   await page.getByRole('button', { name: 'Add 4', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Review 7 copies to add…' })).toBeVisible();
 
-  // Review narrows the sheet to what is staged.
-  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  // Show only these narrows the sheet to what is staged.
+  await page.getByRole('button', { name: 'Show only these' }).click();
   await expect(page.getByText(/Showing 4 pending/)).toBeVisible();
   await page.getByRole('button', { name: 'Show all' }).click();
 

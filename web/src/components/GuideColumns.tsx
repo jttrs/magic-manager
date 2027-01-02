@@ -4,6 +4,7 @@ import { useMediaQuery } from '../app/useMediaQuery';
 import { Pressable } from './controls/Pressable';
 import { IconAction } from './IconAction';
 import { CloseMark } from './icons/marks';
+import { PageScroll } from './pageScroll';
 
 export type Column = { id: string; title: string; count: number; body: ReactNode; legend?: ReactNode };
 
@@ -41,7 +42,7 @@ export function GuideColumns({ columns, visible, onHide, storageKey }: { columns
         </div>
         <div role="tabpanel" id={`tabpanel-${active.id}`} aria-label={active.title} className="flex min-h-0 flex-1 flex-col">
           {active.legend && <div className="mx-sheet pt-1.5">{active.legend}</div>}
-          <div className="min-h-0 flex-1">{active.body}</div>
+          <div className="min-h-0 flex-1"><PageScroll.Provider value={false}>{active.body}</PageScroll.Provider></div>
         </div>
       </div>
     );

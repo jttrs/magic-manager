@@ -5,6 +5,7 @@ import { cardFunctionsQuery, functionCardsQuery, oracleTagCardsQuery, collection
 import { useSelection } from '../app/selection';
 import { setUnownedFamilies, useUnownedFamilies } from '../app/unownedFamilies';
 import { useJob } from '../app/useJob';
+import { useMediaQuery } from '../app/useMediaQuery';
 import { ViewLayout } from '../components/AppShell';
 import { AddCardsDialog } from '../components/addcards/AddCardsDialog';
 import { buyListTargets, type BuyStore } from '../components/buyTargets';
@@ -35,7 +36,7 @@ import { EmptyNote, ErrorNote, GridSkeleton, GuideSheet } from '../components/St
 import { VirtualGuide, type GuideSection } from '../components/VirtualGuide';
 import { collectionBuyList, type CollectionCardOut, type CollectionOut } from '../core/api';
 import { activeRules, collectionPresets, collectionSortKeys, COLLECTION_SORT, NO_SCENE, sceneRanks, type CollectionSortKey } from '../core/scenes';
-import { buyFinish, buyTotal, collectionCounts, collectionStats, filterCollection, isMissing, NO_FUNCTION, pickShow, pickTags, pickTraits, setGroupIncluded, TRAITS, traitsIn, type TraitGroup } from '../core/collection';
+import { buyFinish, buyTotal, collectionCounts, collectionStats, filterCollection, isMissing, NO_FUNCTION, onlyWhileCounting, pickShow, pickTags, pickTraits, setGroupIncluded, TRAITS, traitsIn, type TraitGroup } from '../core/collection';
 import { InfoTip } from '../components/InfoTip';
 import { fmtCount, fmtInt, fmtUsd } from '../core/format';
 import { familiesInCardOrder, familyFacts, fromCollection, groupCards, type GuideCard } from '../core/guideCard';
@@ -53,7 +54,8 @@ const RESET: Partial<CollectionSearch> = { show: ['owned'], exclude: [], q: '', 
 export function CollectionView() {
   const search = route.useSearch();
   const navigate = useNavigate({ from: '/collection' });
-  const set = (patch: Partial<CollectionSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
+  // On phones the page scrolls: by default the router sends it to the top on every change, away from the filter in use.
+  const set = (patch: Partial<CollectionSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
   const unowned = useUnownedFamilies();
   const fams = useQuery(familiesQuery());
   // No families chosen = every family you OWN; the query waits for the list in that case.
@@ -83,7 +85,8 @@ export function CollectionView() {
   const rules = useMemo(() => activeRules(decodeSort(search.sort, COLLECTION_SORT), hasScenes), [search.sort, hasScenes]);
   const missingMeans = useMissingMeans();
   const gaps = missingMeans === 'card';
-  const filtered = search.exclude.length > 0 || !(search.show.length === 1 && search.show[0] === 'owned') || Boolean(search.q) || search.fn.length > 0 || search.ot.length > 0 || search.cf.length > 0 || search.em;
+  const filteredBeyondName = search.exclude.length > 0 || !(search.show.length === 1 && search.show[0] === 'owned') || search.fn.length > 0 || search.ot.length > 0 || search.cf.length > 0 || search.em;
+  const filtered = filteredBeyondName || Boolean(search.q);
   const settings = useMemo(() => ({
     id: 'collection',
     title: 'Collection',
@@ -160,6 +163,18 @@ export function CollectionView() {
   const cartCheck = useFeature('cart_check');
   const checklist = useChecklist();
   const counting = search.count && scope.length > 0;
+  const wide = useMediaQuery('(min-width: 64rem)');
+  const notesAtFoot = !counting || !wide;
+  const pickOwnership = (next: readonly string[]) => {
+    const show = SHOW.filter((s) => next.includes(s));
+    set({ show, exclude: q.data ? pickShow(q.data.cards, { ...search, gaps, otIds, cfIds }, show) : search.exclude });
+  };
+  /** Turn Missing on — offered where it would bring cards (an empty sheet, an empty buy list). */
+  const showMissing = !search.show.includes('missing') && (facetData?.show.missing ?? 0) > 0
+    ? { label: `Show ${fmtCount(facetData!.show.missing, 'missing card')}`, onSelect: () => pickOwnership([...search.show, 'missing']) }
+    : undefined;
+  // Edit counts lists printings Missing otherwise leaves out, so its number jumps: say why.
+  const extraMissing = useMemo(() => (counting && view ? onlyWhileCounting(view.shown, search.exclude) : 0), [counting, view, search.exclude]);
 
   // Picking a family you own nothing from while only Owned shows would read as a blank sheet:
   // turn Missing on in the same URL update and say so once (until the next filter change).
@@ -310,10 +325,7 @@ export function CollectionView() {
             </InfoTip>
           }
           value={search.show}
-          onChange={(next) => {
-            const show = SHOW.filter((s) => next.includes(s));
-            set({ show, exclude: q.data ? pickShow(q.data.cards, { ...search, gaps, otIds, cfIds }, show) : search.exclude });
-          }}
+          onChange={pickOwnership}
           options={[
             { value: 'owned', label: 'Owned', count: facetData?.show.owned },
             { value: 'missing', label: 'Missing', count: facetData?.show.missing },
@@ -409,7 +421,14 @@ export function CollectionView() {
         </Button>
       </EmptyNote>
     ) : (
-      <EmptyNote title="Nothing matches">No printings match these filters. Check a card type back on, or show both owned and missing cards.</EmptyNote>
+      <EmptyNote title="Nothing matches">
+        {search.q ? <p>No card here has “{search.q}” in its name{filteredBeyondName ? ', with your other filters on' : ''}.</p> : <p>{filtered ? 'No printings match these filters.' : 'You don’t own any cards here yet.'}</p>}
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {search.q && filteredBeyondName && <Button tone="paper" onClick={() => set({ q: '' })}>Clear the name</Button>}
+          {filtered && <Button tone="paper" onClick={() => set(RESET)}>{search.q && !filteredBeyondName ? 'Clear the name' : 'Reset filters'}</Button>}
+          {showMissing && <Button tone="paper" onClick={showMissing.onSelect}>{showMissing.label}</Button>}
+        </div>
+      </EmptyNote>
     );
   } else if (counting && search.view === 'list') {
     const familyNames = new Map(q.data.families.map((f) => [f.code, f.name]));
@@ -418,7 +437,7 @@ export function CollectionView() {
         {!checklist.dirty && !checklist.saved && (
           <p role="status" aria-live="polite" className="mx-sheet py-2 text-sm tabular text-ink-muted">{summaryLine(checklist.summary, null, search.edit)}</p>
         )}
-        <ChecklistNotes checklist={checklist} />
+        {!notesAtFoot && <ChecklistNotes checklist={checklist} />}
         <ChecklistTable sections={sections} byId={view.byId} familyNames={familyNames} checklist={checklist} mode={search.edit} />
       </div>
     );
@@ -427,7 +446,7 @@ export function CollectionView() {
     // Counting in the grid: the same add buttons, with the save notes above (the list view is the spreadsheet).
     body = counting ? (
       <div className="flex h-full min-h-0 flex-col">
-        <ChecklistNotes checklist={checklist} />
+        {!notesAtFoot && <ChecklistNotes checklist={checklist} />}
         <div className="min-h-0 flex-1">{guide}</div>
       </div>
     ) : guide;
@@ -456,6 +475,7 @@ export function CollectionView() {
               describe={() => `${marked.length ? fmtCount(marked.length, 'marked card') : fmtCount(buyPool.length, 'missing card')} · ≈ ${fmtUsd(buyTotal(buyPool, search.exclude))} at market`}
               targets={buyListTargets(buyText, { exports: true })}
               disabledReason={view && buyPool.length === 0 ? 'Nothing to buy: no missing or marked cards shown' : undefined}
+              instead={showMissing}
               marked={{ count: marked.length, onClear: clear, onMarkAll: () => addMany(shownKeys), shown: shownKeys.length, unmarkedShown }}
             />
             {cartCheck && (
@@ -527,9 +547,17 @@ export function CollectionView() {
           {missingNote && missingNote.key === filterKey(search) && (
             <p role="status" className="mx-sheet py-2 text-sm text-ink-muted">Showing missing cards — you don’t own any from {missingNote.name} yet.</p>
           )}
+          {extraMissing > 0 && (
+            <p role="status" className="mx-sheet py-2 text-sm text-ink-muted">
+              Missing includes {fmtCount(extraMissing, 'special foil printing')} (such as surge foils) while you edit counts, so you can add ones you own. {extraMissing === 1 ? 'It isn’t' : 'They aren’t'} counted as missing the rest of the time.
+            </p>
+          )}
           <div className="min-h-0 flex-1">{body}</div>
-          {!counting && <ChecklistNotes checklist={checklist} />}
-          <PendingBar checklist={checklist} reviewing={reviewing} reviewCount={reviewCount} onReviewing={setReviewing} />
+          {/* Phones scroll the page, so the foot (and what stops a save) stays on screen. */}
+          <div className="bg-paper max-lg:sticky max-lg:bottom-0 max-lg:z-20">
+            {notesAtFoot && <ChecklistNotes checklist={checklist} />}
+            <PendingBar checklist={checklist} reviewing={reviewing} reviewCount={reviewCount} onReviewing={setReviewing} />
+          </div>
         </div>
       </GuideSheet>
       <ChecklistLeaveGuard checklist={checklist} />

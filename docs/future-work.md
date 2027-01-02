@@ -56,6 +56,10 @@ per-binder read), Archidekt deck via the companion, and a read with an unloaded 
 
 Small PRs, one per item.
 
+- **Phones — Decks and the other views, as Collection now does:** where the page scrolls (below lg) the
+  Decks list (`views/decks/RecipeList.tsx`) draws every row (300 of 300 decks at 390 px, 24 on desktop):
+  move it to `useSheetVirtualizer`. And every filter change in Decks, Explore, Market, History and Admin
+  sends the page to the top: their `set` needs `resetScroll: false` (see `CollectionView`).
 - **Price history — remember the Collection chart's answer:** `GET /api/collection/price-trend`
   works it out each time (up to ~2.5 s for ~15,000 printings; the browser keeps it 10 minutes). If
   several people use the hosted app at once, keep each user's answer for a few minutes, keyed on

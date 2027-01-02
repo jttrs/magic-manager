@@ -22,12 +22,16 @@ export type SortRegistry<T, K extends string = string> = Record<K, SortKeyDef<T>
 
 export type SortPreset<K extends string = string> = { label: string; rules: SortRule<K>[] };
 
+/** One collator for every comparison: `localeCompare` with options builds a new one each call (a second per sort of a whole collection). */
+const byText = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 function cmpValues(a: SortValue, b: SortValue): number {
   const an = a == null || (typeof a === 'number' && Number.isNaN(a));
   const bn = b == null || (typeof b === 'number' && Number.isNaN(b));
   if (an || bn) return an === bn ? 0 : an ? 1 : -1;
+  if (a === b) return 0;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  return byText.compare(String(a), String(b));
 }
 
 /** One comparator from an ordered rule list; nulls last in every direction. */

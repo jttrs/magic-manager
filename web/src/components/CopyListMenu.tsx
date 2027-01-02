@@ -16,12 +16,14 @@ export type CopyListOption<T extends string> = { label: string; value: T; option
  *  cards · ≈ $212"), an optional choice of WHICH list, then one item per destination
  *  — each in that store's own format (`buyListTargets`). The result shows in a small
  *  bubble on the icon and is announced politely. */
-export function CopyListMenu<T extends string>({ targets, describe, option, disabledReason, marked }: {
+export function CopyListMenu<T extends string>({ targets, describe, option, disabledReason, instead, marked }: {
   targets: readonly CopyTarget[];
   describe: () => string;
   option?: CopyListOption<T>;
   /** Why nothing can be copied right now (shown instead of opening the menu). */
   disabledReason?: string;
+  /** With nothing to copy, what would put something here (e.g. "Show missing cards"). */
+  instead?: { label: string; onSelect: () => void };
   /** Cards marked in the view: their count rides the icon, and the menu can clear them. */
   marked?: { count: number; onClear: () => void; onMarkAll?: () => void; unmarkedShown?: number; shown?: number };
 }) {
@@ -31,10 +33,10 @@ export function CopyListMenu<T extends string>({ targets, describe, option, disa
   const label = 'Copy a list for a store';
   // Disabled = aria-disabled, never the native attribute: the trigger keeps focus and its
   // tooltip says why (like IconAction), and the menu simply won't open.
-  // …except when the view can still mark its shown cards: then the menu opens to offer that,
-  // with the store targets disabled and the reason as its heading.
+  // …except when something can be done about it (`instead`, or marking the shown cards): then the
+  // menu opens to offer just that, under the reason; the stores come back with something to copy.
   const marks = markMenu(marked && { ...marked, markAll: !!marked.onMarkAll });
-  const blocked = busy != null || (!!disabledReason && !marks.canMarkAll);
+  const blocked = busy != null || (!!disabledReason && !instead && !marks.canMarkAll);
   const pick = (t: CopyTarget) => {
     setOpen(false); // close first: the copy marks the picker busy, which must not leave the menu half-open
     setBubble(copiedMessage(describe(), t.name, t.note));
@@ -59,7 +61,10 @@ export function CopyListMenu<T extends string>({ targets, describe, option, disa
         <DropdownMenu.Portal>
           <DropdownMenu.Content align="end" sideOffset={4} collisionPadding={12} className={`${menuPanelClass} w-[min(20rem,calc(100vw-1.5rem))] py-1`}>
             <DropdownMenu.Label className={menuLabelClass}>{disabledReason ?? `Copy ${describe()}`}</DropdownMenu.Label>
-            {option && (
+            {disabledReason && instead && (
+              <DropdownMenu.Item onSelect={instead.onSelect} className={menuItemClass}>{instead.label}</DropdownMenu.Item>
+            )}
+            {!disabledReason && option && (
               <>
                 <DropdownMenu.Separator className={menuSeparatorClass} />
                 <DropdownMenu.Label className={menuLabelClass}>{option.label}</DropdownMenu.Label>
@@ -74,10 +79,14 @@ export function CopyListMenu<T extends string>({ targets, describe, option, disa
                 </DropdownMenu.RadioGroup>
               </>
             )}
-            <DropdownMenu.Separator className={menuSeparatorClass} />
-            <DropdownMenu.Label className={menuLabelClass}>Copy for</DropdownMenu.Label>
-            {targets.map((t) => (
-              <DropdownMenu.Item key={t.id} onSelect={() => pick(t)} disabled={!!disabledReason} className={menuItemClass}>
+            {!disabledReason && (
+              <>
+                <DropdownMenu.Separator className={menuSeparatorClass} />
+                <DropdownMenu.Label className={menuLabelClass}>Copy for</DropdownMenu.Label>
+              </>
+            )}
+            {!disabledReason && targets.map((t) => (
+              <DropdownMenu.Item key={t.id} onSelect={() => pick(t)} className={menuItemClass}>
                 <t.Mark className="size-icon-sm shrink-0 text-accent" />
                 <span className="flex min-w-0 flex-col">
                   <span>{t.name}</span>

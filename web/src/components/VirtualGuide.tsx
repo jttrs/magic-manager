@@ -1,4 +1,3 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Chevron } from './icons/Chevron';
 import { Pressable } from './controls/Pressable';
@@ -7,6 +6,7 @@ import { CardRow } from './CardRow';
 import { useInspect } from '../app/inspect';
 import { CardTile } from './CardTile';
 import type { Tally } from './TallyControls';
+import { useSheetVirtualizer } from './useSheetVirtualizer';
 
 type Density = 'grid' | 'list';
 
@@ -46,7 +46,7 @@ const pendingOf = (tally: Tally | undefined, card: GuideCard) => {
   return p ? { pendingNf: p.nonfoil, pendingFo: p.foil } : {};
 };
 
-/** One virtualized scroll region for any grouped card list, in grid or list view. */
+/** One virtualized scroll region for any grouped card list, in grid or list view (on phones the page scrolls it). */
 export function VirtualGuide({ sections, density, selected, onToggle, barLabels, label, minCardWidth = 120, footer, tally }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Track the element in state too, so the width observer re-attaches whenever
@@ -95,9 +95,8 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
   }, [sections, columns, collapsed]);
 
   const cardH = width ? ((width - GAP * (columns - 1)) / columns) * (680 / 488) + 52 : 220;
-  const virt = useVirtualizer({
+  const { virt, page, top } = useSheetVirtualizer(regionEl, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: (i) => {
       const r = rows[i];
       return r.kind === 'head' ? (r.level === 1 ? 72 : 38) : density === 'list' ? 33 : cardH + GAP;
@@ -139,7 +138,7 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
 
   return (
     <>
-    <div ref={setRegion} role="region" aria-label={label} tabIndex={0} className="@container h-full min-h-0 overflow-y-auto overscroll-contain px-sheet pb-6 focus-visible:outline-offset-[-2px]">
+    <div ref={setRegion} role="region" aria-label={label} tabIndex={page ? undefined : 0} className={`@container h-full min-h-0 px-sheet pb-6 focus-visible:outline-offset-[-2px] ${page ? '' : 'overflow-y-auto overscroll-contain'}`}>
       <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
         {virt.getVirtualItems().map((vi) => {
           const row = rows[vi.index];
@@ -149,7 +148,7 @@ export function VirtualGuide({ sections, density, selected, onToggle, barLabels,
               data-index={vi.index}
               ref={virt.measureElement}
               className="absolute left-0 top-0 w-full"
-              style={{ transform: `translateY(${vi.start}px)` }}
+              style={{ transform: `translateY(${top(vi.start)}px)` }}
             >
               {row.kind === 'head' ? (
                 <SectionHead

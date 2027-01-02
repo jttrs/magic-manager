@@ -16,7 +16,7 @@ export type InspectorNav = { prev: GuideCard | null; next: GuideCard | null; go:
 
 /** Inspect one card, in one static view: large art with everything you can do below it, its
  *  facts and tabs beside it — never over the art. */
-export function CardInspector({ card, onClose, nav, back }: { card: GuideCard | null; onClose: () => void; nav?: InspectorNav; /** The card this one was opened from. */ back?: { name: string; go: () => void } }) {
+export function CardInspector({ card, onClose, onClosed, nav, back }: { card: GuideCard | null; onClose: () => void; /** The dialog is gone: put focus back (it has no trigger of its own to return to). */ onClosed: () => void; nav?: InspectorNav; /** The card this one was opened from. */ back?: { name: string; go: () => void } }) {
   const parts = card ? pairParts(card) : null;
   const face = useFaces(card);
   // Kept here so the chosen tab stays while stepping, and after closing.
@@ -50,6 +50,7 @@ export function CardInspector({ card, onClose, nav, back }: { card: GuideCard | 
             ref={content}
             // Focus the sheet, not its first control: that can be Earmark, which saves in one press.
             onOpenAutoFocus={(e) => { e.preventDefault(); content.current?.focus(); }}
+            onCloseAutoFocus={(e) => { e.preventDefault(); onClosed(); }}
             onKeyDown={onKeyDown}
             onClick={onClick}
             className={dialogShellClass('xl')}

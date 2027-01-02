@@ -10,6 +10,7 @@ import { CaretMark, JobsMark } from './icons/marks';
 import { iconActionClass } from './iconActionClass';
 import { applyTheme, readTheme, type ThemePref } from '../app/theme';
 import { useMediaQuery } from '../app/useMediaQuery';
+import { PageScroll } from './pageScroll';
 import { useSettingsSection } from '../app/settings';
 import { UndoButton } from './UndoButton';
 import { PrivacyPrompt } from './Telemetry';
@@ -144,7 +145,9 @@ export function ViewLayout({ sidebar, children, label, summary, startOpen = fals
           <div id="view-controls" hidden={!shown} className={`flex-col gap-3 ${shown ? 'flex' : ''} ${wide ? '' : 'pt-3'}`}>{sidebar}</div>
         </aside>
         <main id="main" tabIndex={-1} className="min-h-0 min-w-0 lg:h-full">
-          <SheetHeaderSlots.Provider value={slots}>{children}</SheetHeaderSlots.Provider>
+          <PageScroll.Provider value={!wide}>
+            <SheetHeaderSlots.Provider value={slots}>{children}</SheetHeaderSlots.Provider>
+          </PageScroll.Provider>
         </main>
       </div>
     </div>

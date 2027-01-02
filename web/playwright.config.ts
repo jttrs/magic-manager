@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // MM_E2E_PORT lets parallel worktrees run e2e side by side; each must use its own
-// port, or `reuseExistingServer` would test another worktree's Vite.
+// port: a run refuses to start on one already in use, never testing another server's app.
 const port = Number(process.env.MM_E2E_PORT ?? 5174);
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 900 } };
 // CI tests the built app: the dev server hands every page hundreds of separate modules, which
@@ -14,7 +14,9 @@ const EXTENSION_SPECS = /companion-(extension|watched)\.spec\.ts$/;
 
 // Headless pinning tests for behavior first evaluated headed (F9). The API is
 // replaced by recorded fixtures (e2e/fixtures) and card images are stubbed, so
-// the suite is offline and deterministic — no `mm serve` or network needed.
+// the suite is offline and deterministic — no `mm serve` or network needed. Vite's /api proxy
+// points at a closed port: a request sent while a page closes (the Edit counts draft, keepalive)
+// escapes the mocks, and would otherwise be written to the collection of a running `mm serve`.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -36,7 +38,9 @@ export default defineConfig({
       ? `npx vite build --outDir ${dist} --emptyOutDir && npx vite preview --outDir ${dist} --port ${port} --strictPort`
       : `npx vite --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
-    reuseExistingServer: !built,
+    env: { MM_API_PORT: '1' },
+    // A server already there (your own `npm run dev` moves to 5174 when 5173 is taken) proxies to the real API.
+    reuseExistingServer: false,
     timeout: 60_000,
   },
 });

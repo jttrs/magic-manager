@@ -20,6 +20,7 @@ export const CardRow = memo(function CardRow({ card, selected, onToggle, onInspe
       </span>
       <CardHover card={card}>
         <Pressable
+          data-inspect={card.key}
           onClick={() => onInspect?.(card)}
           aria-label={`Inspect ${card.name}`}
           className="flex w-fit min-w-0 max-w-full items-baseline gap-2 text-sm hover:underline"

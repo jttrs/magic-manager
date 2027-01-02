@@ -11,7 +11,8 @@ import { CardPreview } from './CardMeta';
 export function CardHover({ card, children }: { card: GuideCard; children: ReactElement }) {
   return (
     <HoverCard.Root openDelay={250} closeDelay={80}>
-      <HoverCard.Trigger asChild>{children}</HoverCard.Trigger>
+      {/* Keyboard focus previews too; focus handed back after a click (closing the inspector) doesn't. */}
+      <HoverCard.Trigger asChild onFocus={(e) => { if (!e.currentTarget.matches(':focus-visible')) e.preventDefault(); }}>{children}</HoverCard.Trigger>
       <HoverCard.Portal>
         <HoverCard.Content side="right" align="start" alignOffset={-24} sideOffset={10} collisionPadding={12} className="z-40 w-56 drop-shadow-[0_10px_24px_var(--theme-scrim)]">
           <CardPreview card={card} />
